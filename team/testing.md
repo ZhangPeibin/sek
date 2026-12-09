@@ -1,4 +1,4 @@
-# Testing Guidelines
+# Testing Rules
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Define the minimum testing expectations for code changes across all projects and
 
 ## Scope
 
-Applies to changes that modify executable code in Go, Flutter, React, and future technology projects.
+Applies to changes that modify executable code in Go, Flutter, Python, React, Rust, and future technology projects.
 
 Documentation-only and repository-rule-only changes do not require a code test suite, unless the project defines a separate documentation check.
 
@@ -19,19 +19,21 @@ Documentation-only and repository-rule-only changes do not require a code test s
 
 ## Rules
 
-1. Developers and Coding Agents MUST run the relevant tests after modifying executable code.
+1. Run the relevant tests after changing executable code.
 2. Select tests from narrowest to broadest:
    - the test that directly covers the changed behavior;
    - related unit or integration tests;
    - the project's standard test command when a narrower test cannot establish confidence.
-3. If tests cannot be executed, report the exact reason and identify the checks that were not run.
-4. Tests SHOULD cover normal behavior, failure cases, and important boundary conditions.
-5. A bug fix SHOULD add a regression test that fails on the old behavior and passes on the fixed behavior. If a regression test cannot reasonably be added, explain why.
-6. Tests MUST verify observable behavior. Do not assert only that a mock was called unless that call is the requirement.
-7. Developers and Coding Agents MUST NOT delete, skip, weaken, or exclude tests solely to obtain a passing result. Changes to test expectations MUST be justified by an intentional change in expected behavior.
-8. Existing unrelated failures MUST be reported separately from failures caused by the change.
-9. Developers and Coding Agents MUST report the checks executed, their pass or fail status, and any checks that were not run.
-10. Do not claim that tests passed unless they were actually executed.
+3. If tests cannot run, report the exact reason and name the checks that were not run.
+4. Cover normal behavior, failure cases, and important boundary conditions.
+5. A bug fix adds a regression test that fails on the old behavior and passes on the fix. If a regression test cannot reasonably be added, say why in the pull request.
+6. Test observable behavior. Do not assert only that a mock was called unless the call itself is the requirement.
+7. Do not delete, skip, weaken, or exclude a test to get a passing result. A changed expectation needs an intentional behavior change behind it.
+8. Report an unrelated pre-existing failure separately from a failure caused by the change.
+9. Report the checks run, their result, and the checks not run.
+10. Do not claim a test passed unless it ran.
+
+Stack files give the mechanics: [`go/testing.md`](../go/testing.md), [`python/testing.md`](../python/testing.md), [`rust/testing.md`](../rust/testing.md). Flutter and React have no testing file yet.
 
 ## Examples
 
