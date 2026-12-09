@@ -1,6 +1,6 @@
 {
   "encoding": "o200k_base",
-  "commit": "d908744",
+  "commit": "9504979",
   "bundles": [
     {
       "id": "team",
@@ -8,17 +8,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -29,10 +29,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -44,10 +44,10 @@
       ],
       "totals": {
         "files": 5,
-        "bytes": 18548,
-        "lines": 387,
-        "words": 3028,
-        "tokens": 3975
+        "bytes": 19563,
+        "lines": 440,
+        "words": 3133,
+        "tokens": 4186
       }
     },
     {
@@ -56,17 +56,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -77,10 +77,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -113,10 +113,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 33340,
-        "lines": 737,
-        "words": 5340,
-        "tokens": 7346
+        "bytes": 34355,
+        "lines": 790,
+        "words": 5445,
+        "tokens": 7557
       }
     },
     {
@@ -125,17 +125,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -146,10 +146,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -175,10 +175,10 @@
       ],
       "totals": {
         "files": 7,
-        "bytes": 29428,
-        "lines": 660,
-        "words": 4829,
-        "tokens": 6457
+        "bytes": 30443,
+        "lines": 713,
+        "words": 4934,
+        "tokens": 6668
       }
     },
     {
@@ -187,17 +187,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -208,10 +208,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -244,10 +244,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 29075,
-        "lines": 678,
-        "words": 4647,
-        "tokens": 6390
+        "bytes": 30090,
+        "lines": 731,
+        "words": 4752,
+        "tokens": 6601
       }
     },
     {
@@ -256,17 +256,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -277,10 +277,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -306,10 +306,10 @@
       ],
       "totals": {
         "files": 7,
-        "bytes": 28593,
-        "lines": 631,
-        "words": 4695,
-        "tokens": 6286
+        "bytes": 29608,
+        "lines": 684,
+        "words": 4800,
+        "tokens": 6497
       }
     },
     {
@@ -318,17 +318,17 @@
       "files": [
         {
           "path": "team/ai-engineering-rules.md",
-          "bytes": 1147,
-          "lines": 20,
-          "words": 161,
-          "tokens": 216
+          "bytes": 3543,
+          "lines": 93,
+          "words": 540,
+          "tokens": 726
         },
         {
           "path": "team/code-review.md",
-          "bytes": 4455,
-          "lines": 91,
-          "words": 749,
-          "tokens": 946
+          "bytes": 3106,
+          "lines": 74,
+          "words": 497,
+          "tokens": 661
         },
         {
           "path": "team/git.md",
@@ -339,10 +339,10 @@
         },
         {
           "path": "team/security.md",
-          "bytes": 4982,
-          "lines": 104,
-          "words": 815,
-          "tokens": 1051
+          "bytes": 4950,
+          "lines": 101,
+          "words": 793,
+          "tokens": 1037
         },
         {
           "path": "team/testing.md",
@@ -375,10 +375,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 28111,
-        "lines": 694,
-        "words": 4496,
-        "tokens": 6298
+        "bytes": 29126,
+        "lines": 747,
+        "words": 4601,
+        "tokens": 6509
       }
     }
   ]

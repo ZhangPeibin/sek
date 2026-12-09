@@ -5,7 +5,7 @@ rules. A project reads the team rules first, then the rules for its
 stack; each stack row below counts both. Measured with the `o200k_base`
 tokenizer from `tiktoken`.
 
-- Commit: `d908744`
+- Commit: `9504979`
 - Encoding: `o200k_base`
 - Regenerate: `uv run tools/metrics/token-count.py`
 
@@ -13,22 +13,22 @@ tokenizer from `tiktoken`.
 
 | Rule set | Files | Lines | Words | Tokens |
 |---|---:|---:|---:|---:|
-| Team only (every project) | 5 | 387 | 3028 | 3,975 |
-| go (team + tech/go) | 8 | 737 | 5340 | 7,346 |
-| flutter (team + tech/flutter) | 7 | 660 | 4829 | 6,457 |
-| python (team + tech/python) | 8 | 678 | 4647 | 6,390 |
-| react (team + tech/react) | 7 | 631 | 4695 | 6,286 |
-| rust (team + tech/rust) | 8 | 694 | 4496 | 6,298 |
+| Team only (every project) | 5 | 440 | 3133 | 4,186 |
+| go (team + tech/go) | 8 | 790 | 5445 | 7,557 |
+| flutter (team + tech/flutter) | 7 | 713 | 4934 | 6,668 |
+| python (team + tech/python) | 8 | 731 | 4752 | 6,601 |
+| react (team + tech/react) | 7 | 684 | 4800 | 6,497 |
+| rust (team + tech/rust) | 8 | 747 | 4601 | 6,509 |
 
 ## Token usage
 
 ```text
-Team only (every project)      ████████████████████████████ 3,975
-go (team + tech/go)            ████████████████████████████████████████████████████ 7,346
-flutter (team + tech/flutter)  ██████████████████████████████████████████████ 6,457
-python (team + tech/python)    █████████████████████████████████████████████ 6,390
-react (team + tech/react)      ████████████████████████████████████████████ 6,286
-rust (team + tech/rust)        █████████████████████████████████████████████ 6,298
+Team only (every project)      █████████████████████████████ 4,186
+go (team + tech/go)            ████████████████████████████████████████████████████ 7,557
+flutter (team + tech/flutter)  ██████████████████████████████████████████████ 6,668
+python (team + tech/python)    █████████████████████████████████████████████ 6,601
+react (team + tech/react)      █████████████████████████████████████████████ 6,497
+rust (team + tech/rust)        █████████████████████████████████████████████ 6,509
 ```
 
 ## Per-file breakdown
@@ -37,80 +37,80 @@ rust (team + tech/rust)        ████████████████�
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
-| **Total** | **387** | **3028** | **3,975** |
+| **Total** | **440** | **3133** | **4,186** |
 
 ### go (team + tech/go)
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
 | `tech/go/architecture.md` | 145 | 919 | 1,345 |
 | `tech/go/error-handling.md` | 104 | 688 | 1,018 |
 | `tech/go/testing.md` | 101 | 705 | 1,008 |
-| **Total** | **737** | **5340** | **7,346** |
+| **Total** | **790** | **5445** | **7,557** |
 
 ### flutter (team + tech/flutter)
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
 | `tech/flutter/architecture.md` | 140 | 870 | 1,241 |
 | `tech/flutter/state-management.md` | 133 | 931 | 1,241 |
-| **Total** | **660** | **4829** | **6,457** |
+| **Total** | **713** | **4934** | **6,668** |
 
 ### python (team + tech/python)
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
 | `tech/python/architecture.md` | 108 | 651 | 930 |
 | `tech/python/error-handling.md` | 81 | 433 | 672 |
 | `tech/python/testing.md` | 102 | 535 | 813 |
-| **Total** | **678** | **4647** | **6,390** |
+| **Total** | **731** | **4752** | **6,601** |
 
 ### react (team + tech/react)
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
 | `tech/react/component-design.md` | 120 | 767 | 1,075 |
 | `tech/react/hooks.md` | 124 | 900 | 1,236 |
-| **Total** | **631** | **4695** | **6,286** |
+| **Total** | **684** | **4800** | **6,497** |
 
 ### rust (team + tech/rust)
 
 | File | Lines | Words | Tokens |
 |---|---:|---:|---:|
-| `team/ai-engineering-rules.md` | 20 | 161 | 216 |
-| `team/code-review.md` | 91 | 749 | 946 |
+| `team/ai-engineering-rules.md` | 93 | 540 | 726 |
+| `team/code-review.md` | 74 | 497 | 661 |
 | `team/git.md` | 105 | 902 | 1,223 |
-| `team/security.md` | 104 | 815 | 1,051 |
+| `team/security.md` | 101 | 793 | 1,037 |
 | `team/testing.md` | 67 | 401 | 539 |
 | `tech/rust/architecture.md` | 105 | 570 | 849 |
 | `tech/rust/error-handling.md` | 96 | 442 | 750 |
 | `tech/rust/testing.md` | 106 | 456 | 724 |
-| **Total** | **694** | **4496** | **6,298** |
+| **Total** | **747** | **4601** | **6,509** |
 
 ## Notes
 
