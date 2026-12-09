@@ -2,7 +2,7 @@
 
 ## Repository engineering
 
-This repository holds shared engineering rules as Markdown. It has no build, test, or lint toolchain; a rule change does not add one.
+This repository holds shared engineering rules as Markdown, with maintenance scripts under `tools/`. It has no application code. A rule change under `team/` or `tech/` adds no build or test toolchain; a change under `tools/` must run the script it touches.
 
 - Audience: every rule under `team/` and the stack directories is written for a coding agent, not for people. The agent is the reader and the executor. Write each rule as a direct instruction the agent can apply to a diff; do not add human-only context, organizational lore, or a step that needs a human decision.
 - Layout: `team/ai-engineering-rules.md` is mandatory for every project; the rest of `team/` is general engineering; `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/` are stack rules. Precedence is project constraint > team rule > stack rule — see `README.md`.

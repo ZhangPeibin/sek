@@ -33,6 +33,8 @@ A project's `AGENTS.md` loads these rules in a fixed order:
 
 Read the mandatory file first, then the general rules, then the directory for the stack in use. Read only the files the task needs and apply them to the current diff.
 
+Load order is the reading sequence, not the authority ranking. When two rules disagree, resolve it with [Precedence](#precedence) below.
+
 ## What belongs here
 
 - `team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
@@ -76,7 +78,17 @@ sek/
 │           ├── SKILL.md
 │           ├── rubric.md
 │           ├── task-template.md
+│           ├── adversary.md
 │           └── grader-prompt.md
+├── docs/
+│   ├── agents/
+│   │   ├── domain.md
+│   │   ├── feature-docs.md
+│   │   ├── issue-tracker.md
+│   │   └── worktrees.md
+│   └── verification/
+│       ├── d908744.md
+│       └── v0.1.0.md
 ├── team/
 │   ├── ai-engineering-rules.md
 │   ├── git.md
