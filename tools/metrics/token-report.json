@@ -1,0 +1,385 @@
+{
+  "encoding": "o200k_base",
+  "commit": "d908744",
+  "bundles": [
+    {
+      "id": "team",
+      "label": "Team only (every project)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        }
+      ],
+      "totals": {
+        "files": 5,
+        "bytes": 18548,
+        "lines": 387,
+        "words": 3028,
+        "tokens": 3975
+      }
+    },
+    {
+      "id": "go",
+      "label": "go (team + tech/go)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        },
+        {
+          "path": "tech/go/architecture.md",
+          "bytes": 6264,
+          "lines": 145,
+          "words": 919,
+          "tokens": 1345
+        },
+        {
+          "path": "tech/go/error-handling.md",
+          "bytes": 4229,
+          "lines": 104,
+          "words": 688,
+          "tokens": 1018
+        },
+        {
+          "path": "tech/go/testing.md",
+          "bytes": 4299,
+          "lines": 101,
+          "words": 705,
+          "tokens": 1008
+        }
+      ],
+      "totals": {
+        "files": 8,
+        "bytes": 33340,
+        "lines": 737,
+        "words": 5340,
+        "tokens": 7346
+      }
+    },
+    {
+      "id": "flutter",
+      "label": "flutter (team + tech/flutter)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        },
+        {
+          "path": "tech/flutter/architecture.md",
+          "bytes": 5495,
+          "lines": 140,
+          "words": 870,
+          "tokens": 1241
+        },
+        {
+          "path": "tech/flutter/state-management.md",
+          "bytes": 5385,
+          "lines": 133,
+          "words": 931,
+          "tokens": 1241
+        }
+      ],
+      "totals": {
+        "files": 7,
+        "bytes": 29428,
+        "lines": 660,
+        "words": 4829,
+        "tokens": 6457
+      }
+    },
+    {
+      "id": "python",
+      "label": "python (team + tech/python)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        },
+        {
+          "path": "tech/python/architecture.md",
+          "bytes": 4157,
+          "lines": 108,
+          "words": 651,
+          "tokens": 930
+        },
+        {
+          "path": "tech/python/error-handling.md",
+          "bytes": 2906,
+          "lines": 81,
+          "words": 433,
+          "tokens": 672
+        },
+        {
+          "path": "tech/python/testing.md",
+          "bytes": 3464,
+          "lines": 102,
+          "words": 535,
+          "tokens": 813
+        }
+      ],
+      "totals": {
+        "files": 8,
+        "bytes": 29075,
+        "lines": 678,
+        "words": 4647,
+        "tokens": 6390
+      }
+    },
+    {
+      "id": "react",
+      "label": "react (team + tech/react)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        },
+        {
+          "path": "tech/react/component-design.md",
+          "bytes": 4723,
+          "lines": 120,
+          "words": 767,
+          "tokens": 1075
+        },
+        {
+          "path": "tech/react/hooks.md",
+          "bytes": 5322,
+          "lines": 124,
+          "words": 900,
+          "tokens": 1236
+        }
+      ],
+      "totals": {
+        "files": 7,
+        "bytes": 28593,
+        "lines": 631,
+        "words": 4695,
+        "tokens": 6286
+      }
+    },
+    {
+      "id": "rust",
+      "label": "rust (team + tech/rust)",
+      "files": [
+        {
+          "path": "team/ai-engineering-rules.md",
+          "bytes": 1147,
+          "lines": 20,
+          "words": 161,
+          "tokens": 216
+        },
+        {
+          "path": "team/code-review.md",
+          "bytes": 4455,
+          "lines": 91,
+          "words": 749,
+          "tokens": 946
+        },
+        {
+          "path": "team/git.md",
+          "bytes": 5333,
+          "lines": 105,
+          "words": 902,
+          "tokens": 1223
+        },
+        {
+          "path": "team/security.md",
+          "bytes": 4982,
+          "lines": 104,
+          "words": 815,
+          "tokens": 1051
+        },
+        {
+          "path": "team/testing.md",
+          "bytes": 2631,
+          "lines": 67,
+          "words": 401,
+          "tokens": 539
+        },
+        {
+          "path": "tech/rust/architecture.md",
+          "bytes": 3611,
+          "lines": 105,
+          "words": 570,
+          "tokens": 849
+        },
+        {
+          "path": "tech/rust/error-handling.md",
+          "bytes": 3016,
+          "lines": 96,
+          "words": 442,
+          "tokens": 750
+        },
+        {
+          "path": "tech/rust/testing.md",
+          "bytes": 2936,
+          "lines": 106,
+          "words": 456,
+          "tokens": 724
+        }
+      ],
+      "totals": {
+        "files": 8,
+        "bytes": 28111,
+        "lines": 694,
+        "words": 4496,
+        "tokens": 6298
+      }
+    }
+  ]
+}

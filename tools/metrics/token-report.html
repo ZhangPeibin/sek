@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rule token counts</title>
+<style>
+    :root {
+      --team: #2563eb;
+      --stack: #f59e0b;
+      --ink: #111827;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --bg: #f9fafb;
+      --card: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2.5rem 1.5rem 4rem;
+      font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    main { max-width: 980px; margin: 0 auto; }
+    h1 { font-size: 1.9rem; margin: 0 0 .4rem; }
+    h2 { font-size: 1.2rem; margin: 2.4rem 0 1rem; }
+    .lede { color: var(--muted); max-width: 62ch; margin: 0 0 1.2rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; color: var(--muted); font-size: .85rem; margin-bottom: 1.5rem; }
+    .meta code { color: var(--ink); background: #eef2ff; padding: .1rem .4rem; border-radius: .3rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; margin-bottom: 1rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; }
+    .card .k { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .card .v { font-size: 1.5rem; font-weight: 650; margin-top: .2rem; }
+    .legend { display: flex; gap: 1.2rem; color: var(--muted); font-size: .82rem; margin: .2rem 0 1rem; }
+    .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+    .swatch { width: .8rem; height: .8rem; border-radius: .2rem; display: inline-block; }
+    .row { display: grid; grid-template-columns: 9.5rem 1fr 4.5rem; align-items: center; gap: .8rem; margin: .45rem 0; }
+    .row .label { font-size: .88rem; }
+    .row .value { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .88rem; }
+    .track { display: flex; height: 1.5rem; background: #fff; border: 1px solid var(--line); border-radius: .35rem; overflow: hidden; }
+    .seg { height: 100%; }
+    .seg.team { background: var(--team); }
+    .seg.stack { background: var(--stack); }
+    .filebar { height: .55rem; border-radius: .3rem; background: var(--stack); min-width: 2px; }
+    details { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; margin: .7rem 0; padding: .2rem .9rem; }
+    summary { cursor: pointer; font-weight: 600; padding: .7rem 0; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-bottom: .8rem; }
+    th, td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid var(--line); }
+    th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td.bar { width: 38%; }
+    .notes { color: var(--muted); font-size: .85rem; max-width: 68ch; }
+    .notes li { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Rule token counts</h1>
+  <p class="lede">How many tokens a coding agent spends to load this
+  repository's rules. A project reads <code>team/</code> first, then
+  <code>tech/&lt;stack&gt;/</code>, so each stack bar counts both.</p>
+  <div class="meta">
+    <span>Commit <code>d908744</code></span>
+    <span>Encoding <code>o200k_base</code></span>
+    <span>Regenerate <code>uv run tools/metrics/token-count.py</code></span>
+  </div>
+  <div class="cards"><div class="card"><div class="k">Team baseline</div><div class="v">3,975</div></div><div class="card"><div class="k">Cheapest: react</div><div class="v">6,286</div></div><div class="card"><div class="k">Priciest: go</div><div class="v">7,346</div></div></div>
+
+  <h2>Loading cost by stack</h2>
+  <div class="legend">
+    <span><i class="swatch" style="background:var(--team)"></i> Team rules</span>
+    <span><i class="swatch" style="background:var(--stack)"></i> Stack rules</span>
+  </div>
+  <div class="row"><div class="label">Go</div><div class="track"><div class="seg team" style="width:54.11%"></div><div class="seg stack" style="width:45.89%"></div></div><div class="value">7,346</div></div><div class="row"><div class="label">Flutter</div><div class="track"><div class="seg team" style="width:54.11%"></div><div class="seg stack" style="width:33.79%"></div></div><div class="value">6,457</div></div><div class="row"><div class="label">Python</div><div class="track"><div class="seg team" style="width:54.11%"></div><div class="seg stack" style="width:32.88%"></div></div><div class="value">6,390</div></div><div class="row"><div class="label">React</div><div class="track"><div class="seg team" style="width:54.11%"></div><div class="seg stack" style="width:31.46%"></div></div><div class="value">6,286</div></div><div class="row"><div class="label">Rust</div><div class="track"><div class="seg team" style="width:54.11%"></div><div class="seg stack" style="width:31.62%"></div></div><div class="value">6,298</div></div>
+
+  <h2>Per-file breakdown</h2>
+  <details><summary>Team only (every project)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:17.66%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:77.35%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:85.94%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:44.07%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>387</strong></td><td class="num"><strong>3,028</strong></td><td class="num"><strong>3,975</strong></td><td></td></tr></tbody></table></details><details><summary>go (team + tech/go)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:16.06%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:70.33%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:90.93%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:78.14%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:40.07%"></div></td></tr><tr><td><code>tech/go/architecture.md</code></td><td class="num">145</td><td class="num">919</td><td class="num">1,345</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><code>tech/go/error-handling.md</code></td><td class="num">104</td><td class="num">688</td><td class="num">1,018</td><td class="bar"><div class="filebar" style="width:75.69%"></div></td></tr><tr><td><code>tech/go/testing.md</code></td><td class="num">101</td><td class="num">705</td><td class="num">1,008</td><td class="bar"><div class="filebar" style="width:74.94%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>737</strong></td><td class="num"><strong>5,340</strong></td><td class="num"><strong>7,346</strong></td><td></td></tr></tbody></table></details><details><summary>flutter (team + tech/flutter)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:17.41%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:76.23%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:98.55%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:84.69%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:43.43%"></div></td></tr><tr><td><code>tech/flutter/architecture.md</code></td><td class="num">140</td><td class="num">870</td><td class="num">1,241</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><code>tech/flutter/state-management.md</code></td><td class="num">133</td><td class="num">931</td><td class="num">1,241</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>660</strong></td><td class="num"><strong>4,829</strong></td><td class="num"><strong>6,457</strong></td><td></td></tr></tbody></table></details><details><summary>python (team + tech/python)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:17.66%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:77.35%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:85.94%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:44.07%"></div></td></tr><tr><td><code>tech/python/architecture.md</code></td><td class="num">108</td><td class="num">651</td><td class="num">930</td><td class="bar"><div class="filebar" style="width:76.04%"></div></td></tr><tr><td><code>tech/python/error-handling.md</code></td><td class="num">81</td><td class="num">433</td><td class="num">672</td><td class="bar"><div class="filebar" style="width:54.95%"></div></td></tr><tr><td><code>tech/python/testing.md</code></td><td class="num">102</td><td class="num">535</td><td class="num">813</td><td class="bar"><div class="filebar" style="width:66.48%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>678</strong></td><td class="num"><strong>4,647</strong></td><td class="num"><strong>6,390</strong></td><td></td></tr></tbody></table></details><details><summary>react (team + tech/react)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:17.48%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:76.54%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:98.95%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:85.03%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:43.61%"></div></td></tr><tr><td><code>tech/react/component-design.md</code></td><td class="num">120</td><td class="num">767</td><td class="num">1,075</td><td class="bar"><div class="filebar" style="width:86.97%"></div></td></tr><tr><td><code>tech/react/hooks.md</code></td><td class="num">124</td><td class="num">900</td><td class="num">1,236</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>631</strong></td><td class="num"><strong>4,695</strong></td><td class="num"><strong>6,286</strong></td><td></td></tr></tbody></table></details><details><summary>rust (team + tech/rust)</summary><table><thead><tr><th>File</th><th class="num">Lines</th><th class="num">Words</th><th class="num">Tokens</th><th></th></tr></thead><tbody><tr><td><code>team/ai-engineering-rules.md</code></td><td class="num">20</td><td class="num">161</td><td class="num">216</td><td class="bar"><div class="filebar" style="width:17.66%"></div></td></tr><tr><td><code>team/code-review.md</code></td><td class="num">91</td><td class="num">749</td><td class="num">946</td><td class="bar"><div class="filebar" style="width:77.35%"></div></td></tr><tr><td><code>team/git.md</code></td><td class="num">105</td><td class="num">902</td><td class="num">1,223</td><td class="bar"><div class="filebar" style="width:100.00%"></div></td></tr><tr><td><code>team/security.md</code></td><td class="num">104</td><td class="num">815</td><td class="num">1,051</td><td class="bar"><div class="filebar" style="width:85.94%"></div></td></tr><tr><td><code>team/testing.md</code></td><td class="num">67</td><td class="num">401</td><td class="num">539</td><td class="bar"><div class="filebar" style="width:44.07%"></div></td></tr><tr><td><code>tech/rust/architecture.md</code></td><td class="num">105</td><td class="num">570</td><td class="num">849</td><td class="bar"><div class="filebar" style="width:69.42%"></div></td></tr><tr><td><code>tech/rust/error-handling.md</code></td><td class="num">96</td><td class="num">442</td><td class="num">750</td><td class="bar"><div class="filebar" style="width:61.32%"></div></td></tr><tr><td><code>tech/rust/testing.md</code></td><td class="num">106</td><td class="num">456</td><td class="num">724</td><td class="bar"><div class="filebar" style="width:59.20%"></div></td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>694</strong></td><td class="num"><strong>4,496</strong></td><td class="num"><strong>6,298</strong></td><td></td></tr></tbody></table></details>
+
+  <h2>Notes</h2>
+  <ul class="notes">
+    <li>Stack segments are the bundle total minus the team baseline, so the
+    split is approximate at tokenizer boundaries.</li>
+    <li>Tokens are counted on the concatenation of each rule set.</li>
+    <li>A different model tokenizer gives different numbers. Treat
+    <code>o200k_base</code> as a stable baseline.</li>
+  </ul>
+</main>
+</body>
+</html>
