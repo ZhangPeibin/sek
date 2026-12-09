@@ -17,6 +17,11 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ## [Unreleased]
 
+### Added
+
+- Python rules: `python/architecture.md`, `python/error-handling.md`, `python/testing.md`.
+- Rust rules: `rust/architecture.md`, `rust/error-handling.md`, `rust/testing.md`.
+
 ### Changed
 
 - Security rules now outrank project constraints. `team/README.md` requires an explicit security review before a project can override `security.md`, and the root `README.md` states the same precedence.
