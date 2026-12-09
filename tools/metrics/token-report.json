@@ -1,6 +1,6 @@
 {
   "encoding": "o200k_base",
-  "commit": "57ccfaa",
+  "commit": "297764d",
   "bundles": [
     {
       "id": "team",
@@ -19,6 +19,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -43,11 +50,11 @@
         }
       ],
       "totals": {
-        "files": 5,
-        "bytes": 19633,
-        "lines": 440,
-        "words": 3128,
-        "tokens": 4202
+        "files": 6,
+        "bytes": 22187,
+        "lines": 526,
+        "words": 3522,
+        "tokens": 4764
       }
     },
     {
@@ -67,6 +74,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -112,11 +126,11 @@
         }
       ],
       "totals": {
-        "files": 8,
-        "bytes": 34425,
-        "lines": 790,
-        "words": 5440,
-        "tokens": 7573
+        "files": 9,
+        "bytes": 36979,
+        "lines": 876,
+        "words": 5834,
+        "tokens": 8135
       }
     },
     {
@@ -136,6 +150,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -181,11 +202,11 @@
         }
       ],
       "totals": {
-        "files": 8,
-        "bytes": 35507,
-        "lines": 815,
-        "words": 5700,
-        "tokens": 7816
+        "files": 9,
+        "bytes": 38061,
+        "lines": 901,
+        "words": 6094,
+        "tokens": 8378
       }
     },
     {
@@ -205,6 +226,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -250,11 +278,11 @@
         }
       ],
       "totals": {
-        "files": 8,
-        "bytes": 30160,
-        "lines": 731,
-        "words": 4747,
-        "tokens": 6617
+        "files": 9,
+        "bytes": 32714,
+        "lines": 817,
+        "words": 5141,
+        "tokens": 7179
       }
     },
     {
@@ -274,6 +302,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -319,11 +354,11 @@
         }
       ],
       "totals": {
-        "files": 8,
-        "bytes": 34471,
-        "lines": 781,
-        "words": 5560,
-        "tokens": 7623
+        "files": 9,
+        "bytes": 37025,
+        "lines": 867,
+        "words": 5954,
+        "tokens": 8185
       }
     },
     {
@@ -343,6 +378,13 @@
           "lines": 74,
           "words": 497,
           "tokens": 661
+        },
+        {
+          "path": "team/code-style.md",
+          "bytes": 2554,
+          "lines": 86,
+          "words": 394,
+          "tokens": 562
         },
         {
           "path": "team/git.md",
@@ -388,11 +430,11 @@
         }
       ],
       "totals": {
-        "files": 8,
-        "bytes": 29196,
-        "lines": 747,
-        "words": 4596,
-        "tokens": 6525
+        "files": 9,
+        "bytes": 31750,
+        "lines": 833,
+        "words": 4990,
+        "tokens": 7087
       }
     }
   ]

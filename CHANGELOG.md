@@ -26,6 +26,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - `team/ai-engineering-rules.md`: mandatory AI engineering principles, read before any other rule.
 - Flutter testing rules: `tech/flutter/testing.md`.
 - React testing rules: `tech/react/testing.md`.
+- Code style rules: `team/code-style.md`.
 - `tools/lint/check_rules.py` and `.github/workflows/rules-lint.yml`: an objective check for file names, headings, required sections, relative links, and the mandatory-file reference, run on every pull request.
 
 ### Changed

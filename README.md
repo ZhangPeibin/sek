@@ -22,7 +22,8 @@ A project's `AGENTS.md` loads these rules in a fixed order:
     |     ├── team/git.md
     |     ├── team/security.md
     |     ├── team/testing.md
-    |     └── team/code-review.md
+    |     ├── team/code-review.md
+    |     └── team/code-style.md
     |
     |-- Current project stack
           └── tech/<stack>/
@@ -38,7 +39,7 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 ## What belongs here
 
 - `team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
-- `team/git.md`, `team/security.md`, `team/testing.md`, `team/code-review.md`: general engineering rules.
+- `team/git.md`, `team/security.md`, `team/testing.md`, `team/code-review.md`, `team/code-style.md`: general engineering rules.
 - `tech/`: rules for one stack, in `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`.
 - `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/skills/` for rule validation. Not rules for projects.
 
@@ -99,6 +100,7 @@ sek/
 │   ├── ai-engineering-rules.md
 │   ├── git.md
 │   ├── code-review.md
+│   ├── code-style.md
 │   ├── security.md
 │   └── testing.md
 └── tech/
