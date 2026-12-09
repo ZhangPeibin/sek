@@ -19,10 +19,10 @@ Applies to every repository the team owns. Does not prescribe one branching mode
 
 ### Branches
 
-1. The long-lived branch is `main`. It always builds and is always deployable.
+1. The long-lived branch is `main`. It always builds and passes its tests. Whether it is deployable is the project's release decision.
 2. Do not commit directly to `main` or to any release branch. Open a pull request.
 3. Name a working branch `<type>/<short-description>`, where type is one of `feat`, `fix`, `refactor`, `docs`, `test`, `chore`. Example: `fix/order-timeout`.
-4. Keep a branch short-lived. Rebase or merge `main` into it at least once a day while it is open.
+4. Keep a branch short-lived. Rebase or merge the branch it will merge into before you request review, and again when it has diverged enough to cause conflicts. Do not assume the base is `main`.
 5. Delete the branch after merge.
 
 The team may add long-lived branches (`develop`, `release/*`) or a release strategy. Those choices belong to the project, not to this file. What does not change: protected branches receive changes only through pull requests.
@@ -50,7 +50,7 @@ The types are:
 ### Pull requests
 
 12. Every pull request states the problem, the change, and how it was verified. Link the issue when one exists.
-13. Keep a pull request small enough to review in one sitting. If it grows past a few hundred changed lines, split it.
+13. Keep a pull request small enough to review in one sitting. Split it when it contains more than one unrelated change or cannot be read in one pass. Treat a few hundred changed lines as a signal to ask, not a hard limit.
 14. A pull request that changes behavior includes or points to tests for that behavior.
 15. Do not merge with failing required checks or unresolved blocking review comments.
 16. Prefer squash-merge or rebase-merge for a clean subject line. Do not create a merge commit that only says "Merge branch".
@@ -65,9 +65,10 @@ The types are:
 
 20. Never commit secrets, credentials, local `.env` files, or build output. Keep them in `.gitignore`.
 21. Do not commit generated files unless the project requires them to be versioned. If it does, say so in the project README.
-22. Remove an accidental local change before committing instead of committing it and reverting it later. Use `git restore` or `git checkout -- <path>` to discard it.
+22. Do not discard, reset, or overwrite changes you did not make. If you created a change by accident, discard it before committing instead of committing and reverting it later, and only for the path you touched. Never run `git restore`, `git checkout --`, `git reset --hard`, or `git clean` on paths that contain someone else's uncommitted work.
 23. Never force-push a shared branch. Force-push only your own unmerged branch, and use `--force-with-lease`.
 24. Undo a pushed commit on a shared branch with `git revert`, not by rewriting history.
+25. Before editing files or staging, run `git status` and `git diff` to see existing uncommitted work. If you find changes you did not create, leave those paths alone and ask before touching them.
 
 ## Examples
 

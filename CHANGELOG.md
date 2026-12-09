@@ -17,7 +17,10 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- Security rules now outrank project constraints. `team/README.md` requires an explicit security review before a project can override `security.md`, and the root `README.md` states the same precedence.
+- `team/git.md` now forbids discarding uncommitted work the agent did not create, requires a worktree check before editing, syncs to the actual base branch, and treats deployability and PR size as project or judgment calls rather than fixed rules.
 
 ## [v0.1.0] - 2026-12-09
 

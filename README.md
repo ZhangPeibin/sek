@@ -25,7 +25,7 @@ Project-specific business rules stay in each project's own repository. The Go CL
 | Writing Flutter | [`flutter/`](flutter/README.md) |
 | Writing React | [`react/`](react/README.md) |
 
-Technology rules assume the team rules already apply. If a technology rule and a project constraint disagree, the project constraint wins, but open an issue here so the conflict is visible.
+Technology rules assume the team rules already apply. If a technology rule and a project constraint disagree, the project constraint wins, but open an issue here so the conflict is visible. The one exception is security: a project constraint cannot override [`team/security.md`](team/security.md) without an explicit security review recorded in the project repository.
 
 ## Directory structure
 
@@ -39,7 +39,8 @@ engineering-knowledge/
 │   ├── README.md
 │   ├── git.md
 │   ├── code-review.md
-│   └── security.md
+│   ├── security.md
+│   └── testing.md
 ├── go/
 │   ├── README.md
 │   ├── architecture.md
@@ -101,15 +102,17 @@ git clone --branch v0.1.0 --depth 1 <repository-url>
 
 Do not copy rules from the `main` branch if you need a stable version.
 
-## How coding agents use this repository
+## How coding agents will use this repository
+
+This section explains the planned agent integration to developers. It is not a manual for the agent, and the CLI and skills that load these rules come in a later milestone.
 
 An agent reads only the files it needs:
 
-1. Always read `team/`.
-2. Read the directory for the stack in use.
-3. Read the project's own rules last, because they can override.
+1. `team/` first.
+2. The directory for the stack in use.
+3. The project's own rules last, because they can override.
 
-Rules are written as direct instructions ("Do X", "Do not do Y") so an agent can follow them without guessing. When a rule cannot be followed because of a project constraint, the agent should say so instead of silently ignoring it.
+Rules are written as direct instructions ("Do X", "Do not do Y") so an agent can follow them without guessing. When a project constraint prevents a rule, the agent should say so instead of ignoring it.
 
 ## Open decisions
 
