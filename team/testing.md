@@ -33,7 +33,7 @@ Documentation-only and repository-rule-only changes do not require a code test s
 9. Report the checks run, their result, and the checks not run.
 10. Do not claim a test passed unless it ran.
 
-Stack files give the mechanics: [`tech/go/testing.md`](../tech/go/testing.md), [`tech/python/testing.md`](../tech/python/testing.md), [`tech/rust/testing.md`](../tech/rust/testing.md). Flutter and React have no testing file yet.
+Stack files give the mechanics: [`tech/go/testing.md`](../tech/go/testing.md), [`tech/flutter/testing.md`](../tech/flutter/testing.md), [`tech/python/testing.md`](../tech/python/testing.md), [`tech/react/testing.md`](../tech/react/testing.md), and [`tech/rust/testing.md`](../tech/rust/testing.md).
 
 ## Examples
 

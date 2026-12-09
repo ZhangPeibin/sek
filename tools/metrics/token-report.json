@@ -1,6 +1,6 @@
 {
   "encoding": "o200k_base",
-  "commit": "9504979",
+  "commit": "57ccfaa",
   "bundles": [
     {
       "id": "team",
@@ -36,18 +36,18 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         }
       ],
       "totals": {
         "files": 5,
-        "bytes": 19563,
+        "bytes": 19633,
         "lines": 440,
-        "words": 3133,
-        "tokens": 4186
+        "words": 3128,
+        "tokens": 4202
       }
     },
     {
@@ -84,10 +84,10 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         },
         {
           "path": "tech/go/architecture.md",
@@ -113,10 +113,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 34355,
+        "bytes": 34425,
         "lines": 790,
-        "words": 5445,
-        "tokens": 7557
+        "words": 5440,
+        "tokens": 7573
       }
     },
     {
@@ -153,10 +153,10 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         },
         {
           "path": "tech/flutter/architecture.md",
@@ -171,14 +171,21 @@
           "lines": 133,
           "words": 931,
           "tokens": 1241
+        },
+        {
+          "path": "tech/flutter/testing.md",
+          "bytes": 4994,
+          "lines": 102,
+          "words": 771,
+          "tokens": 1132
         }
       ],
       "totals": {
-        "files": 7,
-        "bytes": 30443,
-        "lines": 713,
-        "words": 4934,
-        "tokens": 6668
+        "files": 8,
+        "bytes": 35507,
+        "lines": 815,
+        "words": 5700,
+        "tokens": 7816
       }
     },
     {
@@ -215,10 +222,10 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         },
         {
           "path": "tech/python/architecture.md",
@@ -244,10 +251,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 30090,
+        "bytes": 30160,
         "lines": 731,
-        "words": 4752,
-        "tokens": 6601
+        "words": 4747,
+        "tokens": 6617
       }
     },
     {
@@ -284,10 +291,10 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         },
         {
           "path": "tech/react/component-design.md",
@@ -302,14 +309,21 @@
           "lines": 124,
           "words": 900,
           "tokens": 1236
+        },
+        {
+          "path": "tech/react/testing.md",
+          "bytes": 4793,
+          "lines": 97,
+          "words": 765,
+          "tokens": 1110
         }
       ],
       "totals": {
-        "files": 7,
-        "bytes": 29608,
-        "lines": 684,
-        "words": 4800,
-        "tokens": 6497
+        "files": 8,
+        "bytes": 34471,
+        "lines": 781,
+        "words": 5560,
+        "tokens": 7623
       }
     },
     {
@@ -346,10 +360,10 @@
         },
         {
           "path": "team/testing.md",
-          "bytes": 2631,
+          "bytes": 2701,
           "lines": 67,
-          "words": 401,
-          "tokens": 539
+          "words": 396,
+          "tokens": 555
         },
         {
           "path": "tech/rust/architecture.md",
@@ -375,10 +389,10 @@
       ],
       "totals": {
         "files": 8,
-        "bytes": 29126,
+        "bytes": 29196,
         "lines": 747,
-        "words": 4601,
-        "tokens": 6509
+        "words": 4596,
+        "tokens": 6525
       }
     }
   ]
