@@ -24,8 +24,12 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
-- Security rules now outrank project constraints. `team/README.md` requires an explicit security review before a project can override `security.md`, and the root `README.md` states the same precedence.
+- Security rules now outrank project constraints. The root `README.md` requires an explicit security review before a project can override `security.md`.
 - `team/git.md` now forbids discarding uncommitted work the agent did not create, requires a worktree check before editing, syncs to the actual base branch, and treats deployability and PR size as project or judgment calls rather than fixed rules.
+
+### Removed
+
+- Directory `README.md` files. The root `README.md` is the single entry point, and its precedence, directory tree, and stack expectations replace the per-directory indexes.
 
 ## [v0.1.0] - 2026-12-09
 

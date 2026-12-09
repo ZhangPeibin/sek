@@ -11,8 +11,7 @@ This repository holds the shared rules in one place. It does not hold project bu
 ## What belongs here
 
 - `team/`: rules that apply to every project, whatever the stack.
-- `flutter/`, `go/`, `react/`: rules for one technology stack.
-- Nothing else in Milestone 1.
+- `flutter/`, `go/`, `python/`, `react/`, `rust/`: rules for one technology stack.
 
 Project-specific business rules stay in each project's own repository. The Go CLI, agent skills, and MCP server come in later milestones.
 
@@ -20,43 +19,72 @@ Project-specific business rules stay in each project's own repository. The Go CL
 
 | You are | Read |
 |---|---|
-| Starting or reviewing any project | [`team/`](team/README.md) |
-| Writing Go | [`go/`](go/README.md) |
-| Writing Flutter | [`flutter/`](flutter/README.md) |
-| Writing React | [`react/`](react/README.md) |
+| Starting or reviewing any project | [`team/`](team/) |
+| Writing Go | [`go/`](go/) |
+| Writing Flutter | [`flutter/`](flutter/) |
+| Writing Python | [`python/`](python/) |
+| Writing React | [`react/`](react/) |
+| Writing Rust | [`rust/`](rust/) |
 
-Technology rules assume the team rules already apply. If a technology rule and a project constraint disagree, the project constraint wins, but open an issue here so the conflict is visible. The one exception is security: a project constraint cannot override [`team/security.md`](team/security.md) without an explicit security review recorded in the project repository.
+Technology rules assume the team rules already apply.
+
+## Precedence
+
+When rules disagree, use this order:
+
+1. Team security rules in [`team/security.md`](team/security.md), unless the team records an explicit security review that approves an exception.
+2. A project constraint that the team has agreed on.
+3. Other team rules in `team/`.
+4. Technology rules in the stack directories.
+
+A project constraint cannot override a security rule by itself. If a project needs an exception, stop and get an explicit security review, then record the decision in the project repository. A constraint is not permission to commit a secret, skip authorization, or weaken input validation.
+
+When a project constraint conflicts with a non-security team rule, follow the project constraint and record the conflict in the project repository. If the conflict shows the rule is wrong, open a pull request here.
 
 ## Directory structure
 
 ```text
-engineering-knowledge/
+sek/
 ├── README.md
 ├── CONTRIBUTING.md
 ├── CHANGELOG.md
 ├── LICENSE
 ├── team/
-│   ├── README.md
 │   ├── git.md
 │   ├── code-review.md
 │   ├── security.md
 │   └── testing.md
 ├── go/
-│   ├── README.md
 │   ├── architecture.md
 │   ├── error-handling.md
 │   └── testing.md
 ├── flutter/
-│   ├── README.md
 │   ├── architecture.md
 │   └── state-management.md
-└── react/
-    ├── README.md
-    ├── component-design.md
-    └── hooks.md
+├── python/
+│   ├── architecture.md
+│   ├── error-handling.md
+│   └── testing.md
+├── react/
+│   ├── component-design.md
+│   └── hooks.md
+└── rust/
+    ├── architecture.md
+    ├── error-handling.md
+    └── testing.md
 ```
 
 There is no `projects/` directory. Project rules live with the project.
+
+## Stack expectations
+
+Each stack directory holds the rules. Before review, at minimum:
+
+- Go: `go build ./...`, `go vet ./...`, and `go test ./...` pass.
+- Flutter: `flutter analyze` is clean; widgets do not fetch data; business logic is not in `build`.
+- Python: formatting and linting pass; `pytest` passes; no `except` block swallows an error.
+- React: typecheck and lint pass; no fetch in render; every `useEffect` has correct dependencies.
+- Rust: `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test` pass.
 
 ## How the pieces fit
 
@@ -80,7 +108,7 @@ Engineering Knowledge Repository
        Software Development
 ```
 
-Milestone 1 only publishes Markdown. A later CLI will sync a pinned tag into a project. Skills will wrap these rules for a specific agent. Neither exists yet.
+The repository currently publishes Markdown only. A later CLI will sync a pinned tag into a project. Skills will wrap these rules for a specific agent. Neither exists yet.
 
 ## How to add or change a rule
 

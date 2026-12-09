@@ -7,7 +7,7 @@ This is a shared repository. Every change arrives through a pull request, and ev
 | Rule type | Location |
 |---|---|
 | Every project must follow it | `team/` |
-| Only one stack must follow it | `go/`, `flutter/`, or `react/` |
+| Only one stack must follow it | `go/`, `flutter/`, `python/`, `react/`, or `rust/` |
 | One project's business constraint | That project's own repository |
 | Instructions for one specific agent | A later agent adapter layer, not here |
 
@@ -33,13 +33,13 @@ Do not mix project business rules into team rules. "Orders must be idempotent" i
 
 - File names use lowercase `kebab-case` and end in `.md`: `error-handling.md`, not `ErrorHandling.md`.
 - One topic per file. The file name says the topic.
-- Do not prefix files with numbers. Order in the directory `README.md`, not in file names.
+- Do not prefix files with numbers. Order is defined by the root `README.md`, not by file names.
 
 ## Markdown format
 
 - One `#` heading per file, matching the file topic.
 - Use `##` for sections. Do not skip heading levels.
-- Wrap code in fenced blocks with a language tag (`go`, `dart`, `tsx`, `bash`).
+- Wrap code in fenced blocks with a language tag (`go`, `dart`, `tsx`, `python`, `rust`, `bash`).
 - Keep lines readable. Long prose lines are acceptable, but do not hard-wrap inside code.
 - Use relative links between files so they work on any branch.
 
