@@ -100,6 +100,6 @@ feat(orders): reject orders above the daily limit
 
 - Committing commented-out code or debug prints. Remove them.
 - Bundling a formatter run across the whole repository with a one-line fix. Run the formatter as its own commit.
-- Using a vague subject because the body exists. The subject is what people read in `git log --oneline`.
+- Using a vague subject because the body exists. The subject is what an agent reads in `git log --oneline`.
 - Force-pushing a branch others have based work on.
 - Committing `.env`, an IDE folder, or a local database.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Review catches defects before they reach users and spreads knowledge across the team. Formatting and naming are the smallest part of review; correctness is the point.
+Review catches defects before they reach users. Formatting and naming are the smallest part of review; correctness is the point.
 
 ## Scope
 
@@ -51,7 +51,7 @@ Applies to every pull request in every repository the team owns.
 
 ### Readability and maintenance
 
-18. Can a reader understand the intent without asking the author? Flag names, comments, or control flow that hide it.
+18. Can an agent understand the intent without asking for context from whoever wrote it? Flag names, comments, or control flow that hide it.
 19. Is the change small enough to review? If not, ask for a split.
 20. Are there dead code, debug output, commented-out blocks, or leftover TODOs?
 

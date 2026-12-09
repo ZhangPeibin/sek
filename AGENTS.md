@@ -4,7 +4,8 @@
 
 This repository holds shared engineering rules as Markdown. It has no build, test, or lint toolchain; a rule change does not add one.
 
-- Layout: `team/` applies to every project; `go/`, `flutter/`, `python/`, `react/`, and `rust/` apply to their stack. Precedence is project constraint > team rule > stack rule — see `README.md`.
+- Audience: every rule under `team/` and the stack directories is written for a coding agent, not for people. The agent is the reader and the executor. Write each rule as a direct instruction the agent can apply to a diff; do not add human-only context, organizational lore, or a step that needs a human decision.
+- Layout: `team/ai-engineering-rules.md` is mandatory for every project; the rest of `team/` is general engineering; `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/` are stack rules. Precedence is project constraint > team rule > stack rule — see `README.md`.
 - Rule format and quality bar: follow `CONTRIBUTING.md` for file naming (lowercase kebab-case), one topic per file, required sections, and the "say what to do or forbid" bar.
 - Change flow: every change arrives by pull request. Branch names and commit messages follow `team/git.md` (`<type>/<short-description>`, Conventional Commits).
 - Releases: version the repo as a whole with semver tags and update `CHANGELOG.md` — see `CHANGELOG.md`.

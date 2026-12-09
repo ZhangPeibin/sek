@@ -1,13 +1,13 @@
 # Contributing to Engineering Knowledge
 
-This is a shared repository. Every change arrives through a pull request, and every rule must be useful to a developer or a coding agent who did not write it.
+This is a shared repository. Every change arrives through a pull request, and every rule must be actionable by a coding agent that did not write it. The agent is the reader and the executor.
 
 ## Where a rule belongs
 
 | Rule type | Location |
 |---|---|
 | Every project must follow it | `team/` |
-| Only one stack must follow it | `go/`, `flutter/`, `python/`, `react/`, or `rust/` |
+| Only one stack must follow it | `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, or `tech/rust/` |
 | One project's business constraint | That project's own repository |
 | Instructions for one specific agent | A later agent adapter layer, not here |
 
@@ -71,12 +71,12 @@ Correct and incorrect code.
 
 ## Common Mistakes
 
-What people get wrong.
+What agents get wrong.
 ```
 
 ## Quality bar
 
-A rule must tell the reader what to do or what not to do. It must be testable by reading code.
+A rule must tell the agent what to do or what not to do. It must be testable by reading code.
 
 Do not write:
 
@@ -97,11 +97,12 @@ Business logic must not depend on HTTP request or response types.
 Each rule should:
 
 1. Say what is required and what is forbidden.
-2. Include a code example when the rule is easier to see than to describe.
-3. State its scope, so it is not applied where it does not fit.
-4. Avoid contradicting another rule. If two rules interact, link them.
-5. Avoid over-constraining. A rule that bans a reasonable choice needs a strong reason.
-6. Separate team policy from personal taste. "I prefer early returns" is taste. "Error returns must not be ignored" is policy.
+2. Be executable by an agent: name the action, the artifact, and the check, so the agent applies the rule to a diff without asking a follow-up question.
+3. Include a code example when the rule is easier to see than to describe.
+4. State its scope, so it is not applied where it does not fit.
+5. Avoid contradicting another rule. If two rules interact, link them.
+6. Avoid over-constraining. A rule that bans a reasonable choice needs a strong reason.
+7. Separate team policy from personal taste. "I prefer early returns" is taste. "Error returns must not be ignored" is policy.
 
 Mark anything not yet agreed with the team as a recommendation, using the word "recommended" or "suggested". Do not present an open question as a rule.
 
@@ -122,7 +123,8 @@ Mark anything not yet agreed with the team as a recommendation, using the word "
 
 ## Self-check before opening a pull request
 
-- [ ] The rule tells the reader what to do or not do.
+- [ ] The rule tells the agent what to do or not do.
+- [ ] The agent can apply the rule to a diff without asking a follow-up question.
 - [ ] The file name and location match the topic.
 - [ ] Links resolve on the branch.
 - [ ] Code examples are correct for the stack.

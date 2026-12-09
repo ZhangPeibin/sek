@@ -19,13 +19,20 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
-- Python rules: `python/architecture.md`, `python/error-handling.md`, `python/testing.md`.
-- Rust rules: `rust/architecture.md`, `rust/error-handling.md`, `rust/testing.md`.
+- Python rules: `tech/python/architecture.md`, `tech/python/error-handling.md`, `tech/python/testing.md`.
+- Rust rules: `tech/rust/architecture.md`, `tech/rust/error-handling.md`, `tech/rust/testing.md`.
+- `tools/skills/validate-rules/`: a skill that runs a multi-agent A/B rule regression test on this repository and writes a verification report.
+- `docs/verification/d908744.md`: the first A/B validation report for the current rules.
+- `team/ai-engineering-rules.md`: mandatory AI engineering principles, read before any other rule.
 
 ### Changed
 
+- Moved stack rules under `tech/`: `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`. The load order, links, and token metrics use the new paths.
+- Moved repository-maintenance tooling under `tools/`: `tools/metrics/` and `tools/skills/`. Only `team/` and `tech/` are rules for projects.
+- All rules under `team/` and the stack directories now address coding agents only. `AGENTS.md`, `README.md`, and `CONTRIBUTING.md` state that the agent is the reader and the executor.
 - Security rules now outrank project constraints. The root `README.md` requires an explicit security review before a project can override `security.md`.
 - `team/git.md` now forbids discarding uncommitted work the agent did not create, requires a worktree check before editing, syncs to the actual base branch, and treats deployability and PR size as project or judgment calls rather than fixed rules.
+- `tools/skills/validate-rules/` now runs a multi-agent A/B with a calibration gate, control and treatment runners, a red team, and blind pairwise judging. It also clarifies E2 and E3, adds Weak verdicts, uses `diff -ruN`, and strips fixture agent docs before runs.
 
 ### Removed
 
