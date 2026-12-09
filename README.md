@@ -40,7 +40,7 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 - `team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
 - `team/git.md`, `team/security.md`, `team/testing.md`, `team/code-review.md`: general engineering rules.
 - `tech/`: rules for one stack, in `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`.
-- `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts and `tools/skills/` for rule validation. Not rules for projects.
+- `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/skills/` for rule validation. Not rules for projects.
 
 Project-specific business rules stay in the project's own repository. The Go CLI, agent adapters, and MCP server come in later milestones.
 
@@ -66,6 +66,9 @@ sek/
 ├── CONTRIBUTING.md
 ├── CHANGELOG.md
 ├── LICENSE
+├── .github/
+│   └── workflows/
+│       └── rules-lint.yml
 ├── tools/
 │   ├── metrics/
 │   │   ├── README.md
@@ -73,6 +76,9 @@ sek/
 │   │   ├── token-report.md
 │   │   ├── token-report.html
 │   │   └── token-report.json
+│   ├── lint/
+│   │   ├── README.md
+│   │   └── check_rules.py
 │   └── skills/
 │       └── validate-rules/
 │           ├── SKILL.md
@@ -102,14 +108,16 @@ sek/
     │   └── testing.md
     ├── flutter/
     │   ├── architecture.md
-    │   └── state-management.md
+    │   ├── state-management.md
+    │   └── testing.md
     ├── python/
     │   ├── architecture.md
     │   ├── error-handling.md
     │   └── testing.md
     ├── react/
     │   ├── component-design.md
-    │   └── hooks.md
+    │   ├── hooks.md
+    │   └── testing.md
     └── rust/
         ├── architecture.md
         ├── error-handling.md

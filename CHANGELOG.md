@@ -24,6 +24,9 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - `tools/skills/validate-rules/`: a skill that runs a multi-agent A/B rule regression test on this repository and writes a verification report.
 - `docs/verification/d908744.md`: the first A/B validation report for the current rules.
 - `team/ai-engineering-rules.md`: mandatory AI engineering principles, read before any other rule.
+- Flutter testing rules: `tech/flutter/testing.md`.
+- React testing rules: `tech/react/testing.md`.
+- `tools/lint/check_rules.py` and `.github/workflows/rules-lint.yml`: an objective check for file names, headings, required sections, relative links, and the mandatory-file reference, run on every pull request.
 
 ### Changed
 
