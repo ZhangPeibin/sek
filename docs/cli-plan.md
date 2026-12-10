@@ -70,6 +70,8 @@ SEK CLI v0.1 must:
 - Distributing or installing Agent Skills.
 - Installing MCP servers or integrating directly with agent APIs.
 - Running agents or orchestrating multiple agents.
+
+Note (v0.3): `sek import` now copies the task-definition workflow and its skill files into the project. It still does not run agents or orchestrate them.
 - Automatically modifying source code to comply with rules.
 - A hosted rules registry or SaaS management interface.
 - A metrics engine or automated rule-quality scoring.

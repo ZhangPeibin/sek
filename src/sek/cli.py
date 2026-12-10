@@ -62,6 +62,14 @@ def _import(args: argparse.Namespace) -> int:
     print("Imported:")
     for rule in result.rules:
         print(f"  {rule}")
+    if result.workflows:
+        print("Workflows:")
+        for workflow in result.workflows:
+            print(f"  {workflow}")
+    if result.skills:
+        print("Skills:")
+        for skill in result.skills:
+            print(f"  {skill}")
     print(f"Commit: {result.commit}")
     return 0
 

@@ -80,3 +80,12 @@ def test_reversed_marker_conflicts(cli: Runner, remote: Path) -> None:
     (cli.project / "AGENTS.md").write_text(broken, encoding="utf-8")
     assert cli.run("import", "--team-only") == 3
     assert (cli.project / "AGENTS.md").read_text(encoding="utf-8") == broken
+
+
+def test_agents_lists_workflows_and_skills(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("import", "--team-only") == 0
+    text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
+    assert ".sek/workflows/task-definition/workflow.yaml" in text
+    assert ".sek/skills/task-definition/SKILL.md" in text
+    assert "needs a plan before code" in text

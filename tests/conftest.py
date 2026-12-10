@@ -47,6 +47,8 @@ def remote(tmp_path: Path) -> Path:
     write(source, "tech/flutter/state-management.md")
     write(source, "tech/react/component-design.md")
     write(source, "tech/react/hooks.md")
+    write(source, "workflows/task-definition/workflow.yaml", "id: task-definition\n")
+    write(source, "skills/task-definition/SKILL.md", "---\nname: task-definition\n---\n")
     git(["add", "."], source)
     git(["commit", "-m", "initial"], source)
     bare = tmp_path / "remote.git"
