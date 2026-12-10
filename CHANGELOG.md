@@ -19,6 +19,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
+- The task-definition workflow and its skills under `workflows/task-definition/` and `skills/task-definition/`. `sek import` copies them into `.sek/workflows/` and `.sek/skills/`, records them in the manifest, and lists them in the `AGENTS.md` block.
 - `sek` Python CLI under `src/sek/` with cache update, rule listing, project import, and a managed `AGENTS.md` block. See `docs/cli-plan.md`.
 - CLI tests at the entry seam in `tests/`.
 - Python architecture rules 19 and 20: validate parsed data shape at the boundary, and check symlinks before resolving paths.

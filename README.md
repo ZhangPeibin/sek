@@ -98,7 +98,7 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 ```sh
 sek update                 # refresh ~/.sek/rules from the configured repository
 cd your-project
-sek import                 # copy the applicable rules into this project
+sek import                 # copy the applicable rules, workflows, and skills
 sek list                   # show cached team rules and stacks
 sek list --stack go        # show the Go subset
 sek version
@@ -108,7 +108,7 @@ sek version
 
 ```sh
 sek import --stack go,rust   # choose stacks explicitly, skip detection
-sek import --team-only       # import team rules only
+sek import --team-only       # import team rules only, no stack rules
 ```
 
 Without `--stack` or `--team-only`, detection looks for these markers:
@@ -130,10 +130,16 @@ your-project/
 ├── AGENTS.md                  # one managed block, other content preserved
 └── .sek/
     ├── manifest.json          # source commit, stacks, imported files, hashes
-    └── rules/
-        ├── team/
-        └── tech/<stack>/
+    ├── rules/
+    │   ├── team/
+    │   └── tech/<stack>/
+    ├── workflows/
+    │   └── task-definition/
+    └── skills/
+        └── task-definition/
 ```
+
+Workflows and skills are copied with the rules and recorded in the manifest. `--team-only` still copies them, because they are not stack rules.
 
 `sek import` makes no network request. A second import with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
 
@@ -195,6 +201,15 @@ sek/
 ├── .github/
 │   └── workflows/
 │       └── rules-lint.yml
+├── workflows/
+│   └── task-definition/
+│       ├── workflow.yaml
+│       └── README.md
+├── skills/
+│   └── task-definition/
+│       ├── SKILL.md
+│       ├── assets/
+│       └── references/
 ├── tools/
 │   ├── metrics/
 │   │   ├── README.md
@@ -221,6 +236,10 @@ sek/
 │   └── verification/
 │       ├── d908744.md
 │       └── v0.1.0.md
+├── examples/
+│   └── task-definition/
+│       └── login/
+│           └── .sek/planning/login/
 ├── team/
 │   ├── ai-engineering-rules.md
 │   ├── git.md

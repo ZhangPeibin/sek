@@ -1,0 +1,76 @@
+id: task-definition
+version: 1
+description: Turn a requirement into an approved, traceable development plan through five stages.
+
+entry:
+  command: /sek-task-definition
+  instruction: The project's AGENTS.md may also start this workflow when the user asks for a feature, change, or fix that needs a plan before code.
+
+workspace:
+  root: .sek/planning
+  layout:
+    requirement: requirement-brief.md
+    code_plan: code-plan.md
+    specs: specs/{feature_id}-{slug}.md
+    tickets: tickets/{ticket_id}-{slug}.md
+    report: reports/consistency-report.md
+    state: metadata/workflow.yaml
+
+stages:
+  - id: requirement
+    name: Requirement
+    status: implemented
+    skill: references/stage-1-requirement.md
+    output: requirement-brief.md
+    approval: required
+  - id: code-planning
+    name: Code Planning
+    status: implemented
+    skill: references/stage-2-code-planning.md
+    input: requirement-brief.md
+    output: code-plan.md
+    approval: required
+  - id: spec-definition
+    name: Spec Definition
+    status: implemented
+    skill: references/stage-3-spec-definition.md
+    input: [code-plan.md, requirement-brief.md]
+    output: specs/
+    approval: per-spec
+  - id: ticket-breakdown
+    name: Ticket Breakdown
+    status: implemented
+    skill: references/stage-4-ticket-breakdown.md
+    input: specs/
+    output: tickets/
+    approval: required
+  - id: consistency-check
+    name: Consistency Check
+    status: implemented
+    skill: references/stage-5-consistency-check.md
+    input: [requirement-brief.md, code-plan.md, specs/, tickets/]
+    output: reports/consistency-report.md
+    approval: required
+
+modes:
+  strict:
+    order: [requirement, code-planning, spec-definition, ticket-breakdown, consistency-check]
+    approval: every-stage
+  adaptive:
+    status: implemented
+    order: [requirement, spec-definition, ticket-breakdown, consistency-check]
+    merge:
+      code-planning:
+        into: requirement
+        when: single-feature
+    approval: key-decisions-and-final
+    stop_conditions:
+      - a second feature appears
+      - an unconfirmed business decision blocks progress
+
+rules:
+  statement_classes: [confirmed, derived, unconfirmed]
+  no_invented_business_rules: true
+  no_file_paths_in_specs_or_tickets: true
+  blocking_finding_stops_development_ready: true
+  state_source: artifacts
