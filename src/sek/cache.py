@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import git
+from .config import Config, Paths
+from .errors import SekError
+
+
+def read_metadata(place: Paths) -> dict:
+    if not place.metadata.exists():
+        raise SekError(2, "rules cache not found. Run `sek update` first.")
+    try:
+        data = json.loads(place.metadata.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SekError(2, f"rules cache metadata is unreadable: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SekError(2, f"rules cache metadata is invalid: {place.metadata}")
+    for key in ("source", "ref", "commit"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            raise SekError(2, f"rules cache metadata is invalid: missing {key} in {place.metadata}")
+    return data
+
+
+def require_cache(place: Paths) -> dict:
+    metadata = read_metadata(place)
+    if not place.cache.is_dir():
+        raise SekError(2, "rules cache not found. Run `sek update` first.")
+    return metadata
+
+
+def _validate_layout(root: Path) -> None:
+    for name in ("team", "tech"):
+        if not (root / name).is_dir():
+            raise SekError(1, f"rules repository is missing {name}/ at its root")
+
+
+def update(config: Config, place: Paths) -> str:
+    place.sek_dir.mkdir(parents=True, exist_ok=True)
+    workspace = Path(tempfile.mkdtemp(dir=place.sek_dir, prefix=".update-"))
+    checkout = workspace / "repo"
+    backup = workspace / "previous"
+    try:
+        commit = git.clone_ref(config.rules_repo, config.rules_ref, checkout)
+        _validate_layout(checkout)
+        metadata = {
+            "source": config.rules_repo,
+            "ref": config.rules_ref,
+            "commit": commit,
+            "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        staged_metadata = workspace / "metadata.json"
+        staged_metadata.write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        old_metadata = place.metadata.read_bytes() if place.metadata.exists() else None
+        if place.cache.exists():
+            os.replace(place.cache, backup)
+        try:
+            os.replace(checkout, place.cache)
+            os.replace(staged_metadata, place.metadata)
+        except BaseException:
+            if place.cache.exists():
+                shutil.rmtree(place.cache, ignore_errors=True)
+            if backup.exists():
+                os.replace(backup, place.cache)
+            if old_metadata is not None:
+                place.metadata.write_bytes(old_metadata)
+            else:
+                place.metadata.unlink(missing_ok=True)
+            raise
+        return commit
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)

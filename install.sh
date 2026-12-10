@@ -1,0 +1,36 @@
+#!/bin/sh
+# Install the SEK CLI with uv, which also provides the Python it runs on.
+#
+#   curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
+#
+# SEK_INSTALL_SPEC picks a different source, for example a local checkout.
+set -eu
+
+spec="${SEK_INSTALL_SPEC:-git+https://github.com/ZhangPeibin/sek}"
+
+if ! command -v uv >/dev/null 2>&1; then
+    echo "Installing uv (https://docs.astral.sh/uv/), which manages SEK's Python environment..."
+    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT INT TERM
+    if command -v curl >/dev/null 2>&1; then
+        curl -fLsS https://astral.sh/uv/install.sh -o "$tmp"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$tmp" https://astral.sh/uv/install.sh
+    else
+        echo "error: neither curl nor wget is available to download uv" >&2
+        exit 1
+    fi
+    if [ ! -s "$tmp" ]; then
+        echo "error: the uv installer download is empty" >&2
+        exit 1
+    fi
+    sh "$tmp"
+    PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$HOME/.cargo/bin:$PATH"
+    export PATH
+fi
+
+uv tool install --upgrade --python 3.12 "$spec"
+echo
+echo "SEK is installed. Next:"
+echo "  sek update"
+echo "  cd your/project && sek import"
