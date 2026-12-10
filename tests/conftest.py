@@ -48,7 +48,11 @@ def remote(tmp_path: Path) -> Path:
     write(source, "rules/tech/react/component-design.md")
     write(source, "rules/tech/react/hooks.md")
     write(source, "workflows/task-definition/workflow.yaml", "id: task-definition\n")
-    write(source, "skills/task-definition/SKILL.md", "---\nname: task-definition\n---\n")
+    write(
+        source,
+        "skills/task-definition/SKILL.md",
+        "---\nname: task-definition\ndescription: test skill\n---\n",
+    )
     git(["add", "."], source)
     git(["commit", "-m", "initial"], source)
     bare = tmp_path / "remote.git"

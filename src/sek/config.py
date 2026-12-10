@@ -24,6 +24,7 @@ class Paths:
     config: Path
     cache: Path
     metadata: Path
+    skills_state: Path
 
 
 def paths() -> Paths:
@@ -34,6 +35,7 @@ def paths() -> Paths:
         config=sek_dir / "config.toml",
         cache=sek_dir / "cache",
         metadata=sek_dir / "metadata.json",
+        skills_state=sek_dir / "skills.json",
     )
 
 
