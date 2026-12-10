@@ -19,6 +19,10 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `sek` Python CLI under `src/sek/` with cache update, rule listing, project import, and a managed `AGENTS.md` block. See `docs/cli-plan.md`.
+- CLI tests at the entry seam in `tests/`.
+- Python architecture rules 19 and 20: validate parsed data shape at the boundary, and check symlinks before resolving paths.
+
 - Python rules: `tech/python/architecture.md`, `tech/python/error-handling.md`, `tech/python/testing.md`.
 - Rust rules: `tech/rust/architecture.md`, `tech/rust/error-handling.md`, `tech/rust/testing.md`.
 - `tools/skills/validate-rules/`: a skill that runs a multi-agent A/B rule regression test on this repository and writes a verification report.

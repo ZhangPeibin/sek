@@ -43,7 +43,113 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 - `tech/`: rules for one stack, in `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`.
 - `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/skills/` for rule validation. Not rules for projects.
 
-Project-specific business rules stay in the project's own repository. The Go CLI, agent adapters, and MCP server come in later milestones.
+Project-specific business rules stay in the project's own repository. The Python CLI lives in `src/sek/`; agent adapters and the MCP server come in later milestones.
+
+## CLI
+
+`sek` installs the rules once per machine, refreshes a local cache, and imports the applicable rules into a project.
+
+### Install
+
+The install script installs `uv` when missing, then installs the CLI:
+
+```sh
+curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
+sh /tmp/sek-install.sh
+```
+
+From a checkout:
+
+```sh
+uv tool install .
+```
+
+From a package index, once published:
+
+```sh
+uv tool install sek
+pipx install sek
+pip install --user sek
+```
+
+The CLI requires Python 3.11 or newer and the system `git`.
+
+### Use
+
+```sh
+sek update                 # refresh ~/.sek/rules from the configured repository
+cd your-project
+sek import                 # copy the applicable rules into this project
+sek list                   # show cached team rules and stacks
+sek list --stack go        # show the Go subset
+sek version
+```
+
+`sek import` flags:
+
+```sh
+sek import --stack go,rust   # choose stacks explicitly, skip detection
+sek import --team-only       # import team rules only
+```
+
+Without `--stack` or `--team-only`, detection looks for these markers:
+
+| Stack | Marker |
+|---|---|
+| Go | `go.mod` |
+| Rust | `Cargo.toml` |
+| Python | `pyproject.toml`, `requirements.txt`, or `Pipfile` |
+| Flutter | `pubspec.yaml` |
+| React | `package.json` with a `react` dependency |
+
+A plain `package.json` selects no stack.
+
+### What import writes
+
+```text
+your-project/
+├── AGENTS.md                  # one managed block, other content preserved
+└── .sek/
+    ├── manifest.json          # source commit, stacks, imported files, hashes
+    └── rules/
+        ├── team/
+        └── tech/<stack>/
+```
+
+`sek import` makes no network request. A second import with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
+
+### Configuration
+
+`sek update` creates `~/.sek/config.toml` on first use:
+
+```toml
+rules_repo = "https://github.com/ZhangPeibin/sek.git"
+rules_ref = "main"
+```
+
+`SEK_RULES_REPO` and `SEK_RULES_REF` override those values for one run.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | general error, including usage and configuration errors |
+| 2 | rules cache missing, run `sek update` |
+| 3 | conflict, including malformed `AGENTS.md` markers or an unmanaged file |
+
+### Update the CLI
+
+`sek update` refreshes rules, not the CLI. Upgrade the CLI with `uv tool upgrade sek`, or run the installer again.
+
+### Develop the CLI
+
+```sh
+uv sync
+uv run pytest
+```
+
+The CLI is specified in [`docs/cli-plan.md`](docs/cli-plan.md).
 
 ## Precedence
 
