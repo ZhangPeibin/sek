@@ -381,7 +381,6 @@ Python's `argparse` exits with code 2 on usage errors. That conflicts with the c
 │   ├── rules/
 │   │   ├── team/
 │   │   └── tech/
-│   ├── workflows/
 │   └── skills/
 ├── skills.json
 └── metadata.json

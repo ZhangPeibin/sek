@@ -12,7 +12,7 @@ Three gaps follow:
 
 1. A project imported with `sek import` has rules but no ordered task procedure. Feature work, bug fixes, and refactors start from whatever the agent decides to do.
 2. A completion claim rests on the agent's own statement. There is no persisted evidence that tests, build, or lint actually ran, and no independent review of the diff.
-3. The rules improve only through manual edits and the ad hoc A/B harness in `tools/skills/validate-rules/`, which lives outside the project being changed.
+3. The rules improve only through manual edits and the ad hoc A/B harness in `tools/validate-rules/`, which lives outside the project being changed.
 
 The requirement is a system where the shared repository also ships workflow definitions, reusable skills, verification contracts, and run artifacts, so an agent executes a fixed process, records evidence at each stage, and a pull request carries proof that the checks ran.
 
@@ -35,7 +35,7 @@ Outcomes:
 - `sek update`, `sek import`, `sek list`, and `sek version` exist in `src/sek/`. Import writes `.sek/rules/`, `.sek/manifest.json`, and a managed block in `AGENTS.md`.
 - `docs/cli-plan.md` declares that the CLI must not distribute skills, run agents, or act as a workflow orchestrator. Its non-goals were written for v0.1, not for this feature.
 - `.github/workflows/rules-lint.yml` already runs on pull requests, so a merge gate has a host.
-- `tools/skills/validate-rules/` is a multi-agent A/B harness for testing the rules. It runs `codex exec` against copied fixtures in `/tmp`. It is not a runtime skill set and produces no per-project artifacts.
+- `tools/validate-rules/` is a multi-agent A/B harness for testing the rules. It runs `codex exec` against copied fixtures in `/tmp`. It is not a runtime skill set and produces no per-project artifacts.
 - `docs/feature/v0.2/sek-benchmark/discussion.md` scopes the next release to a deterministic rule-quality checker and defers agent-effectiveness measurement.
 - No `workflows/`, `skills/`, `verification/`, `adapters/`, or `.sek/runs/` exist.
 
@@ -253,7 +253,7 @@ Known risks to manage, not reasons to cut the requirement:
 - `docs/cli-plan.md` section 4 lists skill distribution, agent execution, and orchestration as v0.1 non-goals; section 15 requires the standard library only.
 - `team/code-review.md` already defines blocking and non-blocking findings, which the finding schema can reuse.
 - `.github/workflows/rules-lint.yml` runs on pull requests, so the gate can reuse the existing CI host.
-- `tools/skills/validate-rules/SKILL.md` is the only existing skill. It validates rules through external agent runs and writes a report to `docs/verification/`.
+- `tools/validate-rules/SKILL.md` is the only existing skill. It validates rules through external agent runs and writes a report to `docs/verification/`.
 - `git tag` shows `v0.1.0` as the only release; issue #1 is the v0.1 CLI spec.
 - `docs/feature/v0.2/sek-benchmark/discussion.md` claims `v0.2` and defers agent-effectiveness work.
 - The source write-up is the SEK v1.0 architecture requirement supplied in the session that opened this discussion. It proposes `team/`, `tech/`, `workflows/`, `skills/`, `verification/`, `adapters/`, `benchmarks/`, and `cmd/sek/`, and defines milestones M1 to M4.

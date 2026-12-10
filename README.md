@@ -41,7 +41,7 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 - `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
 - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-review.md`, `rules/team/code-style.md`: general engineering rules.
 - `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
-- `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/skills/` for rule validation. Not rules for projects.
+- `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/validate-rules/` for rule validation. Not rules for projects.
 
 Project-specific business rules stay in the project's own repository. The Python CLI lives in `src/sek/`; agent adapters and the MCP server come in later milestones.
 
@@ -237,13 +237,10 @@ sek/
 ├── .github/
 │   └── workflows/
 │       └── rules-lint.yml
-├── workflows/
-│   └── task-definition/
-│       ├── workflow.yaml
-│       └── README.md
 ├── skills/
 │   └── task-definition/
 │       ├── SKILL.md
+│       ├── workflow.yaml
 │       ├── assets/
 │       └── references/
 ├── tools/
@@ -256,13 +253,12 @@ sek/
 │   ├── lint/
 │   │   ├── README.md
 │   │   └── check_rules.py
-│   └── skills/
-│       └── validate-rules/
-│           ├── SKILL.md
-│           ├── rubric.md
-│           ├── task-template.md
-│           ├── adversary.md
-│           └── grader-prompt.md
+│   └── validate-rules/
+│       ├── SKILL.md
+│       ├── rubric.md
+│       ├── task-template.md
+│       ├── adversary.md
+│       └── grader-prompt.md
 ├── docs/
 │   ├── agents/
 │   │   ├── domain.md

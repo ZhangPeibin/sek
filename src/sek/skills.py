@@ -170,9 +170,6 @@ def install(agent_selection: str | None, copy: bool) -> Result:
             if raw.is_symlink():
                 raise SekError(3, f"refusing symlink in skill source: {raw}")
             sources[relative] = raw
-        workflow = place.cache / "workflows" / name / "workflow.yaml"
-        if workflow.is_file() and "workflow.yaml" not in sources:
-            sources["workflow.yaml"] = workflow
 
         canonical = home / CANONICAL / name
         _check_canonical(canonical, old_skills.get(name))
