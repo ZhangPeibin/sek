@@ -5,7 +5,7 @@ Version: 0.2 (Python)
 Product: Shared Engineering Knowledge (SEK)
 CLI: `sek`
 Implementation language: Python 3.11+
-Distribution: `sek` on PyPI, with `sek-engineering` as the fallback if the name is taken
+Distribution: `sek-cli` on PyPI. The command is `sek`.
 
 ## 1. Overview
 
@@ -17,8 +17,7 @@ The intended workflow:
 
 ```sh
 # Install once (see section 6.1 for the other install paths)
-curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
-sh /tmp/sek-install.sh
+curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
 
 # Refresh the local rules cache
 sek update
@@ -103,7 +102,13 @@ From a checkout:
 uv tool install .
 ```
 
-A one-line installer is the primary documented path. It downloads to a file first so a failed download is not ignored:
+A one-line installer is the primary documented path:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
+```
+
+For environments that do not allow a pipeline into `sh`, download the script first:
 
 ```sh
 curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
@@ -117,12 +122,12 @@ sh /tmp/sek-install.sh
 3. Print the next step, including how to put `uv`'s bin directory on `PATH` when it is missing.
 4. Not download rules and not modify any project.
 
-Once the package is published, the index paths also work:
+Once the package is published as `sek-cli`, the index paths also work:
 
 ```sh
-uv tool install sek
-pipx install sek
-pip install --user sek
+uv tool install sek-cli
+pipx install sek-cli
+pip install --user sek-cli
 ```
 
 Development install from a checkout:
@@ -712,7 +717,7 @@ Recommended `pyproject.toml` values:
 
 ```toml
 [project]
-name = "sek"                  # use "sek-engineering" if PyPI rejects the name
+name = "sek-cli"              # the command stays sek
 requires-python = ">=3.11"
 dependencies = []
 
@@ -785,7 +790,7 @@ Milestone 6, documentation and release readiness:
 
 | Topic | v0.1 default |
 |---|---|
-| Distribution name | `sek`; use `sek-engineering` if PyPI rejects it, command stays `sek` |
+| Distribution name | `sek-cli` on PyPI; the command stays `sek` |
 | Minimum Python | 3.11 for `tomllib`; `install.sh` installs Python 3.12 through `uv` |
 | Install paths | `install.sh`, `uv tool install`, `pipx`, `pip`; document all four |
 | Default rules repository | `https://github.com/ZhangPeibin/sek.git`; allow config override |
