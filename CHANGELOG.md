@@ -37,6 +37,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Moved `team/` and `tech/` under `rules/`. The CLI reads `rules/team/` and `rules/tech/` from the cache and still imports them into `.sek/rules/`.
+- Moved the local cache from `~/.sek/rules/` to `~/.sek/cache/`, so the repository's `rules/` directory is not nested under a same-named cache folder. Run `sek update` once after upgrading.
 - Moved stack rules under `tech/`: `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`. The load order, links, and token metrics use the new paths.
 - Moved repository-maintenance tooling under `tools/`: `tools/metrics/` and `tools/skills/`. Only `team/` and `tech/` are rules for projects.
 - All rules under `team/` and the stack directories now address coding agents only. `AGENTS.md`, `README.md`, and `CONTRIBUTING.md` state that the agent is the reader and the executor.

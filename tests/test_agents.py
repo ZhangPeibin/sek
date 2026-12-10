@@ -45,7 +45,7 @@ def test_valid_block_replaced_in_place(cli: Runner, remote: Path, tmp_path: Path
     subprocess.run(["git", "clone", str(remote), str(work)], check=True, capture_output=True)
     git(["config", "user.email", "test@example.com"], work)
     git(["config", "user.name", "Test"], work)
-    (work / "team" / "extra.md").write_text("extra\n", encoding="utf-8")
+    (work / "rules" / "team" / "extra.md").write_text("extra\n", encoding="utf-8")
     git(["add", "."], work)
     git(["commit", "-m", "extra"], work)
     git(["push", "origin", "main"], work)

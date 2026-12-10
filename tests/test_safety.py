@@ -33,7 +33,7 @@ def test_symlink_in_source_rejected(cli: Runner, remote: Path, tmp_path: Path) -
     prepare(cli, remote)
     outside = tmp_path / "outside.md"
     outside.write_text("escape\n", encoding="utf-8")
-    (cli.home / ".sek" / "rules" / "team" / "evil.md").symlink_to(outside)
+    (cli.home / ".sek" / "cache" / "rules" / "team" / "evil.md").symlink_to(outside)
     assert cli.run("import", "--team-only") == 3
 
 
@@ -59,7 +59,7 @@ def test_failed_import_keeps_previous_manifest(cli: Runner, remote: Path) -> Non
 
 def test_symlink_inside_cache_rejected(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    team = cli.home / ".sek" / "rules" / "team"
+    team = cli.home / ".sek" / "cache" / "rules" / "team"
     (team / "evil.md").symlink_to(team / "security.md")
     assert cli.run("import", "--team-only") == 3
 

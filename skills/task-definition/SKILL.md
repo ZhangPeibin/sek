@@ -21,7 +21,7 @@ Do not start it for a one-line typo fix, a question, or a change the user explic
 Read only what the current stage needs:
 
 1. The project's `AGENTS.md`.
-2. `team/ai-engineering-rules.md` and the general team rules.
+2. `rules/team/ai-engineering-rules.md` and the general team rules.
 3. The rules for the stack in use.
 4. `workflows/task-definition/workflow.yaml`.
 5. The current stage's reference file.

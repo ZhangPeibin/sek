@@ -35,9 +35,10 @@ def require_cache(place: Paths) -> dict:
 
 
 def _validate_layout(root: Path) -> None:
+    base = root / "rules"
     for name in ("team", "tech"):
-        if not (root / name).is_dir():
-            raise SekError(1, f"rules repository is missing {name}/ at its root")
+        if not (base / name).is_dir():
+            raise SekError(1, f"rules repository is missing rules/{name}/ at its root")
 
 
 def update(config: Config, place: Paths) -> str:

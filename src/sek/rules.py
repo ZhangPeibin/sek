@@ -13,19 +13,20 @@ class Catalog:
 
 
 def load(cache: Path) -> Catalog:
-    team_dir = cache / "team"
-    tech_dir = cache / "tech"
+    root = cache / "rules"
+    team_dir = root / "team"
+    tech_dir = root / "tech"
     if not team_dir.is_dir() or not tech_dir.is_dir():
         raise SekError(2, "rules cache is incomplete. Run `sek update` again.")
     team = tuple(
-        sorted(path.relative_to(cache).as_posix() for path in team_dir.rglob("*.md"))
+        sorted(path.relative_to(root).as_posix() for path in team_dir.rglob("*.md"))
     )
     tech: dict[str, tuple[str, ...]] = {}
     for stack_dir in sorted(tech_dir.iterdir()):
         if not stack_dir.is_dir():
             continue
         files = tuple(
-            sorted(path.relative_to(cache).as_posix() for path in stack_dir.rglob("*.md"))
+            sorted(path.relative_to(root).as_posix() for path in stack_dir.rglob("*.md"))
         )
         if files:
             tech[stack_dir.name] = files

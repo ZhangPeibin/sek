@@ -31,7 +31,7 @@ Applies to every pull request the agent reviews, in every repository the team ow
 - Is input validated at the boundary?
 - Is authorization enforced on the server for every protected action?
 - Are secrets kept out of code, logs, and errors?
-- Follow `team/security.md`.
+- Follow `rules/team/security.md`.
 
 ### Tests
 - Is new behavior covered by a test that would fail without the change?
@@ -70,5 +70,5 @@ Not blocking alone:
 
 - Relevant tests have been run (or clearly reported why not)
 - No TODOs, debug code, or unrelated changes left
-- `team/ai-engineering-rules.md`, `team/security.md`, and `team/git.md` followed
+- `rules/team/ai-engineering-rules.md`, `rules/team/security.md`, and `rules/team/git.md` followed
 - PR description states problem, change, and verification

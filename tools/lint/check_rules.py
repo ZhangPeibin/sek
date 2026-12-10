@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Markdown rule files under team/ and tech/.
+"""Check the Markdown rule files under rules/team/ and rules/tech/.
 
 Runs on every pull request and fails on a cheap, objective defect:
 - a rule file name that is not lowercase kebab-case
@@ -19,8 +19,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RULE_DIRS = [ROOT / "team", ROOT / "tech"]
-MANDATORY = "team/ai-engineering-rules.md"
+RULE_DIRS = [ROOT / "rules" / "team", ROOT / "rules" / "tech"]
+MANDATORY = "rules/team/ai-engineering-rules.md"
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.md$")
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)")

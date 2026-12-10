@@ -9,10 +9,10 @@ spend when it loads the rules for a project?
 
 A project reads the rules in this order:
 
-1. `team/` first.
-2. The directory for its stack under `tech/`: `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, or `tech/rust/`.
+1. `rules/team/` first.
+2. The directory for its stack under `rules/tech/`: `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, or `rules/tech/rust/`.
 
-So a Rust project loads `team/` plus `tech/rust/`. The script measures that pair,
+So a Rust project loads `rules/team/` plus `rules/tech/rust/`. The script measures that pair,
 and the same pair for every stack, with a real tokenizer.
 
 ### Run it

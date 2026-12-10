@@ -1,48 +1,48 @@
 {
   "encoding": "o200k_base",
-  "commit": "297764d",
+  "commit": "73afe46",
   "bundles": [
     {
-      "id": "team",
+      "id": "rules/team",
       "label": "Team only (every project)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
@@ -51,74 +51,74 @@
       ],
       "totals": {
         "files": 6,
-        "bytes": 22187,
+        "bytes": 22247,
         "lines": 526,
         "words": 3522,
-        "tokens": 4764
+        "tokens": 4776
       }
     },
     {
       "id": "go",
-      "label": "go (team + tech/go)",
+      "label": "go (team + rules/tech/go)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
           "tokens": 555
         },
         {
-          "path": "tech/go/architecture.md",
+          "path": "rules/tech/go/architecture.md",
           "bytes": 6264,
           "lines": 145,
           "words": 919,
           "tokens": 1345
         },
         {
-          "path": "tech/go/error-handling.md",
+          "path": "rules/tech/go/error-handling.md",
           "bytes": 4229,
           "lines": 104,
           "words": 688,
           "tokens": 1018
         },
         {
-          "path": "tech/go/testing.md",
+          "path": "rules/tech/go/testing.md",
           "bytes": 4299,
           "lines": 101,
           "words": 705,
@@ -127,74 +127,74 @@
       ],
       "totals": {
         "files": 9,
-        "bytes": 36979,
+        "bytes": 37039,
         "lines": 876,
         "words": 5834,
-        "tokens": 8135
+        "tokens": 8147
       }
     },
     {
       "id": "flutter",
-      "label": "flutter (team + tech/flutter)",
+      "label": "flutter (team + rules/tech/flutter)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
           "tokens": 555
         },
         {
-          "path": "tech/flutter/architecture.md",
+          "path": "rules/tech/flutter/architecture.md",
           "bytes": 5495,
           "lines": 140,
           "words": 870,
           "tokens": 1241
         },
         {
-          "path": "tech/flutter/state-management.md",
+          "path": "rules/tech/flutter/state-management.md",
           "bytes": 5385,
           "lines": 133,
           "words": 931,
           "tokens": 1241
         },
         {
-          "path": "tech/flutter/testing.md",
+          "path": "rules/tech/flutter/testing.md",
           "bytes": 4994,
           "lines": 102,
           "words": 771,
@@ -203,74 +203,74 @@
       ],
       "totals": {
         "files": 9,
-        "bytes": 38061,
+        "bytes": 38121,
         "lines": 901,
         "words": 6094,
-        "tokens": 8378
+        "tokens": 8390
       }
     },
     {
       "id": "python",
-      "label": "python (team + tech/python)",
+      "label": "python (team + rules/tech/python)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
           "tokens": 555
         },
         {
-          "path": "tech/python/architecture.md",
-          "bytes": 4157,
-          "lines": 108,
-          "words": 651,
-          "tokens": 930
+          "path": "rules/tech/python/architecture.md",
+          "bytes": 4543,
+          "lines": 116,
+          "words": 715,
+          "tokens": 1021
         },
         {
-          "path": "tech/python/error-handling.md",
+          "path": "rules/tech/python/error-handling.md",
           "bytes": 2906,
           "lines": 81,
           "words": 433,
           "tokens": 672
         },
         {
-          "path": "tech/python/testing.md",
+          "path": "rules/tech/python/testing.md",
           "bytes": 3464,
           "lines": 102,
           "words": 535,
@@ -279,74 +279,74 @@
       ],
       "totals": {
         "files": 9,
-        "bytes": 32714,
-        "lines": 817,
-        "words": 5141,
-        "tokens": 7179
+        "bytes": 33160,
+        "lines": 825,
+        "words": 5205,
+        "tokens": 7282
       }
     },
     {
       "id": "react",
-      "label": "react (team + tech/react)",
+      "label": "react (team + rules/tech/react)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
           "tokens": 555
         },
         {
-          "path": "tech/react/component-design.md",
+          "path": "rules/tech/react/component-design.md",
           "bytes": 4723,
           "lines": 120,
           "words": 767,
           "tokens": 1075
         },
         {
-          "path": "tech/react/hooks.md",
+          "path": "rules/tech/react/hooks.md",
           "bytes": 5322,
           "lines": 124,
           "words": 900,
           "tokens": 1236
         },
         {
-          "path": "tech/react/testing.md",
+          "path": "rules/tech/react/testing.md",
           "bytes": 4793,
           "lines": 97,
           "words": 765,
@@ -355,74 +355,74 @@
       ],
       "totals": {
         "files": 9,
-        "bytes": 37025,
+        "bytes": 37085,
         "lines": 867,
         "words": 5954,
-        "tokens": 8185
+        "tokens": 8197
       }
     },
     {
       "id": "rust",
-      "label": "rust (team + tech/rust)",
+      "label": "rust (team + rules/tech/rust)",
       "files": [
         {
-          "path": "team/ai-engineering-rules.md",
-          "bytes": 3543,
+          "path": "rules/team/ai-engineering-rules.md",
+          "bytes": 3567,
           "lines": 93,
           "words": 540,
-          "tokens": 726
+          "tokens": 730
         },
         {
-          "path": "team/code-review.md",
-          "bytes": 3106,
+          "path": "rules/team/code-review.md",
+          "bytes": 3130,
           "lines": 74,
           "words": 497,
-          "tokens": 661
+          "tokens": 665
         },
         {
-          "path": "team/code-style.md",
-          "bytes": 2554,
+          "path": "rules/team/code-style.md",
+          "bytes": 2566,
           "lines": 86,
           "words": 394,
-          "tokens": 562
+          "tokens": 566
         },
         {
-          "path": "team/git.md",
+          "path": "rules/team/git.md",
           "bytes": 5333,
           "lines": 105,
           "words": 902,
           "tokens": 1223
         },
         {
-          "path": "team/security.md",
+          "path": "rules/team/security.md",
           "bytes": 4950,
           "lines": 101,
           "words": 793,
           "tokens": 1037
         },
         {
-          "path": "team/testing.md",
+          "path": "rules/team/testing.md",
           "bytes": 2701,
           "lines": 67,
           "words": 396,
           "tokens": 555
         },
         {
-          "path": "tech/rust/architecture.md",
+          "path": "rules/tech/rust/architecture.md",
           "bytes": 3611,
           "lines": 105,
           "words": 570,
           "tokens": 849
         },
         {
-          "path": "tech/rust/error-handling.md",
+          "path": "rules/tech/rust/error-handling.md",
           "bytes": 3016,
           "lines": 96,
           "words": 442,
           "tokens": 750
         },
         {
-          "path": "tech/rust/testing.md",
+          "path": "rules/tech/rust/testing.md",
           "bytes": 2936,
           "lines": 106,
           "words": 456,
@@ -431,10 +431,10 @@
       ],
       "totals": {
         "files": 9,
-        "bytes": 31750,
+        "bytes": 31810,
         "lines": 833,
         "words": 4990,
-        "tokens": 7087
+        "tokens": 7099
       }
     }
   ]

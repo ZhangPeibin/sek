@@ -8,7 +8,7 @@ This is the step a developer takes after the product states the requirement: dra
 
 - The approved `requirement-brief.md`.
 - The project structure, stack, and existing modules.
-- The applicable `team/` and `tech/` rules.
+- The applicable `rules/team/` and `rules/tech/` rules.
 - Existing architecture notes and ADRs.
 
 ## Process
