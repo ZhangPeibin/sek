@@ -1,4 +1,4 @@
-# Bundled beside SKILL.md when the skill is installed under ~/.agents/skills/.
+# Workflow definition for the task-definition skill.
 id: task-definition
 version: 1
 description: Turn a requirement into an approved, traceable development plan through five stages.

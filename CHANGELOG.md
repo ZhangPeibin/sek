@@ -21,7 +21,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 - `sek skills uninstall`: removes the canonical skill, every recorded agent link, and `~/.sek/skills.json`. A changed copy or link is refused with exit code 3.
 - `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
-- The task-definition workflow and its skills under `workflows/task-definition/` and `skills/task-definition/`. `sek skills install` installs them once per user under `~/.agents/skills/`, linked into the detected agent directories.
+- The task-definition workflow and its skills under `skills/task-definition/`. `sek skills install` installs them once per user under `~/.agents/skills/`, linked into the detected agent directories.
 - `sek` Python CLI under `src/sek/` with cache update, rule listing, project import, and a managed `AGENTS.md` block. See `docs/cli-plan.md`.
 - CLI tests at the entry seam in `tests/`.
 - Python architecture rules 19 and 20: validate parsed data shape at the boundary, and check symlinks before resolving paths.
@@ -38,6 +38,9 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Moved `workflow.yaml` into `skills/task-definition/` and removed the top-level `workflows/` directory. `sek skills install` now copies the skill directory as a whole.
+- Renamed `tools/skills/validate-rules/` to `tools/validate-rules/`, so the product `skills/` directory has no same-named sibling under `tools/`.
+- Moved the verification flow diagram to `docs/feature/v0.4/agent-workflows/verification-map.md`.
 - `sek import` and `sek list` are now `sek rules install` and `sek rules list`. The old names are removed. `sek setup` installs skills and rules in one command.
 - Skills install once per user with `sek skills install`. `sek import` no longer copies skills or workflows into each project; the next import removes the copies it created earlier.
 - Moved `team/` and `tech/` under `rules/`. The CLI reads `rules/team/` and `rules/tech/` from the cache and still imports them into `.sek/rules/`.
