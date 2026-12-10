@@ -322,6 +322,7 @@ sek skills install --agent claude-code,opencode
 sek skills install --agent all
 sek skills install --copy
 sek skills list
+sek skills uninstall
 ```
 
 Behavior:
@@ -334,6 +335,7 @@ Behavior:
 - A second install with the same inputs produces no diff.
 - An unmanaged destination is a conflict, exit 3.
 - A skill whose `SKILL.md` lacks `name` or `description` is rejected, exit 1.
+- `sek skills uninstall` removes the canonical copy, every recorded link, and the state file. A changed copy or link is a conflict, exit 3.
 
 ### 6.6 `sek version`
 
