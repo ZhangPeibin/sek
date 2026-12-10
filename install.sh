@@ -29,7 +29,11 @@ if ! command -v uv >/dev/null 2>&1; then
     export PATH
 fi
 
-uv tool install --upgrade --python 3.12 "$spec"
+if uv tool uninstall sek >/dev/null 2>&1; then
+    echo "Removed the previous sek package. The command is still sek."
+fi
+
+uv tool install --upgrade --force --python 3.12 "$spec"
 echo
 echo "SEK is installed. Next:"
 echo "  sek update"

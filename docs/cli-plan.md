@@ -118,9 +118,10 @@ sh /tmp/sek-install.sh
 `install.sh` must:
 
 1. Detect `uv`. If missing, download the official installer to a temp file, reject an empty file, and run it.
-2. Run `uv tool install --upgrade --python 3.12` against the configured source.
-3. Print the next step, including how to put `uv`'s bin directory on `PATH` when it is missing.
-4. Not download rules and not modify any project.
+2. Remove the older `sek` distribution when it is installed, because it owns the same `sek` executable.
+3. Run `uv tool install --upgrade --force --python 3.12` against the configured source.
+4. Print the next step, including how to put `uv`'s bin directory on `PATH` when it is missing.
+5. Not download rules and not modify any project.
 
 Once the package is published as `sek-cli`, the index paths also work:
 

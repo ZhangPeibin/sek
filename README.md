@@ -86,6 +86,13 @@ pip install --user sek-cli
 
 The CLI requires Python 3.11 or newer and the system `git`.
 
+If an earlier install used the `sek` distribution name, rerun the installer. It removes that package and replaces the `sek` executable automatically. To do it by hand:
+
+```sh
+uv tool uninstall sek
+uv tool install --force "git+https://github.com/ZhangPeibin/sek"
+```
+
 ### Use
 
 ```sh
