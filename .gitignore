@@ -5,3 +5,9 @@ Thumbs.db
 .idea/
 .vscode/
 /.worktrees/
+.venv/
+__pycache__/
+.pytest_cache/
+dist/
+*.egg-info/
+build/

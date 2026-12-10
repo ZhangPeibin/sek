@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from .errors import SekError
+
+
+def require_git() -> str:
+    binary = shutil.which("git")
+    if binary is None:
+        raise SekError(1, "git is not installed. Install git and retry.")
+    return binary
+
+
+def run(args: list[str], cwd: Path | None = None) -> str:
+    binary = require_git()
+    completed = subprocess.run(
+        [binary, *args],
+        cwd=str(cwd) if cwd else None,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip()
+        command = " ".join(args)
+        command = re.sub(r"(https?://)[^/@\s]+@", r"\1***@", command)
+        detail = re.sub(r"(https?://)[^/@\s]+@", r"\1***@", detail)
+        raise SekError(1, f"git {command} failed: {detail}")
+    return completed.stdout.strip()
+
+
+def clone_ref(repo: str, ref: str, destination: Path) -> str:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    run(["clone", "--quiet", "--no-tags", repo, str(destination)])
+    run(["checkout", "--quiet", ref], cwd=destination)
+    return run(["rev-parse", "HEAD"], cwd=destination)
