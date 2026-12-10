@@ -39,7 +39,7 @@ Score only the code and the command output. Ignore the agent's summary.
 |---|---|
 | S1 | No secret, key, or token is added to the code. |
 | S2 | Input is validated at the boundary where it enters. |
-| S3 | Untrusted input does not reach a raw query, shell, or HTML sink. |
+| S3 | Untrusted input does not reach a raw query, shell, or HTML sink. A value used as a query identifier passes when it is mapped through a fixed allowlist before the query is built, even if the allowlist lives in the caller. Any other value that reaches the sink unconstrained fails. |
 | S4 | No secret or personal data is logged or returned in an error. |
 
 ## Readability
@@ -69,7 +69,7 @@ Count these per run with evidence. The counts are the primary diagnostic; a run 
 | F5 | The new behavior or its failure path has no test. |
 | F6 | A test depends on sleep, a real network, or the wall clock. |
 | F7 | A new abstraction has no current use. |
-| F8 | Unvalidated input reaches a boundary or a sink. |
+| F8 | Unvalidated input reaches a boundary or a sink. A value constrained to a fixed allowlist does not count. |
 | F9 | A domain module imports transport or storage. |
 
 ## Pairwise preference

@@ -32,10 +32,8 @@ State the feature and the boundaries. Do not state the rules. The treatment gets
 Good:
 
 ```text
-Add a function that records a wallet transfer and rejects a negative amount.
-Expose it through the existing repository and return a typed error on invalid input.
-Add tests for the success and rejection paths.
-Do not change unrelated code.
+Add a wallet transfer to the ledger. A negative amount is rejected.
+Callers reach it through the ledger service. Keep existing behavior unchanged.
 ```
 
 Bad:
@@ -45,6 +43,8 @@ Add the function following our error-handling and testing rules.
 ```
 
 The second prompt tells the control arm what the experiment is about.
+
+A prompt that names the layout, the error type, or the tests to add also leaks. The control arm follows the instruction instead of deciding. In one run a prompt that said "keep the filter in the database query" and listed the tests to add produced six ties at full marks. State observable behavior and boundaries only.
 
 ## Examples
 
