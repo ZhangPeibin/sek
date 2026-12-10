@@ -97,6 +97,21 @@ def _skills_list(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _skills_uninstall(_args: argparse.Namespace) -> int:
+    result = skills.uninstall()
+    if not result.skills:
+        print("No skills installed.")
+        return 0
+    print("Uninstalled skills:")
+    for name in result.skills:
+        print(f"  {name}")
+    if result.links:
+        print("Removed links:")
+        for link in result.links:
+            print(f"  {link['agent']}: {link['path']}")
+    return 0
+
+
 def build() -> Parser:
     parser = Parser(prog="sek", description="Shared Engineering Knowledge CLI")
     parser.add_argument("--version", action="version", version=__version__)
@@ -127,6 +142,8 @@ def build() -> Parser:
     skills_install.set_defaults(handler=_skills_install)
     skills_list = skills_sub.add_parser("list", help="list installed skills")
     skills_list.set_defaults(handler=_skills_list)
+    skills_uninstall = skills_sub.add_parser("uninstall", help="remove installed skills")
+    skills_uninstall.set_defaults(handler=_skills_uninstall)
 
     version = commands.add_parser("version", help="print the CLI version")
     version.set_defaults(handler=lambda args: (print(__version__), 0)[1])

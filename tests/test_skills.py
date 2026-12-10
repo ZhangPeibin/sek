@@ -85,3 +85,32 @@ def test_list_shows_install(cli: Runner, remote: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert "task-definition" in out
     assert "opencode" in out
+
+
+def test_uninstall_removes_install(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    state = cli.home / ".sek" / "skills.json"
+    assert canonical.is_dir() and link.is_symlink() and state.is_file()
+
+    assert cli.run("skills", "uninstall") == 0
+    assert not canonical.exists()
+    assert not link.exists() and not link.is_symlink()
+    assert not state.exists()
+    assert not (cli.home / ".opencode" / "skills").exists()
+
+
+def test_uninstall_without_install(cli: Runner) -> None:
+    assert cli.run("skills", "uninstall") == 0
+
+
+def test_uninstall_refuses_modified_copy(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
+    assert cli.run("skills", "uninstall") == 3
+    assert (link / "SKILL.md").read_text(encoding="utf-8") == "edited\n"
+    assert (cli.home / ".sek" / "skills.json").is_file()

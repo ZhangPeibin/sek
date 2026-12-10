@@ -290,6 +290,52 @@ def install(agent_selection: str | None, copy: bool) -> Result:
     return Result(commit=commit, skills=sorted(record), links=created)
 
 
+@dataclass(frozen=True)
+class Removed:
+    skills: list[str]
+    links: list[dict]
+    state_removed: bool
+
+
+def uninstall() -> Removed:
+    place = config.paths()
+    state = _load_state(place.skills_state)
+    skills = state.get("skills", {})
+    if not isinstance(skills, dict) or not skills:
+        return Removed([], [], False)
+    home = Path.home()
+
+    checked: list[tuple[str, dict, Path, list[tuple[Path, dict]]]] = []
+    for name, entry in skills.items():
+        if not isinstance(entry, dict):
+            raise SekError(3, f"invalid skills state entry for {name}")
+        canonical = home / CANONICAL / name
+        _check_canonical(canonical, entry)
+        links: list[tuple[Path, dict]] = []
+        for link in entry.get("links", []):
+            if not isinstance(link, dict) or not isinstance(link.get("path"), str):
+                raise SekError(3, f"invalid link entry for {name}")
+            path = home / link["path"]
+            _check_link(path, link.get("target", ""), link)
+            links.append((path, link))
+        checked.append((name, entry, canonical, links))
+
+    removed_links: list[dict] = []
+    for name, entry, canonical, links in checked:
+        if canonical.exists():
+            shutil.rmtree(canonical)
+        for path, link in links:
+            if path.is_symlink() or path.exists():
+                _remove_path(path)
+                removed_links.append({"agent": link.get("agent"), "path": link["path"]})
+            parent = path.parent
+            if parent.name == "skills" and parent.exists() and not any(parent.iterdir()):
+                parent.rmdir()
+
+    place.skills_state.unlink(missing_ok=True)
+    return Removed(sorted(skills), removed_links, True)
+
+
 def listing() -> list[dict]:
     state = _load_state(_state_path())
     skills = state.get("skills", {})
