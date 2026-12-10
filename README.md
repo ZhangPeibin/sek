@@ -98,18 +98,19 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 ```sh
 sek update                 # refresh ~/.sek/cache from the configured repository
 cd your-project
-sek import                 # copy the applicable rules into this project
-sek skills install         # install agent skills for the current user
-sek list                   # show cached team rules and stacks
-sek list --stack go        # show the Go subset
+sek setup                  # install skills once, then import this project's rules
+sek rules install          # rules only
+sek rules list             # show cached team rules and stacks
+sek rules list --stack go  # show the Go subset
+sek skills install         # skills only
 sek version
 ```
 
-`sek import` flags:
+`sek rules install` flags:
 
 ```sh
-sek import --stack go,rust   # choose stacks explicitly, skip detection
-sek import --team-only       # import team rules only, no stack rules
+sek rules install --stack go,rust   # choose stacks explicitly, skip detection
+sek rules install --team-only       # import team rules only, no stack rules
 ```
 
 Without `--stack` or `--team-only`, detection looks for these markers:
@@ -124,7 +125,7 @@ Without `--stack` or `--team-only`, detection looks for these markers:
 
 A plain `package.json` selects no stack.
 
-### What import writes
+### What `sek rules install` writes
 
 ```text
 your-project/
@@ -136,9 +137,21 @@ your-project/
         └── tech/<stack>/
 ```
 
-`sek import` copies rules only. Rules are selected per project by stack, so they belong to the project. Skills are the same everywhere, so they install once per user.
+`sek rules install` copies rules only. Rules are selected per project by stack, so they belong to the project. Skills are the same everywhere, so they install once per user.
 
-`sek import` makes no network request. A second import with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
+`sek rules install` makes no network request. A second run with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
+
+### Setup
+
+`sek setup` runs `sek skills install` and then `sek rules install`:
+
+```sh
+sek setup
+sek setup --agent opencode --stack go
+sek setup --team-only
+```
+
+It installs the skill once per user and the rules into the current project. The two steps remain separate commands; `setup` is the shortcut.
 
 ### Skills
 

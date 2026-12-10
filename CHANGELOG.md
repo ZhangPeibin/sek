@@ -38,6 +38,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- `sek import` and `sek list` are now `sek rules install` and `sek rules list`. The old names are removed. `sek setup` installs skills and rules in one command.
 - Skills install once per user with `sek skills install`. `sek import` no longer copies skills or workflows into each project; the next import removes the copies it created earlier.
 - Moved `team/` and `tech/` under `rules/`. The CLI reads `rules/team/` and `rules/tech/` from the cache and still imports them into `.sek/rules/`.
 - Moved the local cache from `~/.sek/rules/` to `~/.sek/cache/`, so the repository's `rules/` directory is not nested under a same-named cache folder. Run `sek update` once after upgrading.

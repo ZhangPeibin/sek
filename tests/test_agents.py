@@ -16,7 +16,7 @@ def prepare(cli: Runner, remote: Path) -> None:
 
 def test_agents_created(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    assert cli.run("import", "--team-only") == 0
+    assert cli.run("rules", "install", "--team-only") == 0
     text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     assert text.count(START) == 1
     assert text.count(END) == 1
@@ -28,7 +28,7 @@ def test_existing_agents_appended(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     original = "# My project\n\nKeep this.\n"
     (cli.project / "AGENTS.md").write_text(original, encoding="utf-8")
-    assert cli.run("import", "--team-only") == 0
+    assert cli.run("rules", "install", "--team-only") == 0
     text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     assert text.startswith(original)
     assert text.count(START) == 1
@@ -36,7 +36,7 @@ def test_existing_agents_appended(cli: Runner, remote: Path) -> None:
 
 def test_valid_block_replaced_in_place(cli: Runner, remote: Path, tmp_path: Path) -> None:
     prepare(cli, remote)
-    assert cli.run("import", "--team-only") == 0
+    assert cli.run("rules", "install", "--team-only") == 0
     text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     custom = text + "\nMy note stays.\n"
     (cli.project / "AGENTS.md").write_text(custom, encoding="utf-8")
@@ -50,7 +50,7 @@ def test_valid_block_replaced_in_place(cli: Runner, remote: Path, tmp_path: Path
     git(["commit", "-m", "extra"], work)
     git(["push", "origin", "main"], work)
     assert cli.run("update") == 0
-    assert cli.run("import", "--team-only") == 0
+    assert cli.run("rules", "install", "--team-only") == 0
 
     updated = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     assert updated.count(START) == 1
@@ -62,7 +62,7 @@ def test_missing_marker_conflicts(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     broken = f"{START}\n\nno end\n"
     (cli.project / "AGENTS.md").write_text(broken, encoding="utf-8")
-    assert cli.run("import", "--team-only") == 3
+    assert cli.run("rules", "install", "--team-only") == 3
     assert (cli.project / "AGENTS.md").read_text(encoding="utf-8") == broken
 
 
@@ -70,7 +70,7 @@ def test_duplicate_marker_conflicts(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     broken = f"{START}\n{START}\n{END}\n"
     (cli.project / "AGENTS.md").write_text(broken, encoding="utf-8")
-    assert cli.run("import", "--team-only") == 3
+    assert cli.run("rules", "install", "--team-only") == 3
     assert (cli.project / "AGENTS.md").read_text(encoding="utf-8") == broken
 
 
@@ -78,13 +78,13 @@ def test_reversed_marker_conflicts(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     broken = f"{END}\n{START}\n"
     (cli.project / "AGENTS.md").write_text(broken, encoding="utf-8")
-    assert cli.run("import", "--team-only") == 3
+    assert cli.run("rules", "install", "--team-only") == 3
     assert (cli.project / "AGENTS.md").read_text(encoding="utf-8") == broken
 
 
 def test_agents_mentions_global_skill(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    assert cli.run("import", "--team-only") == 0
+    assert cli.run("rules", "install", "--team-only") == 0
     text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     assert "task-definition" in text
     assert "sek skills install" in text

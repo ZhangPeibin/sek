@@ -52,7 +52,7 @@ def test_invalid_metadata_shape_exits_two(cli: Runner, remote: Path) -> None:
     cli.config(remote)
     assert cli.run("update") == 0
     (cli.home / ".sek" / "metadata.json").write_text("[]\n", encoding="utf-8")
-    assert cli.run("list") == 2
+    assert cli.run("rules", "list") == 2
 
 
 def test_credentials_are_redacted(cli: Runner, capsys) -> None:
@@ -82,4 +82,4 @@ def test_invalid_utf8_metadata_exits_two(cli: Runner, remote: Path) -> None:
     cli.config(remote)
     assert cli.run("update") == 0
     (cli.home / ".sek" / "metadata.json").write_bytes(b"\xff")
-    assert cli.run("list") == 2
+    assert cli.run("rules", "list") == 2
