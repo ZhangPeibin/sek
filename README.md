@@ -16,17 +16,17 @@ A project's `AGENTS.md` loads these rules in a fixed order:
 <project>/AGENTS.md
     |
     |-- Mandatory
-    |     └── team/ai-engineering-rules.md
+    |     └── rules/team/ai-engineering-rules.md
     |
     |-- General engineering
-    |     ├── team/git.md
-    |     ├── team/security.md
-    |     ├── team/testing.md
-    |     ├── team/code-review.md
-    |     └── team/code-style.md
+    |     ├── rules/team/git.md
+    |     ├── rules/team/security.md
+    |     ├── rules/team/testing.md
+    |     ├── rules/team/code-review.md
+    |     └── rules/team/code-style.md
     |
     |-- Current project stack
-          └── tech/<stack>/
+          └── rules/tech/<stack>/
                 ├── architecture.md
                 ├── error-handling.md
                 └── testing.md
@@ -38,9 +38,9 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 
 ## What belongs here
 
-- `team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
-- `team/git.md`, `team/security.md`, `team/testing.md`, `team/code-review.md`, `team/code-style.md`: general engineering rules.
-- `tech/`: rules for one stack, in `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`.
+- `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
+- `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-review.md`, `rules/team/code-style.md`: general engineering rules.
+- `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
 - `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/skills/` for rule validation. Not rules for projects.
 
 Project-specific business rules stay in the project's own repository. The Python CLI lives in `src/sek/`; agent adapters and the MCP server come in later milestones.
@@ -96,7 +96,7 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 ### Use
 
 ```sh
-sek update                 # refresh ~/.sek/rules from the configured repository
+sek update                 # refresh ~/.sek/cache from the configured repository
 cd your-project
 sek import                 # copy the applicable rules, workflows, and skills
 sek list                   # show cached team rules and stacks
@@ -180,10 +180,10 @@ The CLI is specified in [`docs/cli-plan.md`](docs/cli-plan.md).
 
 When rules disagree, use this order:
 
-1. Team security rules in [`team/security.md`](team/security.md), unless the team records an explicit security review that approves an exception.
+1. Team security rules in [`rules/team/security.md`](rules/team/security.md), unless the team records an explicit security review that approves an exception.
 2. A project constraint that the team has agreed on.
-3. Other team rules in `team/`, including [`team/ai-engineering-rules.md`](team/ai-engineering-rules.md).
-4. Technology rules in `tech/`.
+3. Other team rules in `rules/team/`, including [`rules/team/ai-engineering-rules.md`](rules/team/ai-engineering-rules.md).
+4. Technology rules in `rules/tech/`.
 
 A project constraint cannot override a security rule by itself. If a project needs an exception, stop and get an explicit security review, then record the decision in the project repository. A constraint is not permission to commit a secret, skip authorization, or weaken input validation.
 
@@ -240,41 +240,42 @@ sek/
 │   └── task-definition/
 │       └── login/
 │           └── .sek/planning/login/
-├── team/
-│   ├── ai-engineering-rules.md
-│   ├── git.md
-│   ├── code-review.md
-│   ├── code-style.md
-│   ├── security.md
-│   └── testing.md
-└── tech/
-    ├── go/
-    │   ├── architecture.md
-    │   ├── error-handling.md
-    │   └── testing.md
-    ├── flutter/
-    │   ├── architecture.md
-    │   ├── state-management.md
-    │   └── testing.md
-    ├── python/
-    │   ├── architecture.md
-    │   ├── error-handling.md
-    │   └── testing.md
-    ├── react/
-    │   ├── component-design.md
-    │   ├── hooks.md
-    │   └── testing.md
-    └── rust/
-        ├── architecture.md
-        ├── error-handling.md
-        └── testing.md
+├── rules/
+│   ├── team/
+│   │   ├── ai-engineering-rules.md
+│   │   ├── git.md
+│   │   ├── code-review.md
+│   │   ├── code-style.md
+│   │   ├── security.md
+│   │   └── testing.md
+│   └── tech/
+│       ├── go/
+│       │   ├── architecture.md
+│       │   ├── error-handling.md
+│       │   └── testing.md
+│       ├── flutter/
+│       │   ├── architecture.md
+│       │   ├── state-management.md
+│       │   └── testing.md
+│       ├── python/
+│       │   ├── architecture.md
+│       │   ├── error-handling.md
+│       │   └── testing.md
+│       ├── react/
+│       │   ├── component-design.md
+│       │   ├── hooks.md
+│       │   └── testing.md
+│       └── rust/
+│           ├── architecture.md
+│           ├── error-handling.md
+│           └── testing.md
 ```
 
 There is no `projects/` directory. Project rules live with the project.
 
 ## Stack expectations
 
-Each directory under `tech/` holds the rules for one stack. Before review, at minimum:
+Each directory under `rules/tech/` holds the rules for one stack. Before review, at minimum:
 
 - Go: `go build ./...`, `go vet ./...`, and `go test ./...` pass.
 - Flutter: `flutter analyze` is clean; widgets do not fetch data; business logic is not in `build`.
@@ -284,9 +285,9 @@ Each directory under `tech/` holds the rules for one stack. Before review, at mi
 
 ## How an agent uses this repository
 
-1. Read `team/ai-engineering-rules.md`.
+1. Read `rules/team/ai-engineering-rules.md`.
 2. Read the general team rules.
-3. Read `tech/<stack>/` for the stack in use.
+3. Read `rules/tech/<stack>/` for the stack in use.
 4. Read the project's own rules last, because they can override.
 5. Apply the rules to the current diff. When a project constraint prevents a rule, say so instead of ignoring it.
 
@@ -298,7 +299,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). In short: open a pull request, keep the
 
 ## Contributing
 
-All changes arrive through pull requests. Branch names and commit messages follow [`team/git.md`](team/git.md). Review follows [`team/code-review.md`](team/code-review.md).
+All changes arrive through pull requests. Branch names and commit messages follow [`rules/team/git.md`](rules/team/git.md). Review follows [`rules/team/code-review.md`](rules/team/code-review.md).
 
 ## Versions
 
@@ -318,4 +319,4 @@ These are not settled and are marked as recommendations, not rules:
 
 - Documentation language. v0.1.0 is written in English to match code and agent tooling.
 - License. v0.1.0 uses MIT.
-- Branch model and protected branches. `team/git.md` describes common options instead of mandating one.
+- Branch model and protected branches. `rules/team/git.md` describes common options instead of mandating one.

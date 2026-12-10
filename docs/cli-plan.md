@@ -175,7 +175,7 @@ Rules cache updated.
 
 Cache behavior:
 
-- Cache root: `~/.sek/rules/`.
+- Cache root: `~/.sek/cache/`.
 - Local configuration and metadata: `~/.sek/config.toml` and `~/.sek/metadata.json`.
 - Update must not leave a partially updated cache if fetch, validation, or export fails.
 - Refresh into a temporary directory under `~/.sek/` and swap it into place only after validation succeeds.
@@ -220,15 +220,15 @@ Rules:
 
 - `--stack` explicitly selects one or more technology stacks.
 - When `--stack` is supplied, do not also auto-detect stacks.
-- `--team-only` imports only `team/` rules.
+- `--team-only` imports only `rules/team/` rules.
 - `--team-only` and `--stack` are mutually exclusive in v0.1.
 - Without either flag, attempt conservative stack detection.
 - If no stack is detected, import team rules only and clearly report that no technology stack was detected.
 - If multiple stacks are detected, import all confidently detected stacks and report them.
 - Never silently guess a stack based on weak evidence.
-- Stack identifiers must correspond to available directories under `tech/`.
+- Stack identifiers must correspond to available directories under `rules/tech/`.
 
-Initial stack detection. Keep this in one module, `src/sek/detect.py`, so indicators can be added later. Map only to stacks that have a `tech/` directory in this repository.
+Initial stack detection. Keep this in one module, `src/sek/detect.py`, so indicators can be added later. Map only to stacks that have a `rules/tech/` directory in this repository.
 
 | Stack | Detection indicator |
 |---|---|
@@ -238,7 +238,7 @@ Initial stack detection. Keep this in one module, `src/sek/detect.py`, so indica
 | Flutter | `pubspec.yaml` |
 | React | `package.json` with a `react` dependency |
 
-A plain `package.json` with no `react` dependency does not select a stack, because there is no `tech/node` rule directory. Do not infer frameworks or sub-stacks otherwise.
+A plain `package.json` with no `react` dependency does not select a stack, because there is no `rules/tech/node` rule directory. Do not infer frameworks or sub-stacks otherwise.
 
 Import destination:
 
@@ -332,9 +332,12 @@ Python's `argparse` exits with code 2 on usage errors. That conflicts with the c
 ```text
 ~/.sek/
 ├── config.toml
-├── rules/
-│   ├── team/
-│   └── tech/
+├── cache/
+│   ├── rules/
+│   │   ├── team/
+│   │   └── tech/
+│   ├── workflows/
+│   └── skills/
 └── metadata.json
 ```
 
@@ -492,7 +495,7 @@ SEK does not attempt to resolve semantic conflicts between Markdown rule files i
 
 ### 10.1 Ownership
 
-- `~/.sek/rules/` is managed by SEK as its local cache.
+- `~/.sek/cache/` is managed by SEK as its local cache.
 - `.sek/rules/` is managed by SEK as imported output.
 - `AGENTS.md` is user-owned; SEK owns only its marked block.
 - `.sek/manifest.json` is managed by SEK.

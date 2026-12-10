@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Keep code consistent, readable, and maintainable. A style that changes per author or per file slows review and hides the real defects. Technology-specific conventions live under `tech/`.
+Keep code consistent, readable, and maintainable. A style that changes per author or per file slows review and hides the real defects. Technology-specific conventions live under `rules/tech/`.
 
 ## Scope
 
-Applies to all code in every repository the team owns. Stack rules in `tech/` add language-specific conventions; this file states the shared baseline.
+Applies to all code in every repository the team owns. Stack rules in `rules/tech/` add language-specific conventions; this file states the shared baseline.
 
 ## Principles
 

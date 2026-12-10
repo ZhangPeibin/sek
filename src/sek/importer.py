@@ -145,7 +145,7 @@ def run(project: Path, stacks: list[str], team_only: bool) -> Result:
         Family(
             "rules",
             selected,
-            place.cache,
+            place.cache / "rules",
             rules_dir,
             set(old["rules"]) if old else set(),
             old.get("hashes", {}) if old else {},

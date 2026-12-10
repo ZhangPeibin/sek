@@ -34,8 +34,8 @@ F002 has no dependency.
 
 ## Global Constraints
 
-- Passwords are hashed with the project's vetted password helper; never store or log a plaintext password or code. Source: `team/security.md`.
-- Every slice ships with tests at the seam recorded in its Spec. Source: `team/testing.md`.
+- Passwords are hashed with the project's vetted password helper; never store or log a plaintext password or code. Source: `rules/team/security.md`.
+- Every slice ships with tests at the seam recorded in its Spec. Source: `rules/team/testing.md`.
 - Authentication endpoints sit behind the existing gateway rate limit. Source: project architecture note in the repository README.
 
 ## Open Questions

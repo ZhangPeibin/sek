@@ -6,7 +6,7 @@ Prevent incomplete work, fabrication, scope creep, and unverified claims. These 
 
 ## Scope
 
-Applies to every AI coding agent on every project and technology stack. Read this file before any other rule. Security rules in `team/security.md` still outrank it on conflict.
+Applies to every AI coding agent on every project and technology stack. Read this file before any other rule. Security rules in `rules/team/security.md` still outrank it on conflict.
 
 ## Principles
 
@@ -59,7 +59,7 @@ Applies to every AI coding agent on every project and technology stack. Read thi
 
 ### Testing and Verification
 
-- Follow `team/testing.md` and the stack testing rules.
+- Follow `rules/team/testing.md` and the stack testing rules.
 - Run the most relevant tests after changing executable code.
 - If tests cannot run, report exactly which checks were skipped and why.
 - Do not claim tests passed unless executed.
@@ -67,13 +67,13 @@ Applies to every AI coding agent on every project and technology stack. Read thi
 
 ### Security
 
-- Follow `team/security.md`.
+- Follow `rules/team/security.md`.
 - Never hard-code secrets, tokens, passwords, or keys.
 - Never weaken validation, authentication, or authorization.
 
 ### Git and Hygiene
 
-- Follow `team/git.md`.
+- Follow `rules/team/git.md`.
 - Do not commit debug code, commented-out blocks, or temporary files.
 - Keep each commit focused on one logical change.
 

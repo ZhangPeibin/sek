@@ -1,7 +1,7 @@
 # Rule lint
 
 `check_rules.py` runs a cheap, objective check over the Markdown rule files
-under `team/` and `tech/`. It catches the defects that are not worth a human
+under `rules/team/` and `rules/tech/`. It catches the defects that are not worth a human
 review pass and that drift easily:
 
 - a file name that is not lowercase kebab-case

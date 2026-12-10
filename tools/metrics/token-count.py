@@ -7,7 +7,7 @@
 """Measure the token cost of loading this repository's rules.
 
 A project reads the team rules first, then the rules for its stack under
-`tech/`. This script counts the tokens in each of those rule sets with a
+`rules/tech/`. This script counts the tokens in each of those rule sets with a
 real tokenizer and writes a committed Markdown report, a self-contained
 HTML dashboard, and a JSON file.
 
@@ -30,8 +30,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT = SCRIPT_DIR.parent.parent
 OUT_DIR = SCRIPT_DIR
 STACKS = ["go", "flutter", "python", "react", "rust"]
-TEAM_DIR = "team"
-TECH_DIR = "tech"
+TEAM_DIR = "rules/team"
+TECH_DIR = "rules/tech"
 
 
 def git_commit() -> str:
@@ -340,8 +340,8 @@ def render_html(data: dict) -> str:
 <main>
   <h1>Rule token counts</h1>
   <p class="lede">How many tokens a coding agent spends to load this
-  repository's rules. A project reads <code>team/</code> first, then
-  <code>tech/&lt;stack&gt;/</code>, so each stack bar counts both.</p>
+  repository's rules. A project reads <code>rules/team/</code> first, then
+  <code>rules/tech/&lt;stack&gt;/</code>, so each stack bar counts both.</p>
   <div class="meta">
     <span>Commit <code>{html.escape(data["commit"])}</code></span>
     <span>Encoding <code>{html.escape(data["encoding"])}</code></span>

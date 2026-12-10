@@ -32,7 +32,7 @@ def paths() -> Paths:
     return Paths(
         sek_dir=sek_dir,
         config=sek_dir / "config.toml",
-        cache=sek_dir / "rules",
+        cache=sek_dir / "cache",
         metadata=sek_dir / "metadata.json",
     )
 

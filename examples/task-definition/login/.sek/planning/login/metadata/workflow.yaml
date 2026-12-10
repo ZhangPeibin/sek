@@ -11,7 +11,7 @@ approvals:
 
   - stage: code-planning
     artifact: code-plan.md
-    sha256: eec4662f50eaa903495a99f4e5bb968e0167abaabdb76ee9ed21324bcda71a30
+    sha256: 9c11d62bd55e4a65071f38e2658f52a1f6fea5ffc95197d3cf2a9033304157aa
     approved_at: 2026-12-10T09:12:00+08:00
     said: "四个 Feature 和依赖没问题。"
 

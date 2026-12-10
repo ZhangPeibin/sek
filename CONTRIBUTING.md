@@ -6,12 +6,12 @@ This is a shared repository. Every change arrives through a pull request, and ev
 
 | Rule type | Location |
 |---|---|
-| Every project must follow it | `team/` |
-| Only one stack must follow it | `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, or `tech/rust/` |
+| Every project must follow it | `rules/team/` |
+| Only one stack must follow it | `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, or `rules/tech/rust/` |
 | One project's business constraint | That project's own repository |
 | Instructions for one specific agent | A later agent adapter layer, not here |
 
-When in doubt, ask: "Would a React project and a Go project both have to follow this?" If yes, it is a `team/` rule. If it only makes sense with one language or framework, it is a technology rule.
+When in doubt, ask: "Would a React project and a Go project both have to follow this?" If yes, it is a `rules/team/` rule. If it only makes sense with one language or framework, it is a technology rule.
 
 Do not mix project business rules into team rules. "Orders must be idempotent" is a project rule. "Validate input at the trust boundary" is a team rule.
 
@@ -114,7 +114,7 @@ Mark anything not yet agreed with the team as a recommendation, using the word "
 
 ## Pull request flow
 
-1. Branch from `main`. Use the naming in [`team/git.md`](team/git.md).
+1. Branch from `main`. Use the naming in [`rules/team/git.md`](rules/team/git.md).
 2. Make the change.
 3. Run the self-check below.
 4. Open the pull request with: the problem, the rule added or changed, and the files touched.
