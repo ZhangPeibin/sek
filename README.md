@@ -54,6 +54,12 @@ Project-specific business rules stay in the project's own repository. The Python
 The install script installs `uv` when missing, then installs the CLI:
 
 ```sh
+curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
+```
+
+If you do not want to pipe into `sh`, download the script first:
+
+```sh
 curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
 sh /tmp/sek-install.sh
 ```
@@ -64,12 +70,18 @@ From a checkout:
 uv tool install .
 ```
 
-From a package index, once published:
+Without the script, with `uv` already installed:
 
 ```sh
-uv tool install sek
-pipx install sek
-pip install --user sek
+uv tool install "git+https://github.com/ZhangPeibin/sek"
+```
+
+From PyPI, once published as `sek-cli`:
+
+```sh
+uv tool install sek-cli
+pipx install sek-cli
+pip install --user sek-cli
 ```
 
 The CLI requires Python 3.11 or newer and the system `git`.
