@@ -88,5 +88,7 @@ def test_agents_mentions_global_skill(cli: Runner, remote: Path) -> None:
     text = (cli.project / "AGENTS.md").read_text(encoding="utf-8")
     assert "task-definition" in text
     assert "sek skills install" in text
+    assert "sek rules install" in text
+    assert "sek import" not in text
     assert ".sek/skills" not in text
     assert ".sek/workflows" not in text

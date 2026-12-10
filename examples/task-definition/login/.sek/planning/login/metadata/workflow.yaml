@@ -1,70 +1,134 @@
 mode: strict
-stage: development-ready
 started_at: 2026-12-10T09:00:00+08:00
 
+stages:
+  requirement:
+    status: approved
+    artifacts: [requirement-brief.md]
+    approval_id: A001
+  code-planning:
+    status: approved
+    artifacts: [code-plan.md]
+    approval_id: A002
+  spec-definition:
+    status: approved
+    artifacts:
+      - specs/F004-verification-code.md
+      - specs/F002-email-login.md
+      - specs/F001-phone-login.md
+      - specs/F003-forgot-password.md
+    approval_ids: [A003, A004, A005, A006]
+  ticket-breakdown:
+    status: approved
+    artifacts:
+      - tickets/T001-verification-code-service.md
+      - tickets/T002-phone-login.md
+      - tickets/T003-email-login.md
+      - tickets/T004-forgot-password.md
+    approval_ids: [A007, A008, A009, A010]
+  consistency-check:
+    status: approved
+    artifacts: [reports/consistency-report.md]
+    approval_id: A011
+
+development_ready: true
+
 approvals:
-  - stage: requirement
-    artifact: requirement-brief.md
-    sha256: 201b12750cdd9e965660c66d72045fe2bb50070d0db63ee00b813fa2ba61f2fc
+  - id: A001
+    stage: requirement
+    status: approved
+    artifacts:
+      - artifact: requirement-brief.md
+        sha256: 201b12750cdd9e965660c66d72045fe2bb50070d0db63ee00b813fa2ba61f2fc
     approved_at: 2026-12-10T09:05:00+08:00
     said: "需求没问题，可以继续。"
 
-  - stage: code-planning
-    artifact: code-plan.md
-    sha256: 9c11d62bd55e4a65071f38e2658f52a1f6fea5ffc95197d3cf2a9033304157aa
+  - id: A002
+    stage: code-planning
+    status: approved
+    artifacts:
+      - artifact: code-plan.md
+        sha256: 9c11d62bd55e4a65071f38e2658f52a1f6fea5ffc95197d3cf2a9033304157aa
     approved_at: 2026-12-10T09:12:00+08:00
     said: "四个 Feature 和依赖没问题。"
 
-  - stage: spec-definition
-    artifact: specs/F004-verification-code.md
-    sha256: 0e2f44fcb9b24d66c4bce8f8673c704d015396278a6b585b292827add450d9bd
+  - id: A003
+    stage: spec-definition
+    status: approved
+    artifacts:
+      - artifact: specs/F004-verification-code.md
+        sha256: 0e2f44fcb9b24d66c4bce8f8673c704d015396278a6b585b292827add450d9bd
     approved_at: 2026-12-10T09:18:00+08:00
     said: "F004 可以。"
 
-  - stage: spec-definition
-    artifact: specs/F002-email-login.md
-    sha256: 66478aad71045a7550efc873c700b21c2633d0a1be09c54d69eeb84054f257b4
+  - id: A004
+    stage: spec-definition
+    status: approved
+    artifacts:
+      - artifact: specs/F002-email-login.md
+        sha256: 66478aad71045a7550efc873c700b21c2633d0a1be09c54d69eeb84054f257b4
     approved_at: 2026-12-10T09:20:00+08:00
     said: "F002 可以。"
 
-  - stage: spec-definition
-    artifact: specs/F001-phone-login.md
-    sha256: 08a5d9acffdfd3153ccd5b2b1bb771c547f42cd6f3cb3e23ed4b8aa5fbaff049
+  - id: A005
+    stage: spec-definition
+    status: approved
+    artifacts:
+      - artifact: specs/F001-phone-login.md
+        sha256: 08a5d9acffdfd3153ccd5b2b1bb771c547f42cd6f3cb3e23ed4b8aa5fbaff049
     approved_at: 2026-12-10T09:22:00+08:00
     said: "F001 可以。"
 
-  - stage: spec-definition
-    artifact: specs/F003-forgot-password.md
-    sha256: e68bed17af51f29a12d248672e17683e738705a423c5a6afbdd6ebdd0c46789b
+  - id: A006
+    stage: spec-definition
+    status: approved
+    artifacts:
+      - artifact: specs/F003-forgot-password.md
+        sha256: e68bed17af51f29a12d248672e17683e738705a423c5a6afbdd6ebdd0c46789b
     approved_at: 2026-12-10T09:24:00+08:00
     said: "F003 可以。"
 
-  - stage: ticket-breakdown
-    artifact: tickets/T001-verification-code-service.md
-    sha256: c5951dd75b7fad9c2196c9686905660614e6cd0b2c9be68587a79d7624ff87bc
+  - id: A007
+    stage: ticket-breakdown
+    status: approved
+    artifacts:
+      - artifact: tickets/T001-verification-code-service.md
+        sha256: c5951dd75b7fad9c2196c9686905660614e6cd0b2c9be68587a79d7624ff87bc
     approved_at: 2026-12-10T09:28:00+08:00
     said: "T001 粒度可以。"
 
-  - stage: ticket-breakdown
-    artifact: tickets/T002-phone-login.md
-    sha256: 44dade74c253d01c4cd968306a61b238453784b4bd6121643d500dbfbb702733
+  - id: A008
+    stage: ticket-breakdown
+    status: approved
+    artifacts:
+      - artifact: tickets/T002-phone-login.md
+        sha256: 44dade74c253d01c4cd968306a61b238453784b4bd6121643d500dbfbb702733
     approved_at: 2026-12-10T09:29:00+08:00
     said: "T002 可以。"
 
-  - stage: ticket-breakdown
-    artifact: tickets/T003-email-login.md
-    sha256: 9f430ae55a76634b99b43e13612127f89a2c3ed54181f94eca290d27d8a50ae5
+  - id: A009
+    stage: ticket-breakdown
+    status: approved
+    artifacts:
+      - artifact: tickets/T003-email-login.md
+        sha256: 9f430ae55a76634b99b43e13612127f89a2c3ed54181f94eca290d27d8a50ae5
     approved_at: 2026-12-10T09:30:00+08:00
     said: "T003 可以。"
 
-  - stage: ticket-breakdown
-    artifact: tickets/T004-forgot-password.md
-    sha256: 7a2edb442aefc71c7f89a2380ab0112ce409976514953d411da64cab8c0b0236
+  - id: A010
+    stage: ticket-breakdown
+    status: approved
+    artifacts:
+      - artifact: tickets/T004-forgot-password.md
+        sha256: 7a2edb442aefc71c7f89a2380ab0112ce409976514953d411da64cab8c0b0236
     approved_at: 2026-12-10T09:31:00+08:00
     said: "T004 可以。"
 
-  - stage: consistency-check
-    artifact: reports/consistency-report.md
-    sha256: 3082e5ddab79b7cc488977292650dbff1d1fdefb3f477ccaf846d4b7f3c355ab
+  - id: A011
+    stage: consistency-check
+    status: approved
+    artifacts:
+      - artifact: reports/consistency-report.md
+        sha256: 3082e5ddab79b7cc488977292650dbff1d1fdefb3f477ccaf846d4b7f3c355ab
     approved_at: 2026-12-10T09:40:00+08:00
     said: "报告没问题，可以进入开发。"

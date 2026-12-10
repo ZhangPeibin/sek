@@ -199,6 +199,7 @@ The result is a finding list, not a score.
 - **One requirement gets one workspace.** The user chose `.sek/planning/<requirement-slug>/` on 2026-12-10. Each workspace holds `requirement-brief.md`, `code-plan.md`, `specs/`, `tickets/`, `reports/`, and `metadata/`, and its Feature and Ticket IDs start at `F001` and `T001`. A second requirement creates a second workspace and leaves the first intact.
 - **Tickets are tracer-bullet vertical slices with blocking edges.** Adopted from `to-tickets` on 2026-12-10. Each ticket cuts through every layer, is demoable on its own, and fits one fresh context window. Dependencies are "Blocked by" edges only; the PRD's required/optional split is dropped because a non-blocking edge does not gate anything. Every user story and acceptance criterion maps to at least one ticket, and uncovered items are flagged before the breakdown is approved.
 - **`stage-spec-v2.md` is the working stage contract.** It restates the agreed five-stage model with the artifacts, gates, approval record, severity rule, and ticket model. The supplied v1.0 stays as the source. The v2 open items are listed in its §14 and mirror this document's Open Questions.
+- **The approval state uses entry ids and a stage summary.** Each entry has `id`, `stage`, `status`, `artifacts` (path + sha256), `approved_at`, `said`, and `invalidated_by` when invalidated. A stage points at its active entries with `approval_id` or `approval_ids`. This shape came from the eollo run and replaces the earlier flat row example.
 
 ## Review Findings
 
@@ -419,3 +420,14 @@ All seven tickets are implemented on branch `feat/task-definition`:
 - `examples/task-definition/login/`: a complete Strict-mode workspace with a four-Feature DAG, four Specs, four tickets, a consistency report, and eleven real approval hashes.
 
 Checks: 48 CLI tests pass, the rule lint passes on 21 files, and the example's acceptance criteria all map to tickets with valid blocking edges. Nothing is committed yet.
+
+### 2026-12-10 (first real run: eollo)
+
+The workflow ran end to end in `/Users/peibin/code/eollo` against a shared ERC20 approval requirement. The workspace is `eollo/.sek/planning/shared-approval/`: one brief, one plan, one spec, four tickets, a consistency report, four Change Proposals, and approval hashes A014 to A017.
+
+Two SEK follow-ups came out of the run:
+
+- The imported `AGENTS.md` block still told agents to run `sek import`, which this release removed. Fixed in `src/sek/agents.py`, with a test.
+- The run produced a richer approval state than `approval-record.md` documented: entry ids, status, an artifact list with hashes, and a stage summary. The reference, `stage-spec-v2.md` §9, and the login example now use that shape.
+
+The run also surfaced project-side questions that stay in eollo: an amount-0 revocation assumption that became behaviour, an ambiguous amount field shape, and an owner-versus-signer mismatch. Those are not SEK changes.
