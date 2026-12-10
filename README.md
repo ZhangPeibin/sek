@@ -103,6 +103,7 @@ sek rules install          # rules only
 sek rules list             # show cached team rules and stacks
 sek rules list --stack go  # show the Go subset
 sek skills install         # skills only
+sek publish github         # mirror specs and tickets as GitHub issues
 sek version
 ```
 
@@ -178,6 +179,25 @@ Links go into the host directories that exist:
 State is in `~/.sek/skills.json`. A second install with the same inputs produces no diff. An existing directory that SEK did not create is refused with exit code 3; pass `--copy` when symlinks are not usable.
 
 `sek skills uninstall` removes the canonical copy, every recorded link, and the state file. It refuses with exit code 3 when a copy or a link was changed by hand, so unmanaged edits are never deleted silently.
+
+### Publish to GitHub
+
+Plans stay local under `.sek/planning/<requirement>/` by default. The workflow records the choice as `publish: local` or `publish: github` in `metadata/workflow.yaml`.
+
+To mirror specs and tickets as GitHub issues:
+
+```sh
+sek publish github --workspace shared-approval
+sek publish github --workspace shared-approval --dry-run
+```
+
+- Only `specs/` and `tickets/` are published. The requirement brief, code plan, and consistency report stay local.
+- Files remain the source of truth. Re-running updates the issue bodies; edits made on GitHub are overwritten on the next publish.
+- Issue numbers are recorded in `.sek/planning/<requirement>/metadata/github.json`.
+- A spec or ticket removed from the workspace closes its issue with a comment.
+- Labels are `sek:spec` and `sek:ticket`; the CLI creates them when missing.
+- Blocked-by references are rewritten to issue numbers on a second pass.
+- The command needs the `gh` CLI, authenticated with `gh auth login`.
 
 ### Configuration
 

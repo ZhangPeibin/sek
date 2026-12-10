@@ -338,7 +338,29 @@ Behavior:
 - A skill whose `SKILL.md` lacks `name` or `description` is rejected, exit 1.
 - `sek skills uninstall` removes the canonical copy, every recorded link, and the state file. A changed copy or link is a conflict, exit 3.
 
-### 6.6 `sek setup`
+### 6.6 `sek publish`
+
+Purpose: mirror specs and tickets to GitHub issues. Files remain the source of truth.
+
+```sh
+sek publish github --workspace shared-approval
+sek publish github --workspace shared-approval --dry-run
+```
+
+Behavior:
+
+- Publishes only `specs/FNNN-*.md` and `tickets/TNNN-*.md`. The requirement brief, code plan, and consistency report stay local.
+- One issue per spec or ticket, with labels `sek:spec` and `sek:ticket`.
+- The body starts with `<!-- sek:workspace:<slug> -->` and `<!-- sek:artifact:<kind>:<id> -->`, then the source path and the artifact content.
+- Issue numbers are stored in `.sek/planning/<slug>/metadata/github.json`.
+- A second run updates changed bodies and skips unchanged artifacts. A removed artifact closes its issue with a comment.
+- Blocked-by references are rewritten to issue numbers after all tickets exist.
+- `--dry-run` prints the planned actions and writes nothing.
+- With more than one workspace, `--workspace` is required.
+- If the state records a different repository, the command exits 3.
+- Requires `gh`, authenticated. All changes go through the GitHub CLI.
+
+### 6.7 `sek setup`
 
 Purpose: set up a project in one command.
 
@@ -356,7 +378,7 @@ Behavior:
 - If the skill step fails, the rules step does not run.
 - `--stack` with `--team-only` is a usage error, exit 1.
 
-### 6.7 `sek version`
+### 6.8 `sek version`
 
 ```sh
 sek version
@@ -364,7 +386,7 @@ sek version
 
 Print `sek.__version__`. Development builds may print `dev` when no version is injected at build time.
 
-### 6.8 Command parsing and exit codes
+### 6.9 Command parsing and exit codes
 
 Use the standard library `argparse` with subcommands. Keep `main(argv: list[str] | None = None) -> int` so tests can call it directly.
 

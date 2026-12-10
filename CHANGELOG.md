@@ -19,6 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `sek publish github`: mirrors specs and tickets as GitHub issues, with marker-based updates, blocked-by issue links, and issue numbers in `metadata/github.json`. Files remain the source of truth.
 - `sek skills uninstall`: removes the canonical skill, every recorded agent link, and `~/.sek/skills.json`. A changed copy or link is refused with exit code 3.
 - `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
 - The task-definition workflow and its skills under `skills/task-definition/`. `sek skills install` installs them once per user under `~/.agents/skills/`, linked into the detected agent directories.
