@@ -45,10 +45,18 @@ Applies to Python applications and libraries. A one-file script may stay one fil
 15. Use a `dataclass`, `pydantic`, or `attrs` model at a boundary. Do not pass a raw `dict` deep into business logic.
 16. Read configuration from the environment or a config object at startup. Do not hard-code credentials or endpoints.
 
+### Parsing external data
+
+19. Validate the shape of parsed JSON, TOML, or YAML at the boundary before using it. Reject a non-mapping root, a missing key, and a wrong type with a domain error that names the source.
+
+### Filesystem paths
+
+20. Check `Path.is_symlink()` on the path before calling `resolve()`. `resolve()` follows links, so a later symlink check no longer sees the link.
+
 ### Dependencies
 
-17. Declare dependencies in `pyproject.toml` and commit the lockfile the project uses.
-18. Do not add a dependency for something the standard library covers.
+21. Declare dependencies in `pyproject.toml` and commit the lockfile the project uses.
+22. Do not add a dependency for something the standard library covers.
 
 ## Examples
 
