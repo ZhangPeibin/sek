@@ -17,7 +17,8 @@ The intended workflow:
 
 ```sh
 # Install once (see section 6.1 for the other install paths)
-uv tool install sek
+curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
+sh /tmp/sek-install.sh
 
 # Refresh the local rules cache
 sek update
@@ -105,7 +106,7 @@ uv tool install .
 A one-line installer is the primary documented path. It downloads to a file first so a failed download is not ignored:
 
 ```sh
-curl -fLsS https://raw.githubusercontent.com/<org>/sek/main/install.sh -o /tmp/sek-install.sh
+curl -fLsS https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh -o /tmp/sek-install.sh
 sh /tmp/sek-install.sh
 ```
 
@@ -158,7 +159,7 @@ Suggested output:
 
 ```text
 Updating engineering knowledge...
-Source: https://github.com/<org>/engineering-knowledge.git
+Source: https://github.com/ZhangPeibin/sek.git
 Ref: main
 Resolved: 8c31f2a
 Rules cache updated.
@@ -336,7 +337,7 @@ Keep user configuration separate from downloaded rule content.
 Default configuration:
 
 ```toml
-rules_repo = "https://github.com/<org>/engineering-knowledge.git"
+rules_repo = "https://github.com/ZhangPeibin/sek.git"
 rules_ref = "main"
 ```
 
@@ -369,7 +370,7 @@ SEK writes `.sek/manifest.json` after a successful import.
 ```json
 {
   "schema_version": 1,
-  "source": "https://github.com/<org>/engineering-knowledge.git",
+  "source": "https://github.com/ZhangPeibin/sek.git",
   "ref": "main",
   "commit": "8c31f2a...",
   "imported_at": "2026-12-09T12:00:00Z",
@@ -787,7 +788,7 @@ Milestone 6, documentation and release readiness:
 | Distribution name | `sek`; use `sek-engineering` if PyPI rejects it, command stays `sek` |
 | Minimum Python | 3.11 for `tomllib`; `install.sh` installs Python 3.12 through `uv` |
 | Install paths | `install.sh`, `uv tool install`, `pipx`, `pip`; document all four |
-| Default rules repository | Compile in the public repository URL at release; allow config override |
+| Default rules repository | `https://github.com/ZhangPeibin/sek.git`; allow config override |
 | Default Git ref | `main` |
 | Git implementation | System `git` through `subprocess` |
 | Cache strategy | Refresh into a temporary location, validate, then replace |
