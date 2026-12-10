@@ -131,3 +131,15 @@ Mark anything not yet agreed with the team as a recommendation, using the word "
 - [ ] No duplicate of an existing rule.
 - [ ] No conflict with an existing rule, or the conflict is resolved in the same change.
 - [ ] Open questions are marked as recommendations, not rules.
+
+
+## Developing the CLI
+
+The `sek` CLI lives under `src/sek/` and uses only the Python standard library.
+
+```sh
+uv sync
+uv run pytest
+```
+
+Tests drive the CLI entry point with a temporary home, a temporary project, and a local bare Git repository. Do not add a test that reaches the public network.
