@@ -20,7 +20,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 ### Added
 
 - `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
-- The task-definition workflow and its skills under `workflows/task-definition/` and `skills/task-definition/`. `sek import` copies them into `.sek/workflows/` and `.sek/skills/`, records them in the manifest, and lists them in the `AGENTS.md` block.
+- The task-definition workflow and its skills under `workflows/task-definition/` and `skills/task-definition/`. `sek skills install` installs them once per user under `~/.agents/skills/`, linked into the detected agent directories.
 - `sek` Python CLI under `src/sek/` with cache update, rule listing, project import, and a managed `AGENTS.md` block. See `docs/cli-plan.md`.
 - CLI tests at the entry seam in `tests/`.
 - Python architecture rules 19 and 20: validate parsed data shape at the boundary, and check symlinks before resolving paths.
@@ -37,6 +37,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Skills install once per user with `sek skills install`. `sek import` no longer copies skills or workflows into each project; the next import removes the copies it created earlier.
 - Moved `team/` and `tech/` under `rules/`. The CLI reads `rules/team/` and `rules/tech/` from the cache and still imports them into `.sek/rules/`.
 - Moved the local cache from `~/.sek/rules/` to `~/.sek/cache/`, so the repository's `rules/` directory is not nested under a same-named cache folder. Run `sek update` once after upgrading.
 - Moved stack rules under `tech/`: `tech/go/`, `tech/flutter/`, `tech/python/`, `tech/react/`, and `tech/rust/`. The load order, links, and token metrics use the new paths.

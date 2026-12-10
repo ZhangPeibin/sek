@@ -9,14 +9,7 @@ START = "<!-- sek-rules:start -->"
 END = "<!-- sek-rules:end -->"
 
 
-def _block(
-    rules_dir: str,
-    rules: list[str],
-    workflows_dir: str,
-    workflows: tuple[str, ...] | list[str],
-    skills_dir: str,
-    skills: tuple[str, ...] | list[str],
-) -> str:
+def _block(rules_dir: str, rules: list[str]) -> str:
     team = [rule for rule in rules if rule.startswith("team/")]
     tech = [rule for rule in rules if not rule.startswith("team/")]
     lines = [
@@ -39,34 +32,23 @@ def _block(
     lines.extend(f"- `{rules_dir}/{rule}`" for rule in team)
     lines.extend(["", "### Technology Rules", ""])
     lines.extend(f"- `{rules_dir}/{rule}`" for rule in tech)
-    if workflows:
-        lines.extend(["", "### Workflows", ""])
-        lines.extend(f"- `{workflows_dir}/{workflow}`" for workflow in workflows)
-        lines.extend(
-            [
-                "",
-                "When the user asks for a feature, change, or fix that needs a plan before code, read the applicable workflow and its skill before starting.",
-            ]
-        )
-    if skills:
-        lines.extend(["", "### Skills", ""])
-        lines.extend(f"- `{skills_dir}/{skill}`" for skill in skills)
-        lines.extend(["", "Use a skill when its description matches the task."])
-    lines.extend(["", "Run `sek import` to refresh imported rules, workflows, and skills.", "", END])
+    lines.extend(
+        [
+            "",
+            "### Skills",
+            "",
+            "When the user asks for a feature, change, or fix that needs a plan before code, use the `task-definition` skill. Install or refresh it with `sek skills install`.",
+            "",
+            "Run `sek import` to refresh imported rules.",
+            "",
+            END,
+        ]
+    )
     return "\n".join(lines)
 
 
-def plan(
-    path: Path,
-    rules_dir: str,
-    rules: list[str],
-    *,
-    workflows_dir: str = ".sek/workflows",
-    workflows: tuple[str, ...] | list[str] = (),
-    skills_dir: str = ".sek/skills",
-    skills: tuple[str, ...] | list[str] = (),
-) -> str:
-    block = _block(rules_dir, rules, workflows_dir, workflows, skills_dir, skills)
+def plan(path: Path, rules_dir: str, rules: list[str]) -> str:
+    block = _block(rules_dir, rules)
     if not path.exists():
         return block + "\n"
     try:

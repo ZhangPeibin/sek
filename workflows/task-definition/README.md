@@ -4,7 +4,16 @@ Turns a requirement into an approved, traceable development plan: a Requirement 
 
 The workflow runs inside an existing coding agent. It has no runtime of its own.
 
-## Layout
+## Install
+
+`sek skills install` copies `skills/task-definition/` to
+`~/.agents/skills/task-definition/` and places `workflow.yaml` beside
+`SKILL.md`. The installed skill is self-contained: the `skill:` paths in
+`workflow.yaml` resolve from that directory, and the project supplies only
+`.sek/rules/` and `.sek/planning/`.
+
+`sek skills install` links the skill into the agent directories it detects.
+Pass `--agent` to choose, or `--copy` when symlinks are not usable.
 
 ```text
 workflows/task-definition/

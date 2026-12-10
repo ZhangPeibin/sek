@@ -4,7 +4,6 @@ description: Turn a requirement into an approved, traceable development plan thr
 ---
 
 # Task Definition Workflow
-
 This skill runs a five-stage planning workflow inside the current coding agent. It produces Markdown artifacts in the project; it does not write product code.
 
 ## When to start
@@ -21,10 +20,10 @@ Do not start it for a one-line typo fix, a question, or a change the user explic
 Read only what the current stage needs:
 
 1. The project's `AGENTS.md`.
-2. `rules/team/ai-engineering-rules.md` and the general team rules.
-3. The rules for the stack in use.
-4. `workflows/task-definition/workflow.yaml`.
-5. The current stage's reference file.
+2. `.sek/rules/team/ai-engineering-rules.md` and the general team rules.
+3. The rules under `.sek/rules/tech/<stack>/` for the stack in use.
+4. `workflow.yaml` next to this `SKILL.md`.
+5. The current stage's reference file, relative to this `SKILL.md`.
 
 Do not read every stage reference up front. Loading all of them lowers output quality and wastes context.
 

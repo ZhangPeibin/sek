@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from conftest import Runner
+
+
+def prepare(cli: Runner, remote: Path) -> None:
+    cli.config(remote)
+    assert cli.run("update") == 0
+
+
+def test_install_links_detected_agent(cli: Runner, remote: Path) -> None:
+    (cli.home / ".opencode").mkdir()
+    prepare(cli, remote)
+    assert cli.run("skills", "install") == 0
+
+    skill = cli.home / ".agents" / "skills" / "task-definition" / "SKILL.md"
+    assert skill.is_file()
+    assert (skill.parent / "workflow.yaml").is_file()
+
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    assert link.is_symlink()
+    assert os.readlink(link) == "../../.agents/skills/task-definition"
+
+
+def test_install_all_agents(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "all") == 0
+    for host in (".claude", ".codex", ".opencode", ".cursor"):
+        link = cli.home / host / "skills" / "task-definition"
+        assert link.is_symlink()
+
+
+def test_install_copy(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    assert link.is_dir() and not link.is_symlink()
+    assert (link / "SKILL.md").is_file()
+    state = json.loads((cli.home / ".sek" / "skills.json").read_text())
+    assert state["skills"]["task-definition"]["links"][0]["mode"] == "copy"
+
+
+def test_install_conflict(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    target = cli.home / ".agents" / "skills" / "task-definition"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("mine\n", encoding="utf-8")
+    assert cli.run("skills", "install") == 3
+
+
+def test_install_is_idempotent(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    state = cli.home / ".sek" / "skills.json"
+    first = state.read_text()
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    assert state.read_text() == first
+
+
+def test_deselected_agent_link_removed(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "all") == 0
+    claude = cli.home / ".claude" / "skills" / "task-definition"
+    assert claude.is_symlink()
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    assert not claude.exists() and not claude.is_symlink()
+
+
+def test_invalid_skill_rejected(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    skill = cli.home / ".sek" / "cache" / "skills" / "task-definition" / "SKILL.md"
+    skill.write_text("---\nname: task-definition\n---\n", encoding="utf-8")
+    assert cli.run("skills", "install") == 1
+
+
+def test_list_shows_install(cli: Runner, remote: Path, capsys) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    capsys.readouterr()
+    assert cli.run("skills", "list") == 0
+    out = capsys.readouterr().out
+    assert "task-definition" in out
+    assert "opencode" in out

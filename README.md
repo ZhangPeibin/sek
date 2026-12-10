@@ -98,7 +98,8 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 ```sh
 sek update                 # refresh ~/.sek/cache from the configured repository
 cd your-project
-sek import                 # copy the applicable rules, workflows, and skills
+sek import                 # copy the applicable rules into this project
+sek skills install         # install agent skills for the current user
 sek list                   # show cached team rules and stacks
 sek list --stack go        # show the Go subset
 sek version
@@ -130,18 +131,37 @@ your-project/
 ├── AGENTS.md                  # one managed block, other content preserved
 └── .sek/
     ├── manifest.json          # source commit, stacks, imported files, hashes
-    ├── rules/
-    │   ├── team/
-    │   └── tech/<stack>/
-    ├── workflows/
-    │   └── task-definition/
-    └── skills/
-        └── task-definition/
+    └── rules/
+        ├── team/
+        └── tech/<stack>/
 ```
 
-Workflows and skills are copied with the rules and recorded in the manifest. `--team-only` still copies them, because they are not stack rules.
+`sek import` copies rules only. Rules are selected per project by stack, so they belong to the project. Skills are the same everywhere, so they install once per user.
 
 `sek import` makes no network request. A second import with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
+
+### Skills
+
+```sh
+sek skills install                          # detect agents and link the skills
+sek skills install --agent claude-code,opencode
+sek skills install --agent all              # all four host directories
+sek skills install --copy                   # copy instead of symlink
+sek skills list
+```
+
+The canonical copy is `~/.agents/skills/task-definition/`. It includes `SKILL.md`, `workflow.yaml`, `references/`, and `assets/`, so the skill works without a project import.
+
+Links go into the host directories that exist:
+
+| Agent | Directory |
+|---|---|
+| Claude Code | `~/.claude/skills/` |
+| Codex | `~/.codex/skills/` |
+| OpenCode | `~/.opencode/skills/` |
+| Cursor | `~/.cursor/skills/` |
+
+State is in `~/.sek/skills.json`. A second install with the same inputs produces no diff. An existing directory that SEK did not create is refused with exit code 3; pass `--copy` when symlinks are not usable.
 
 ### Configuration
 

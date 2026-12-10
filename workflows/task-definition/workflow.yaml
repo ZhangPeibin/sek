@@ -1,3 +1,4 @@
+# Bundled beside SKILL.md when the skill is installed under ~/.agents/skills/.
 id: task-definition
 version: 1
 description: Turn a requirement into an approved, traceable development plan through five stages.

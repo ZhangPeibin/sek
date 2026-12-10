@@ -71,7 +71,7 @@ SEK CLI v0.1 must:
 - Installing MCP servers or integrating directly with agent APIs.
 - Running agents or orchestrating multiple agents.
 
-Note (v0.3): `sek import` now copies the task-definition workflow and its skill files into the project. It still does not run agents or orchestrate them.
+Note (v0.3): `sek skills install` installs the task-definition skill for the current user. The CLI still does not run agents or orchestrate them.
 - Automatically modifying source code to comply with rules.
 - A hosted rules registry or SaaS management interface.
 - A metrics engine or automated rule-quality scoring.
@@ -91,6 +91,7 @@ Primary user: a developer who works across one or more repositories and uses an 
 - Use case C, choose a stack explicitly: `sek import --stack go` imports team rules plus Go rules regardless of auto-detection.
 - Use case D, refresh a project: after `sek update`, the developer runs `sek import` again. SEK replaces the imported snapshot and the managed `AGENTS.md` section without touching content outside it.
 - Use case E, inspect available rules: `sek list` or `sek list --stack go`.
+- Use case F, install agent skills: the developer runs `sek skills install` once per machine. It writes the canonical copy under `~/.agents/skills/` and links each detected agent directory.
 
 ## 6. User experience and commands
 
@@ -311,7 +312,30 @@ Technology stacks:
   react (2 rules)
 ```
 
-### 6.5 `sek version`
+### 6.5 `sek skills`
+
+Purpose: install the task-definition skill once per user, not per project.
+
+```sh
+sek skills install
+sek skills install --agent claude-code,opencode
+sek skills install --agent all
+sek skills install --copy
+sek skills list
+```
+
+Behavior:
+
+- Canonical copy at `~/.agents/skills/task-definition/`, with `workflow.yaml` beside `SKILL.md`.
+- Symlink into the detected agent directories: `~/.claude/skills/`, `~/.codex/skills/`, `~/.opencode/skills/`, `~/.cursor/skills/`.
+- `--agent` chooses the hosts; `all` creates every host directory. Without it, detect by the existence of the host's home directory.
+- `--copy` copies instead of symlinking.
+- State is `~/.sek/skills.json`.
+- A second install with the same inputs produces no diff.
+- An unmanaged destination is a conflict, exit 3.
+- A skill whose `SKILL.md` lacks `name` or `description` is rejected, exit 1.
+
+### 6.6 `sek version`
 
 ```sh
 sek version
@@ -319,7 +343,7 @@ sek version
 
 Print `sek.__version__`. Development builds may print `dev` when no version is injected at build time.
 
-### 6.6 Command parsing and exit codes
+### 6.7 Command parsing and exit codes
 
 Use the standard library `argparse` with subcommands. Keep `main(argv: list[str] | None = None) -> int` so tests can call it directly.
 
@@ -338,6 +362,7 @@ Python's `argparse` exits with code 2 on usage errors. That conflicts with the c
 │   │   └── tech/
 │   ├── workflows/
 │   └── skills/
+├── skills.json
 └── metadata.json
 ```
 
