@@ -77,7 +77,7 @@ Stage 3 repeats for every Feature, and Stage 4 for every Spec. In those stages a
 
 ## Approvals
 
-An approval records the artifact path, its sha256, the time, and the user's quoted words. Editing the artifact invalidates it. See `references/approval-record.md`.
+An approval is an entry with an id, the stage, the artifacts and their sha256, the time, and the user's quoted words. The stage summary points at the entries that currently authorize it. Editing an artifact invalidates its entry. See `references/approval-record.md`.
 
 ## Changes after approval
 

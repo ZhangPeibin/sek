@@ -574,21 +574,40 @@ F001 - <name>
 
 批准在对话中完成，用户不执行命令。
 
-每次批准写入 `metadata/workflow.yaml`：
+批准写入 `metadata/workflow.yaml`，由三部分组成：
+
+- `approvals`：批准条目。每条有 `id`、`stage`、`status`、`artifacts`（路径 + sha256）、`approved_at`、`said`。
+- `stages`：每个阶段的摘要，指向当前有效的条目。一个用 `approval_id`，多个用 `approval_ids`。
+- `invalidated_by`：失效原因，写在 `status: invalidated` 的条目上。
 
 ```yaml
+stages:
+  requirement:
+    status: approved
+    artifacts: [requirement-brief.md]
+    approval_id: A001
+  spec-definition:
+    status: approved
+    artifacts: [specs/F001-phone-login.md, specs/F002-email-login.md]
+    approval_ids: [A002, A003]
+
 approvals:
-  - stage: spec-definition
-    artifact: specs/F001-phone-login.md
-    sha256: 9f2c41...
-    approved_at: 2026-12-10T14:32:00+08:00
-    user_said: "F001 的 spec 可以。"
+  - id: A001
+    stage: requirement
+    status: approved
+    artifacts:
+      - artifact: requirement-brief.md
+        sha256: 201b12...
+    approved_at: 2026-12-10T09:05:00+08:00
+    said: "需求没问题，可以继续。"
 ```
 
 规则：
 
-- `sha256` 是批准时文件的摘要。
-- 文件之后被改动，摘要对不上，该批准自动失效，对应 Stage 回到待批准。
+- 一次用户确认产生一条批准条目，即使它覆盖多个文件。
+- Adaptive 的 Requirement + Code Plan 合并批准是一条条目，带两个 artifact。
+- 文件之后被改动，摘要对不上，条目改为 `status: invalidated`，`invalidated_by` 写明原因，对应 Stage 回到待批准。
+- 失效条目保留在历史里，不删除。
 - 这保证"批准的是哪一版"和"批准后没被改"。
 - 它不保证"批准确实是用户本人做的"。要更强保证，改用用户自己提交的 commit（B2）。
 

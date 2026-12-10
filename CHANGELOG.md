@@ -36,7 +36,13 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - Code style rules: `team/code-style.md`.
 - `tools/lint/check_rules.py` and `.github/workflows/rules-lint.yml`: an objective check for file names, headings, required sections, relative links, and the mandatory-file reference, run on every pull request.
 
+### Fixed
+
+- The imported `AGENTS.md` block told agents to run the removed `sek import`; it now points at `sek rules install`.
+
 ### Changed
+
+- The approval state schema is documented as entries with ids, status, artifacts, and hashes, plus a stage summary that points at the active entries. The login example uses the same shape.
 
 - Moved `workflow.yaml` into `skills/task-definition/` and removed the top-level `workflows/` directory. `sek skills install` now copies the skill directory as a whole.
 - Renamed `tools/skills/validate-rules/` to `tools/validate-rules/`, so the product `skills/` directory has no same-named sibling under `tools/`.
