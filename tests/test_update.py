@@ -49,7 +49,7 @@ def test_failed_update_keeps_previous_cache(cli: Runner, remote: Path, capsys) -
 
 
 def test_list_without_cache_exits_two(cli: Runner, capsys) -> None:
-    assert cli.run("list") == 2
+    assert cli.run("rules", "list") == 2
     assert "sek update" in capsys.readouterr().err
 
 
@@ -57,7 +57,7 @@ def test_list_shows_team_and_stacks(cli: Runner, remote: Path, capsys) -> None:
     cli.config(remote)
     assert cli.run("update") == 0
     capsys.readouterr()
-    assert cli.run("list") == 0
+    assert cli.run("rules", "list") == 0
     out = capsys.readouterr().out
     assert "ai-engineering-rules.md" in out
     assert "go (3 rules)" in out

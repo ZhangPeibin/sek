@@ -26,7 +26,7 @@ sek update
 cd payment-service
 
 # Import rules into this project
-sek import
+sek rules install
 ```
 
 After import, the coding agent reads the project's `AGENTS.md` and follows the referenced rule files under `.sek/rules/`.
@@ -34,7 +34,7 @@ After import, the coding agent reads the project's `AGENTS.md` and follows the r
 Product principle:
 
 - `sek update` updates the machine-level knowledge cache.
-- `sek import` brings a selected snapshot of that knowledge into the current project.
+- `sek rules install` brings a selected snapshot of that knowledge into the current project.
 - The coding agent consumes the project-local rules.
 
 The CLI is deterministic infrastructure. It does not make engineering decisions and does not depend on a particular coding agent.
@@ -87,11 +87,12 @@ Note (v0.3): `sek skills install` installs the task-definition skill for the cur
 Primary user: a developer who works across one or more repositories and uses an AI coding agent.
 
 - Use case A, first-time setup: the developer installs `sek`, configures the shared rules repository if needed, and downloads the rules to the local cache.
-- Use case B, start using rules in a project: the developer runs `sek import`. SEK selects team rules and applicable technology rules, copies them into `.sek/rules/`, writes a manifest, and creates or updates the managed section in `AGENTS.md`.
-- Use case C, choose a stack explicitly: `sek import --stack go` imports team rules plus Go rules regardless of auto-detection.
-- Use case D, refresh a project: after `sek update`, the developer runs `sek import` again. SEK replaces the imported snapshot and the managed `AGENTS.md` section without touching content outside it.
-- Use case E, inspect available rules: `sek list` or `sek list --stack go`.
+- Use case B, start using rules in a project: the developer runs `sek rules install`. SEK selects team rules and applicable technology rules, copies them into `.sek/rules/`, writes a manifest, and creates or updates the managed section in `AGENTS.md`.
+- Use case C, choose a stack explicitly: `sek rules install --stack go` imports team rules plus Go rules regardless of auto-detection.
+- Use case D, refresh a project: after `sek update`, the developer runs `sek rules install` again. SEK replaces the imported snapshot and the managed `AGENTS.md` section without touching content outside it.
+- Use case E, inspect available rules: `sek rules list` or `sek rules list --stack go`.
 - Use case F, install agent skills: the developer runs `sek skills install` once per machine. It writes the canonical copy under `~/.agents/skills/` and links each detected agent directory.
+- Use case G, set up a project in one command: `sek setup` installs the skills once per user, then imports the project's rules.
 
 ## 6. User experience and commands
 
@@ -188,12 +189,12 @@ Implementation notes:
 - Export with `git archive <commit>` piped to `tar`, or check out into the temporary directory. Do not touch the user's project repository.
 - Write metadata atomically with `tempfile` in the same directory plus `os.replace`.
 
-### 6.3 `sek import`
+### 6.3 `sek rules install`
 
 Purpose: import rules from the local cache into the current project.
 
 ```sh
-sek import
+sek rules install
 ```
 
 Default behavior:
@@ -207,14 +208,14 @@ Default behavior:
 7. Create or safely update the SEK-managed section in `AGENTS.md`.
 8. Print the selected stacks, imported files, and source revision.
 
-`sek import` must not access the network. It operates only on the local cache.
+`sek rules install` must not access the network. It operates only on the local cache.
 
 Stack selection flags:
 
 ```sh
-sek import --stack go
-sek import --stack go,rust
-sek import --team-only
+sek rules install --stack go
+sek rules install --stack go,rust
+sek rules install --team-only
 ```
 
 Rules:
@@ -267,7 +268,7 @@ Only files selected for the current import are copied. Preserve their paths rela
 Optional `--out` flag:
 
 ```sh
-sek import --out .engineering/rules
+sek rules install --out .engineering/rules
 ```
 
 The default `.sek/rules/` path is the required behavior. `--out` may be deferred. If implemented:
@@ -278,19 +279,19 @@ The default `.sek/rules/` path is the required behavior. `--out` may be deferred
 - Generate `AGENTS.md` references using the same path.
 - Do not allow the output path to overwrite `AGENTS.md`, the source knowledge repository, or unrelated project files.
 
-### 6.4 `sek list`
+### 6.4 `sek rules list`
 
 Purpose: list rules available in the local cache.
 
 ```sh
-sek list
-sek list --stack go
+sek rules list
+sek rules list --stack go
 ```
 
 Behavior:
 
-- `sek list` shows team rules and available technology rule groups.
-- `sek list --stack go` shows team rules and Go rules, or clearly distinguishes the Go-only subset.
+- `sek rules list` shows team rules and available technology rule groups.
+- `sek rules list --stack go` shows team rules and Go rules, or clearly distinguishes the Go-only subset.
 - Listing must not modify files.
 - If the cache is missing, print the `sek update` instruction and exit with code 2.
 
@@ -337,7 +338,25 @@ Behavior:
 - A skill whose `SKILL.md` lacks `name` or `description` is rejected, exit 1.
 - `sek skills uninstall` removes the canonical copy, every recorded link, and the state file. A changed copy or link is a conflict, exit 3.
 
-### 6.6 `sek version`
+### 6.6 `sek setup`
+
+Purpose: set up a project in one command.
+
+```sh
+sek setup
+sek setup --agent opencode --stack go
+sek setup --team-only
+```
+
+Behavior:
+
+- Runs `sek skills install` with the given `--agent` and `--copy` flags.
+- Then runs `sek rules install` with the given `--stack` and `--team-only` flags.
+- Prints both results and the commit once.
+- If the skill step fails, the rules step does not run.
+- `--stack` with `--team-only` is a usage error, exit 1.
+
+### 6.7 `sek version`
 
 ```sh
 sek version
@@ -345,7 +364,7 @@ sek version
 
 Print `sek.__version__`. Development builds may print `dev` when no version is injected at build time.
 
-### 6.7 Command parsing and exit codes
+### 6.8 Command parsing and exit codes
 
 Use the standard library `argparse` with subcommands. Keep `main(argv: list[str] | None = None) -> int` so tests can call it directly.
 
@@ -480,7 +499,7 @@ Before making changes:
 - `.sek/rules/tech/go/error-handling.md`
 - `.sek/rules/tech/go/testing.md`
 
-Run `sek import` to refresh imported rules.
+Run `sek rules install` to refresh imported rules.
 
 <!-- sek-rules:end -->
 ```
@@ -580,7 +599,7 @@ Run `sek update` to download the latest engineering rules.
 
 ```text
 Error: AGENTS.md contains an incomplete SEK managed block.
-No files were changed. Repair the markers and run `sek import` again.
+No files were changed. Repair the markers and run `sek rules install` again.
 ```
 
 ```text
@@ -597,11 +616,11 @@ Do not print success messages if the operation did not complete.
 |---|---|---|
 | FR-01 | `sek update` fetches and validates the configured rules source | Must |
 | FR-02 | Rules cache is stored under `~/.sek/` | Must |
-| FR-03 | `sek import` imports from cache without network access | Must |
+| FR-03 | `sek rules install` imports from cache without network access | Must |
 | FR-04 | Team rules are included by default | Must |
 | FR-05 | Technology rules are selected by detection or `--stack` | Must |
 | FR-06 | `--team-only` imports only team rules | Must |
-| FR-07 | `sek list` lists cached rules and stacks | Must |
+| FR-07 | `sek rules list` lists cached rules and stacks | Must |
 | FR-08 | `sek version` prints the CLI version | Must |
 | FR-09 | `.sek/manifest.json` records source commit and imported files | Must |
 | FR-10 | `AGENTS.md` is updated only within SEK markers | Must |
@@ -626,11 +645,11 @@ Installation and update:
 
 Import:
 
-- [ ] Running `sek import` without a cache exits with code 2 and explains how to update.
-- [ ] Running `sek import` in a Go project imports team and Go rules.
-- [ ] Running `sek import --stack rust` imports team and Rust rules even if auto-detection would choose something else.
-- [ ] Running `sek import --team-only` imports only team rules.
-- [ ] Running `sek import` does not make network requests.
+- [ ] Running `sek rules install` without a cache exits with code 2 and explains how to update.
+- [ ] Running `sek rules install` in a Go project imports team and Go rules.
+- [ ] Running `sek rules install --stack rust` imports team and Rust rules even if auto-detection would choose something else.
+- [ ] Running `sek rules install --team-only` imports only team rules.
+- [ ] Running `sek rules install` does not make network requests.
 - [ ] Running import twice with unchanged inputs produces no unnecessary diff.
 - [ ] The manifest contains the exact cached source commit and imported file list.
 - [ ] The generated `AGENTS.md` block references only imported files.
@@ -648,7 +667,7 @@ Safety:
 
 General:
 
-- [ ] `sek list` works from the local cache and does not modify files.
+- [ ] `sek rules list` works from the local cache and does not modify files.
 - [ ] `sek version` prints a meaningful version.
 - [ ] Errors include a clear next action.
 - [ ] Unit and integration tests cover the behaviors above.
@@ -696,11 +715,11 @@ uv tool install .
 sek update
 
 # Inspect rules
-sek list
+sek rules list
 
 # Test in a sample Go project
 cd /path/to/sample-go-project
-sek import
+sek rules install
 
 # Inspect generated output
 cat AGENTS.md
@@ -787,7 +806,7 @@ Milestone 2, rules source and local cache:
 Milestone 3, rule listing and selection:
 
 - Enumerate team and technology rules.
-- Implement `sek list`.
+- Implement `sek rules list`.
 - Implement stack detection.
 - Implement `--stack` and `--team-only`.
 - Validate selected rule paths.
@@ -844,10 +863,10 @@ SEK CLI v0.1 is done when a developer can:
 
 1. Install `sek` once with `install.sh` or `uv tool install`.
 2. Run `sek update` to refresh the machine-level rules cache.
-3. Enter an existing project and run `sek import`.
+3. Enter an existing project and run `sek rules install`.
 4. See the applicable team and technology rules under `.sek/rules/`.
 5. See a valid `.sek/manifest.json` recording the imported snapshot.
 6. Open a compatible coding agent and have it discover the rules through `AGENTS.md`.
-7. Re-run `sek import` safely after the shared rules repository changes.
+7. Re-run `sek rules install` safely after the shared rules repository changes.
 
 Keep the implementation small, predictable, and safe. Do not expand v0.1 into a package manager, agent runtime, or workflow orchestrator.

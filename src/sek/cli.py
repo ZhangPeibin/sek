@@ -32,7 +32,45 @@ def _update(_args: argparse.Namespace) -> int:
     return 0
 
 
-def _list(args: argparse.Namespace) -> int:
+def _print_rules(result: importer.Result, team_only: bool, *, show_commit: bool = True) -> None:
+    if result.stacks:
+        print(f"Stacks: {', '.join(result.stacks)}")
+    else:
+        print("Stacks: none detected" if not team_only else "Stacks: team only")
+    print("Imported:")
+    for rule in result.rules:
+        print(f"  {rule}")
+    if result.cleaned:
+        print("Cleaned legacy imports:")
+        for path in result.cleaned:
+            print(f"  {path}")
+    if show_commit:
+        print(f"Commit: {result.commit}")
+
+
+def _print_skills(result: skills.Result, *, show_commit: bool = True) -> None:
+    print("Skills:")
+    for name in result.skills:
+        print(f"  {name}")
+    if result.links:
+        for link in result.links:
+            print(f"  {link['agent']}: {link['path']} ({link['mode']})")
+    else:
+        print("  links: none. Pass --agent to link an agent.")
+    if show_commit:
+        print(f"Commit: {result.commit}")
+
+
+def _rules_install(args: argparse.Namespace) -> int:
+    stacks = _stacks(args.stack)
+    if stacks and args.team_only:
+        raise SekError(1, "--stack and --team-only are mutually exclusive")
+    result = importer.run(Path.cwd(), stacks, args.team_only)
+    _print_rules(result, args.team_only)
+    return 0
+
+
+def _rules_list(args: argparse.Namespace) -> int:
     place = config.paths()
     cache.require_cache(place)
     catalog = rules.load(place.cache)
@@ -50,38 +88,9 @@ def _list(args: argparse.Namespace) -> int:
     return 0
 
 
-def _import(args: argparse.Namespace) -> int:
-    stacks = _stacks(args.stack)
-    if stacks and args.team_only:
-        raise SekError(1, "--stack and --team-only are mutually exclusive")
-    result = importer.run(Path.cwd(), stacks, args.team_only)
-    if result.stacks:
-        print(f"Stacks: {', '.join(result.stacks)}")
-    else:
-        print("Stacks: none detected" if not args.team_only else "Stacks: team only")
-    print("Imported:")
-    for rule in result.rules:
-        print(f"  {rule}")
-    if result.cleaned:
-        print("Cleaned legacy imports:")
-        for path in result.cleaned:
-            print(f"  {path}")
-    print(f"Commit: {result.commit}")
-    return 0
-
-
 def _skills_install(args: argparse.Namespace) -> int:
     result = skills.install(args.agent, args.copy)
-    print("Installed skills:")
-    for name in result.skills:
-        print(f"  {name}")
-    if result.links:
-        print("Links:")
-        for link in result.links:
-            print(f"  {link['agent']}: {link['path']} ({link['mode']})")
-    else:
-        print("Links: none. Pass --agent to link an agent.")
-    print(f"Commit: {result.commit}")
+    _print_skills(result)
     return 0
 
 
@@ -112,6 +121,29 @@ def _skills_uninstall(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _setup(args: argparse.Namespace) -> int:
+    stacks = _stacks(args.stack)
+    if stacks and args.team_only:
+        raise SekError(1, "--stack and --team-only are mutually exclusive")
+    skill_result = skills.install(args.agent, args.copy)
+    _print_skills(skill_result, show_commit=False)
+    print()
+    rule_result = importer.run(Path.cwd(), stacks, args.team_only)
+    _print_rules(rule_result, args.team_only, show_commit=False)
+    print(f"Commit: {rule_result.commit}")
+    return 0
+
+
+def _add_agent_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--agent",
+        help="comma-separated agents: claude-code, codex, opencode, cursor, or all",
+    )
+    parser.add_argument(
+        "--copy", action="store_true", help="copy skills instead of symlinking"
+    )
+
+
 def build() -> Parser:
     parser = Parser(prog="sek", description="Shared Engineering Knowledge CLI")
     parser.add_argument("--version", action="version", version=__version__)
@@ -120,30 +152,31 @@ def build() -> Parser:
     update = commands.add_parser("update", help="refresh the local rules cache")
     update.set_defaults(handler=_update)
 
-    listing = commands.add_parser("list", help="list cached rules")
-    listing.add_argument("--stack", help="limit technology rules to a stack")
-    listing.set_defaults(handler=_list)
-
-    importer_cmd = commands.add_parser("import", help="import rules into this project")
-    importer_cmd.add_argument("--stack", help="comma-separated stacks to import")
-    importer_cmd.add_argument("--team-only", action="store_true", help="import only team rules")
-    importer_cmd.set_defaults(handler=_import)
+    rules_cmd = commands.add_parser("rules", help="install or list rules")
+    rules_sub = rules_cmd.add_subparsers(dest="rules_command")
+    rules_install = rules_sub.add_parser("install", help="import rules into this project")
+    rules_install.add_argument("--stack", help="comma-separated stacks to import")
+    rules_install.add_argument("--team-only", action="store_true", help="import only team rules")
+    rules_install.set_defaults(handler=_rules_install)
+    rules_list = rules_sub.add_parser("list", help="list cached rules")
+    rules_list.add_argument("--stack", help="limit technology rules to a stack")
+    rules_list.set_defaults(handler=_rules_list)
 
     skills_cmd = commands.add_parser("skills", help="install or list agent skills")
     skills_sub = skills_cmd.add_subparsers(dest="skills_command")
     skills_install = skills_sub.add_parser("install", help="install skills for the current user")
-    skills_install.add_argument(
-        "--agent",
-        help="comma-separated agents: claude-code, codex, opencode, cursor, or all",
-    )
-    skills_install.add_argument(
-        "--copy", action="store_true", help="copy skills instead of symlinking"
-    )
+    _add_agent_options(skills_install)
     skills_install.set_defaults(handler=_skills_install)
     skills_list = skills_sub.add_parser("list", help="list installed skills")
     skills_list.set_defaults(handler=_skills_list)
     skills_uninstall = skills_sub.add_parser("uninstall", help="remove installed skills")
     skills_uninstall.set_defaults(handler=_skills_uninstall)
+
+    setup = commands.add_parser("setup", help="install skills and import rules")
+    _add_agent_options(setup)
+    setup.add_argument("--stack", help="comma-separated stacks to import")
+    setup.add_argument("--team-only", action="store_true", help="import only team rules")
+    setup.set_defaults(handler=_setup)
 
     version = commands.add_parser("version", help="print the CLI version")
     version.set_defaults(handler=lambda args: (print(__version__), 0)[1])
