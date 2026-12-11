@@ -94,6 +94,23 @@ def _skills_install(args: argparse.Namespace) -> int:
     return 0
 
 
+def _skills_reinstall(args: argparse.Namespace) -> int:
+    removed, result = skills.reinstall(args.agent, args.copy, args.force)
+    print("Removed skills:")
+    if removed.skills:
+        for name in removed.skills:
+            print(f"  {name}")
+    else:
+        print("  none")
+    if result.replaced:
+        print("Replaced:")
+        for path in result.replaced:
+            print(f"  {path}")
+    print()
+    _print_skills(result)
+    return 0
+
+
 def _skills_list(_args: argparse.Namespace) -> int:
     installed = skills.listing()
     if not installed:
@@ -187,6 +204,16 @@ def build() -> Parser:
     skills_list.set_defaults(handler=_skills_list)
     skills_uninstall = skills_sub.add_parser("uninstall", help="remove installed skills")
     skills_uninstall.set_defaults(handler=_skills_uninstall)
+    skills_reinstall = skills_sub.add_parser(
+        "reinstall", help="remove installed skills, then install them again"
+    )
+    _add_agent_options(skills_reinstall)
+    skills_reinstall.add_argument(
+        "--force",
+        action="store_true",
+        help="replace paths sek did not install and remove locally modified copies",
+    )
+    skills_reinstall.set_defaults(handler=_skills_reinstall)
 
     setup = commands.add_parser("setup", help="install skills and import rules")
     _add_agent_options(setup)

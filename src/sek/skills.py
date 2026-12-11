@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +27,7 @@ class Result:
     commit: str
     skills: list[str]
     links: list[dict]
+    replaced: list[str] = field(default_factory=list)
 
 
 def _now() -> str:
@@ -129,7 +130,7 @@ def _remove_path(path: Path) -> None:
         shutil.rmtree(path)
 
 
-def install(agent_selection: str | None, copy: bool) -> Result:
+def install(agent_selection: str | None, copy: bool, force: bool = False) -> Result:
     place = config.paths()
     metadata = cache.require_cache(place)
     commit = metadata.get("commit")
@@ -156,6 +157,7 @@ def install(agent_selection: str | None, copy: bool) -> Result:
     ]
 
     plan: list[dict] = []
+    replaced: list[str] = []
     for root in roots:
         data = _frontmatter(root / "SKILL.md")
         name = data.get("name") or root.name
@@ -172,7 +174,11 @@ def install(agent_selection: str | None, copy: bool) -> Result:
             sources[relative] = raw
 
         canonical = home / CANONICAL / name
-        _check_canonical(canonical, old_skills.get(name))
+        if force:
+            if canonical.exists() or canonical.is_symlink():
+                replaced.append(canonical.relative_to(home).as_posix())
+        else:
+            _check_canonical(canonical, old_skills.get(name))
 
         links: list[dict] = []
         for agent in selected:
@@ -186,7 +192,11 @@ def install(agent_selection: str | None, copy: bool) -> Result:
                 ),
                 None,
             )
-            _check_link(link, target, old_link)
+            if force:
+                if link.exists() or link.is_symlink():
+                    replaced.append(link.relative_to(home).as_posix())
+            else:
+                _check_link(link, target, old_link)
             links.append({"agent": agent, "path": link, "target": target})
 
         plan.append(
@@ -284,7 +294,7 @@ def install(agent_selection: str | None, copy: bool) -> Result:
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
-    return Result(commit=commit, skills=sorted(record), links=created)
+    return Result(commit=commit, skills=sorted(record), links=created, replaced=replaced)
 
 
 @dataclass(frozen=True)
@@ -294,7 +304,7 @@ class Removed:
     state_removed: bool
 
 
-def uninstall() -> Removed:
+def uninstall(force: bool = False) -> Removed:
     place = config.paths()
     state = _load_state(place.skills_state)
     skills = state.get("skills", {})
@@ -307,20 +317,22 @@ def uninstall() -> Removed:
         if not isinstance(entry, dict):
             raise SekError(3, f"invalid skills state entry for {name}")
         canonical = home / CANONICAL / name
-        _check_canonical(canonical, entry)
+        if not force:
+            _check_canonical(canonical, entry)
         links: list[tuple[Path, dict]] = []
         for link in entry.get("links", []):
             if not isinstance(link, dict) or not isinstance(link.get("path"), str):
                 raise SekError(3, f"invalid link entry for {name}")
             path = home / link["path"]
-            _check_link(path, link.get("target", ""), link)
+            if not force:
+                _check_link(path, link.get("target", ""), link)
             links.append((path, link))
         checked.append((name, entry, canonical, links))
 
     removed_links: list[dict] = []
     for name, entry, canonical, links in checked:
-        if canonical.exists():
-            shutil.rmtree(canonical)
+        if canonical.exists() or canonical.is_symlink():
+            _remove_path(canonical)
         for path, link in links:
             if path.is_symlink() or path.exists():
                 _remove_path(path)
@@ -331,6 +343,12 @@ def uninstall() -> Removed:
 
     place.skills_state.unlink(missing_ok=True)
     return Removed(sorted(skills), removed_links, True)
+
+
+def reinstall(agent_selection: str | None, copy: bool, force: bool) -> tuple[Removed, Result]:
+    removed = uninstall(force=force)
+    result = install(agent_selection, copy, force=force)
+    return removed, result
 
 
 def listing() -> list[dict]:

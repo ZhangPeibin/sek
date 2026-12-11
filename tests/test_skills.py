@@ -114,3 +114,52 @@ def test_uninstall_refuses_modified_copy(cli: Runner, remote: Path) -> None:
     assert cli.run("skills", "uninstall") == 3
     assert (link / "SKILL.md").read_text(encoding="utf-8") == "edited\n"
     assert (cli.home / ".sek" / "skills.json").is_file()
+
+
+def test_reinstall_replaces_managed_install(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    assert canonical.is_dir()
+
+    assert cli.run("skills", "reinstall", "--agent", "opencode") == 0
+    assert (canonical / "SKILL.md").is_file()
+    assert not canonical.is_symlink()
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    assert link.is_symlink()
+
+
+def test_reinstall_refuses_foreign_path(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    foreign = cli.home / "elsewhere"
+    foreign.mkdir()
+    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    canonical.parent.mkdir(parents=True)
+    canonical.symlink_to(foreign)
+
+    assert cli.run("skills", "reinstall", "--agent", "opencode") == 3
+    assert canonical.is_symlink()
+
+
+def test_reinstall_force_replaces_foreign_path(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    foreign = cli.home / "elsewhere"
+    foreign.mkdir()
+    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    canonical.parent.mkdir(parents=True)
+    canonical.symlink_to(foreign)
+
+    assert cli.run("skills", "reinstall", "--agent", "opencode", "--force") == 0
+    assert canonical.is_dir()
+    assert not canonical.is_symlink()
+
+
+def test_reinstall_force_removes_modified_copy(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
+    link = cli.home / ".opencode" / "skills" / "task-definition"
+    (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
+
+    assert cli.run("skills", "reinstall", "--agent", "opencode", "--copy") == 3
+    assert cli.run("skills", "reinstall", "--agent", "opencode", "--copy", "--force") == 0
+    assert (link / "SKILL.md").read_text(encoding="utf-8") != "edited\n"
