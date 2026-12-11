@@ -1,0 +1,8 @@
+{
+  "id": "clean-version-flag",
+  "prompt": "prompt.md",
+  "fixture": "fixture",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 24,
+  "budget_seconds": 1200
+}

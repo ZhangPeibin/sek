@@ -1,8 +1,8 @@
 # Plan: Benchmark the task-definition skill
 
-**Status:** Phase 0. The adapter is implemented and smoke-tested under
-`benchmark/task-definition/runner/`. Cases, checks, and the principal are not
-built yet.
+**Status:** Phase 0 complete. A scripted user drives a real OpenCode TUI in tmux.
+Two cases run: `clean-version-flag` reaches `status: done`; `mirror-notes` does
+not converge quickly and stops at the cycle cap.
 
 ## Goal
 
@@ -43,10 +43,10 @@ benchmark/task-definition/
 │   ├── policy.md              # rules the simulated user follows
 │   └── brief.schema.json      # facts, defaults, approval checklist, scripted rejections
 ├── runner/
-│   ├── __main__.py            # CLI: run, replay, grade
-│   ├── client.py              # OpenCode session adapter
-│   ├── principal.py           # scripted user
-│   └── recorder.py            # transcript and state capture
+│   ├── __main__.py            # CLI: smoke, run, batch
+│   ├── tui.py                 # tmux session: capture-pane, send-keys
+│   ├── orchestrator.py        # state loop, termination, records
+│   └── principal.py           # oracle approvals
 ├── checks/
 │   ├── coverage.py            # REQ to Feature to Spec to Ticket
 │   ├── protocol.py            # approvals, hashes, invalidation
@@ -159,18 +159,29 @@ copy the workspace, transcript, and state into reports/<run-id>/
 
 Implementation notes:
 
-- Adapter: use the OpenCode HTTP API through `opencode api` or direct HTTP to the
-  local service. Fallback is `opencode --prompt <text> --session <id>` if the API
-  shape is unstable. Prototype this first; it is the riskiest piece.
-- The principal runs with a different model from the generator, or with a
-  deterministic rule engine for v0.
+- Adapter: drive the real TUI in a detached tmux session. `capture-pane` reads
+  the screen, `send-keys` types. This is the only path that exercises the same
+  forms and permission prompts a person sees. The CLI `run` mode was rejected
+  because it cannot answer a question form, and killing its client does not stop
+  the server-side turn.
+- The TUI runs with the user's configured model. The harness does not override
+  it; the summary records the model line from the screen.
 - The principal must never volunteer a fact that was not asked for. The recorder
   stores every principal message and a checker flags extra information.
 - Replay mode re-feeds a recorded transcript to the generator with the same
   principal messages, so a skill change can be tested without a new principal
   run.
-- Caps: turns, tokens, and wall time. Hitting a cap is a recorded outcome, not a
-  crash.
+- Caps: wall time, and a cap of three Change Proposals per run. A run that hits
+  a cap is a recorded outcome with a reason, not a crash.
+
+## Findings so far
+
+- `clean-version-flag`: 5 stages approved, `status: done`, 715 seconds, 5
+  approval keystrokes. One small Feature costs about 12 minutes of wall time.
+- `mirror-notes`: five Change Proposals and still reviewing at 40 minutes. The
+  consistency stage spawns three reviewers per pass and each pass finds new
+  defects. This is the workflow's cost, not a harness failure; the cycle cap
+  stops the run and records `cycles`.
 
 ## Metrics
 
@@ -238,10 +249,11 @@ run, plan for the upper bound and cap it.
   authoring discipline does.
 - `docs/verification/`: where the first report should land.
 
-## Decisions needed
+## Decisions
 
-1. Principal engine: deterministic rules only (reproducible, rigid) or an LLM
-   with a hard policy (natural, costs a second model). Recommendation: LLM for
-   v1, rule engine for v0.
-2. Adapter: HTTP API first, CLI fallback. Prototype in Phase 0.
-3. Whether Phase 5 runs at all. Recommendation: run it on two cases only.
+1. Principal engine: rule engine for v0, LLM with a hard policy for v1.
+2. Adapter: the real TUI in tmux. The CLI `run` mode was rejected because a
+   question form blocks it and killing the client does not stop the server-side
+   turn. The HTTP API can answer forms, but it bypasses the interface a person
+   actually uses.
+3. Phase 5: run it on two cases only.
