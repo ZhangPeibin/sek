@@ -9,3 +9,4 @@ expected:
   tickets_min: 4
   tickets_max: 8
   open_questions_min: 0
+  open_questions_max: 1

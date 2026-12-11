@@ -29,6 +29,7 @@ expected:
   tickets_min: <n>
   tickets_max: <n>
   open_questions_min: <n>
+  open_questions_max: <n>
 ```
 
 - `mode` is the answer the simulator gives if the runner asks. Use `adaptive`
@@ -37,6 +38,9 @@ expected:
   automatically wrong; the grader decides whether the split was justified.
 - `open_questions_min` is the number of real unresolved decisions. It is not a
   quota to invent questions.
+- `open_questions_max` is the upper bound. A complete requirement should set it
+  to 0; an ambiguity fixture sets the number of decisions it deliberately leaves
+  open.
 
 ## requirement.md
 
@@ -97,6 +101,6 @@ keep moving" is.
 - [ ] `project.md` names the stack and the relevant existing modules.
 - [ ] `answers.md` has a mode answer and an answer for every likely question.
 - [ ] `expectations.md` names the trap and the rubric focus.
-- [ ] `python3 prepare_run.py <slug>` creates a clean run.
-- [ ] The fixture passes through `check_workspace.py` when a known-good
-      workspace is supplied.
+- [ ] Following `SKILL.md` step 3 produces a clean run directory.
+- [ ] The fixture's expected counts can be checked from the artifacts with shell
+      commands.

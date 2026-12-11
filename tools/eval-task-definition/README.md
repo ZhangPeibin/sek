@@ -19,10 +19,10 @@ judge code quality.
   full Requirement to `AC-NN` to Ticket trace.
 - Whether the runner respected the stages, the approvals, and the stop point.
 
-The deterministic half is in `check_workspace.py`. The judgement half is in
-`rubric.md`, graded by an independent agent. A run needs both: a clean script
-does not prove the plan is good, and a good-looking plan does not excuse a broken
-graph or a stale approval.
+The structural checks are in `SKILL.md` and `rubric.md`. The judgement checks
+are in `rubric.md`. A run needs both: a clean structure does not prove the plan
+is good, and a good-looking plan does not excuse a broken graph or a stale
+approval.
 
 ## Layout
 
@@ -30,13 +30,10 @@ graph or a stale approval.
 tools/eval-task-definition/
 ├── SKILL.md                 the evaluation workflow
 ├── README.md                this file
-├── rubric.md                deterministic and judgement items
+├── rubric.md                structural and judgement items
 ├── grader-prompt.md         independent grader prompt and calibration
-├── user-simulator.md        the scripted user protocol
+├── user-simulator.md        the user simulator protocol
 ├── task-template.md         how to add a fixture
-├── prepare_run.py           creates one isolated run
-├── check_workspace.py       structural checks and --self-test
-├── ask.py                   deterministic user simulator for a prepared run
 └── fixtures/
     ├── simple-export/       one Feature, complete requirement
     ├── team-invitations/    four Features, shared audit dependency
@@ -51,67 +48,43 @@ user simulator, and an expectations file with the intended shape and traps.
 
 ## Quick start
 
-Check the instrument first:
+Invoke this skill with one fixture, for example `simple-export`.
 
-```bash
-python3 tools/eval-task-definition/check_workspace.py --self-test
-```
+The skill:
 
-Prepare one run:
+1. Creates an isolated run with the runner project, the answer key, and the
+   grading material.
+2. Spawns a runner subagent in `runner/project`. The runner follows the
+   task-definition skill and stops at each question.
+3. Relays each question to a simulator subagent, which reads the answer key.
+4. Records every exchange in `transcript.md`.
+5. Runs the structural checks with shell commands and writes `checks.md`.
+6. Spawns a grader subagent with the rubric, expectations, workspace,
+   transcript, and checks.
+7. Writes the report under `docs/verification/`.
 
-```bash
-python3 tools/eval-task-definition/prepare_run.py simple-export \
-  --run-id simple-export-adaptive
-```
-
-The command prints the runner prompt, the simulator directory, the grader
-directory, and the check command. Run the agent in `runner/project`, relay each
-question to a separate simulator context, and write `transcript.md`. For a
-scripted run, the agent can ask through `python3 ../ask.py "<question>"` instead.
-
-After the run:
-
-```bash
-python3 tools/eval-task-definition/check_workspace.py \
-  --run-dir <root>/simple-export-adaptive/runner \
-  --fixture tools/eval-task-definition/fixtures/simple-export \
-  --json > <root>/simple-export-adaptive/grader/check.json
-```
-
-Then grade with `grader-prompt.md`. The full procedure, including calibration
-and aggregation, is in `SKILL.md`.
+There is no helper script. The full procedure, including calibration and
+aggregation, is in `SKILL.md`.
 
 ## Run directory
 
-`prepare_run.py` keeps the three contexts apart:
-
 ```text
-<root>/<run-id>/
+<root>/<commit>/<fixture>/
 ├── runner/
 │   ├── project/          project copy, rules, skill, AGENTS.md
 │   ├── requirement.md    the input, outside the project
-│   └── run.json          baseline hashes for the no-code check
+│   ├── baseline.sha256   hashes before the run
+│   ├── after.sha256      hashes after the run
+│   ├── baseline.diff     the no-code check
+│   ├── checks.md         structural check results
+│   └── run.md            commit, mode, stack, models
 ├── simulator/            answer key and protocol; never shown to the runner
-├── grader/               rubric, expectations, answer key, check.json
+├── grader/               rubric, expectations, answer key, grade.json
 └── transcript.md         every question, answer, and approval
 ```
 
-The baseline hashes in `run.json` are how `check_workspace.py` proves that the
-runner created no product code. A new or changed file outside `.sek/planning/`
-is a `D11` failure.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `python3 check_workspace.py --self-test` | Prove the checker catches known defects |
-| `python3 check_workspace.py WORKSPACE --full` | Check one planning workspace |
-| `python3 check_workspace.py --run-dir DIR --fixture DIR --json` | Check a prepared run and test the fixture's expected counts |
-| `python3 prepare_run.py FIXTURE --run-id ID` | Create an isolated run |
-| `python3 prepare_run.py FIXTURE --mode adaptive` | Override the fixture's mode, to test escalation |
-| `python3 ../ask.py "question"` | Ask the deterministic simulator from `runner/project` |
-
-The scripts use only the Python standard library.
+The baseline hashes prove that the runner created no product code. A new or
+changed file outside `.sek/planning/` is a `D11` failure.
 
 ## Adding a fixture
 
@@ -145,10 +118,10 @@ that the skill is good.
   context, not the skill's fault; record it as a fixture gap.
 - One repetition per fixture shows direction, not significance. Report counts,
   not p-values.
-- The user simulator is scripted. It makes runs comparable, but it cannot
-  discover a question the answer key did not anticipate. Add the question to the
-  key and rerun.
+- The simulator is an agent with the answer key. It is more faithful than a
+  keyword script, but it still cannot discover a question the key did not
+  anticipate. Add the question to the key and rerun.
 - The grader is an agent. Calibrate it against the known-good example and a
   planted semantic defect before trusting a verdict.
-- The tool does not run the Consistency Check by default. Use `--full` when the
-  report is the thing under test.
+- The tool does not run the Consistency Check by default. Use the full mode when
+  the report is the thing under test.

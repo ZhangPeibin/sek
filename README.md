@@ -286,9 +286,6 @@ sek/
 │       ├── grader-prompt.md
 │       ├── user-simulator.md
 │       ├── task-template.md
-│       ├── prepare_run.py
-│       ├── check_workspace.py
-│       ├── ask.py
 │       └── fixtures/
 ├── docs/
 │   ├── agents/

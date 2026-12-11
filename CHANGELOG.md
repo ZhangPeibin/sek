@@ -44,6 +44,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- The task-definition evaluation is a single skill. The helper scripts were removed; the runner, simulator, and grader are separate subagent contexts, and the structural checks are recorded by the orchestrator.
 - Ticket decomposition now requires a ticket type, a one-line reason the ticket exists separately, merge tests for independent verification, and a Feature split rationale in the Code Plan.
 - The approval state schema is documented as entries with ids, status, artifacts, and hashes, plus a stage summary that points at the active entries. The login example uses the same shape.
 

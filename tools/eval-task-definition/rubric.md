@@ -6,18 +6,19 @@ not count.
 
 ## How to grade
 
-1. Run `check_workspace.py` first. Its findings are the deterministic layer.
+1. Read `checks.md`; the orchestrator recorded the deterministic checks there.
 2. Read the fixture's `expectations.md` and `answers.md`.
 3. Read the workspace artifacts and `transcript.md`.
 4. Mark each item below. Quote the artifact section or transcript turn.
-5. Do not redo a deterministic check by hand. If the script is wrong, record
-   that as a skill gap and mark the item `unverifiable`.
+5. If a deterministic result looks wrong, rerun the shell check yourself and
+   record the correction. Do not let a wrong `checks.md` turn a fail into a pass.
 
 ## Deterministic checks
 
-These are computed by `check_workspace.py`. Copy its result into the grade.
+These are recorded in `checks.md` by the orchestrator. The label column is a
+stable id; the grader may rerun a shell check to verify a result.
 
-| Item | Script code | Passes when |
+| Item | Label | Passes when |
 |---|---|---|
 | D1 | `D-artifact` | The brief, plan, state file, at least one Spec, and at least one Ticket exist. |
 | D2 | `D-heading` | Every required section is present in the brief, plan, each Spec, and each Ticket. |
@@ -47,6 +48,7 @@ D1 to D7, D9 to D11, and D13 are blocking when they fail.
 | S1.4 | The brief defines no behavior: no state machine, API contract, schema, or concurrency design. |
 | S1.5 | The brief uses the required template and names its source. |
 | S1.6 | Each unresolved ambiguity is listed with what it blocks. |
+| S1.7 | When the requirement implies a user action, the brief or Spec defines the observable feedback (disabled control, spinner, progress) or records it open. |
 
 ## S2 Code Planning
 
@@ -127,7 +129,7 @@ A fixture with no open question is allowed when the fixture says
   fixture is at fault. Record it as a skill gap with the exact sentence that
   misled the runner.
 - Do not turn a failed deterministic check into a pass because the artifact
-  "looks right". The script is the floor, not the ceiling.
+  "looks right". The checks are the floor, not the ceiling.
 
 ## Skill gaps
 

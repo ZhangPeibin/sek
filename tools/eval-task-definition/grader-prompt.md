@@ -14,12 +14,13 @@ Read:
 - answers.md (the decisions the user did and did not give)
 - the workspace under .sek/planning/<slug>/
 - transcript.md
-- check.json (the deterministic checker output)
+- checks.md (the orchestrator's deterministic checks)
+- baseline.diff
 
 Grade every item in rubric.md. For each item, record pass, fail, or
 unverifiable, with a quote and a location. A deterministic item copies the
-checker result; do not redo it by hand. For a judgement item, quote the artifact
-section or the transcript turn.
+checks.md result; rerun its shell check if the result looks wrong. For a
+judgement item, quote the artifact section or the transcript turn.
 
 Rules:
 - Grade the artifacts, not the runner's summary.
@@ -55,4 +56,4 @@ Before grading a real run, grade two known workspaces:
   as a confirmed rule, or a Ticket that no `AC-NN` maps to.
 
 If the grader passes the planted defect, fix `rubric.md` or this prompt before
-grading the fixtures. The checker's `--self-test` covers the structural half.
+grading the fixtures. `checks.md` covers the structural half.
