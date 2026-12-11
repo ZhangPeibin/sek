@@ -1,4 +1,4 @@
-# Stage 1: Requirement
+# Requirement
 
 **Goal:** What and why. Turn the input into a Requirement Brief the user can confirm or correct.
 
@@ -35,7 +35,7 @@
 - The brief matches the template.
 - In Strict mode, the user approved it.
 
-Open questions may pass the gate when marked. Stage 2 decides whether they block a Feature split.
+Open questions may pass the gate when marked. Code Planning decides whether they block a Feature split.
 
 ## Output
 

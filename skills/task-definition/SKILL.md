@@ -50,7 +50,7 @@ For each stage in the mode's order:
 5. If the mode requires approval, show the artifact and ask. Record it per `references/approval-record.md`.
 6. Update `metadata/workflow.yaml`, then move to the next stage.
 
-Stage 3 runs once per Feature and Stage 4 once per Spec. Approval is per artifact.
+Spec Definition runs once per Feature and Ticket Breakdown once per Spec. Approval is per artifact.
 
 ## Hard rules
 

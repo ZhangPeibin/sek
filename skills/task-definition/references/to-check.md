@@ -1,4 +1,4 @@
-# Stage 5: Consistency Check
+# Consistency Check
 
 **Goal:** Does it close? Verify the whole chain across all four artifact sets with independent reviewers, then produce a report the user approves.
 

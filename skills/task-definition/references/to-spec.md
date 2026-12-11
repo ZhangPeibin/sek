@@ -1,4 +1,4 @@
-# Stage 3: Spec Definition
+# Spec Definition
 
 **Goal:** What exactly. Turn each Feature into one Spec that defines observable behavior.
 

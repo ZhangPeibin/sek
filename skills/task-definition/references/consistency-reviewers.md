@@ -1,6 +1,6 @@
 # Consistency Reviewers
 
-Three independent reviewers run in Stage 5. Each receives this shared section and only its own angle section below.
+Three independent reviewers run in Consistency Check. Each receives this shared section and only its own angle section below.
 
 ## Shared rules
 
