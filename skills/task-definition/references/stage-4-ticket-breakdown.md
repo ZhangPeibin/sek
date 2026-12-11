@@ -42,7 +42,6 @@ A mechanical change across the codebase cannot land green as one vertical slice.
 
 - Never change approved behavior through a Ticket. If the Spec is infeasible or incomplete, write a Change Proposal and return to Stage 3.
 - Dependencies are `Blocked by` only. An edge that does not gate the work is not a dependency.
-- No file paths and no code, except a decision-encoding snippet from a prototype.
 - A ticket that cannot be demoed alone is too coarse. Split it.
 - Splitting one small change into several tickets to look thorough is also wrong.
 

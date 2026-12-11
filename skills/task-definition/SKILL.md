@@ -43,13 +43,12 @@ Derive a kebab-case slug from the requirement name and create `.sek/planning/<re
 
 For each stage in the mode's order:
 
-1. If the stage is not implemented, stop and name it.
-2. Read the stage reference.
-3. Check that the input artifact exists and its approval is still valid (`references/approval-record.md`).
-4. Do the work. Write the artifact from its template in `assets/`.
-5. Run the stage's Gate checklist.
-6. If the mode requires approval, show the artifact and ask. Record it per `references/approval-record.md`.
-7. Update `metadata/workflow.yaml`, then move to the next stage.
+1. Read the stage reference.
+2. Check that the input artifact exists and its approval is still valid (`references/approval-record.md`).
+3. Do the work. Write the artifact from its template in `assets/`.
+4. Run the stage's Gate checklist.
+5. If the mode requires approval, show the artifact and ask. Record it per `references/approval-record.md`.
+6. Update `metadata/workflow.yaml`, then move to the next stage.
 
 Stage 3 runs once per Feature and Stage 4 once per Spec. Approval is per artifact.
 
@@ -80,6 +79,4 @@ Show the created, updated, and closed issues. Publishing mirrors the files; it n
 - Missing input artifact: stop at that stage. Do not improvise it.
 - Invalid approval: return that stage to pending.
 - Cycle in a Feature or Ticket graph: stop and report the cycle.
-- Blocking finding: stop before Development Ready.
 - A reviewer did not finish: the review is incomplete, never passed.
-- An approved artifact must change: write a Change Proposal before editing it.
