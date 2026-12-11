@@ -48,7 +48,7 @@ approvals:
     status: approved
     artifacts:
       - artifact: code-plan.md
-        sha256: 9c11d62bd55e4a65071f38e2658f52a1f6fea5ffc95197d3cf2a9033304157aa
+        sha256: 2b5e9701e58ad66d54c0be239bef8f6e5cad2a38acc35892498e6a2290edf4ca
     approved_at: 2026-12-10T09:12:00+08:00
     said: "四个 Feature 和依赖没问题。"
 
@@ -93,7 +93,7 @@ approvals:
     status: approved
     artifacts:
       - artifact: tickets/T001-verification-code-service.md
-        sha256: c5951dd75b7fad9c2196c9686905660614e6cd0b2c9be68587a79d7624ff87bc
+        sha256: 89e23251129a728dddeb8a8fdcc1d2f5cacba10e18a4058ce48190ee0bc934cc
     approved_at: 2026-12-10T09:28:00+08:00
     said: "T001 粒度可以。"
 
@@ -102,7 +102,7 @@ approvals:
     status: approved
     artifacts:
       - artifact: tickets/T002-phone-login.md
-        sha256: 44dade74c253d01c4cd968306a61b238453784b4bd6121643d500dbfbb702733
+        sha256: fec8e0dfe88c40bed16000992e907ade55bb67ced97a7f21f62fb027615ef6b2
     approved_at: 2026-12-10T09:29:00+08:00
     said: "T002 可以。"
 
@@ -111,7 +111,7 @@ approvals:
     status: approved
     artifacts:
       - artifact: tickets/T003-email-login.md
-        sha256: 9f430ae55a76634b99b43e13612127f89a2c3ed54181f94eca290d27d8a50ae5
+        sha256: 36a6a8c44d6e611c5f70a3ddaa44760c4747665e822af86c093c3905ac62fbb2
     approved_at: 2026-12-10T09:30:00+08:00
     said: "T003 可以。"
 
@@ -120,7 +120,7 @@ approvals:
     status: approved
     artifacts:
       - artifact: tickets/T004-forgot-password.md
-        sha256: 7a2edb442aefc71c7f89a2380ab0112ce409976514953d411da64cab8c0b0236
+        sha256: 458f1dd50e0c317390fbfc4908368dd034cd1d44c4d1fc4fc41c8fb2002e9d13
     approved_at: 2026-12-10T09:31:00+08:00
     said: "T004 可以。"
 

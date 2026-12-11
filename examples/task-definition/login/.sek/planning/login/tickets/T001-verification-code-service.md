@@ -2,10 +2,15 @@
 
 **Parent Feature:** F004 Verification code
 **Spec:** `specs/F004-verification-code.md`
+**Type:** feature
 
 ## What to Build
 
 A user can request a six-digit code for a phone number and have it verified once, with expiry, resend cooldown, and an attempt limit. After this ticket, F001 and F003 can both call one working code service.
+
+## Why This Is a Separate Ticket
+
+Every other slice verifies through this core path; merging them would put the code contract and all of its error branches in one ticket.
 
 ## Scope
 

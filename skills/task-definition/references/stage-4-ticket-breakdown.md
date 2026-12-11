@@ -4,6 +4,8 @@
 
 **One Spec, N Tickets.** A Ticket is a development unit, not a TODO.
 
+A Ticket is the smallest independently verifiable delivery unit, not the smallest coding unit. It may touch several files, modules, or layers when they deliver one coherent capability.
+
 ## Input
 
 - Approved Specs. Verify each approval hash before using it.
@@ -46,9 +48,26 @@ A mechanical change across the whole codebase cannot land green as one vertical 
 - A ticket that cannot be demoed alone is too coarse. Split it.
 - Splitting one small change into several tickets to look thorough is also wrong.
 
+Before writing a ticket, apply these merge tests:
+
+- Two tickets that cannot be verified independently are one ticket.
+- Two tickets that always change together are one ticket.
+- One ticket that changes only a layer and another that changes only a different layer are one vertical slice.
+- A prefactor ticket exists alone only when it blocks a named AC and merging it would mix two concerns. Name the AC in the ticket.
+
+Three more constraints:
+
+- Tests ship with the behaviour ticket. A separate testing ticket is allowed only for cross-cutting verification, a contract matrix, or legacy coverage, and it names the ACs it verifies.
+- Reuse the project's existing runnable system. Create a walking skeleton only for a new system or a new deployable component; a feature in an existing system starts with a tracer bullet.
+- If one AC maps to several tickets, name the ticket or integration check that verifies the AC end to end. Coverage without a verification owner is not coverage.
+
 ## Quality check
 
 - Every user story and acceptance criterion is covered or explicitly excluded.
+- Every ticket has a type and a one-line reason it exists separately.
+- No two tickets fail the merge tests: independent verification, always change together, layer-only split.
+- A prefactor ticket names the AC it unblocks.
+- A separate testing, migration, or foundation ticket names why it cannot ship with a behaviour ticket.
 - Every ticket is a vertical slice, demoable, and scoped to one context window.
 - Blocked-by edges are complete and correct.
 - No cycle.

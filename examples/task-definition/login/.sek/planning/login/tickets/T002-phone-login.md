@@ -2,10 +2,15 @@
 
 **Parent Feature:** F001 Phone login
 **Spec:** `specs/F001-phone-login.md`
+**Type:** feature
 
 ## What to Build
 
 A user enters a phone number and a code, and lands in an authenticated session. A wrong, expired, or reused code returns the same generic failure.
+
+## Why This Is a Separate Ticket
+
+It is the only slice that proves the phone path end to end; folding it into the code service would mix session behaviour with code issuance.
 
 ## Scope
 

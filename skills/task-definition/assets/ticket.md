@@ -2,10 +2,15 @@
 
 **Parent Feature:** F001 <name>
 **Spec:** `specs/F001-<slug>.md`
+**Type:** feature | foundation | integration | refactor | migration | testing
 
 ## What to Build
 
 The end-to-end behaviour this ticket makes work, from the user's perspective. Not a layer-by-layer list.
+
+## Why This Is a Separate Ticket
+
+One sentence: what this delivers that a neighbour cannot absorb without mixing concerns or losing independent verification.
 
 ## Scope
 
