@@ -39,6 +39,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Fixed
 
+- The task-definition workflow now has an explicit end: `status: done` in `metadata/workflow.yaml`, a closing step after the last stage, and a rule against filler output. A finished workspace is not reopened without a Change Proposal.
 - The imported `AGENTS.md` block told agents to run the removed `sek import`; it now points at `sek rules install`.
 
 ### Changed

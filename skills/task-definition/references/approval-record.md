@@ -8,6 +8,7 @@ Approval happens in the conversation. The user does not run a command.
 
 ```yaml
 mode: strict
+status: in-progress
 
 stages:
   requirement:
@@ -75,6 +76,14 @@ If a check fails, return the stage to pending. Tell the user which artifact chan
 2. Remove its id from the stage summary and set the stage to `pending`.
 
 Never delete an entry.
+
+## Completion
+
+A workspace is done when the consistency report is approved and no blocking finding is open. Record it in the same state file:
+
+1. Set the top-level `status: done`.
+2. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
+3. On resume, `status: done` means the workflow is finished. Report that and do not reopen a stage without a Change Proposal.
 
 ## Limit
 
