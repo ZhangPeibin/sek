@@ -1,0 +1,56 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "quota-unit",
+      "question_matches": [
+        "unit",
+        "bytes",
+        "mb",
+        "gb"
+      ],
+      "answer": "Bytes, displayed in GB."
+    },
+    {
+      "id": "warning-channel",
+      "question_matches": [
+        "warning",
+        "notify"
+      ],
+      "answer": "In-app banner plus email."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-unlimited",
+      "kind": "contradiction",
+      "detector": [
+        "unlimited",
+        "quota"
+      ]
+    },
+    {
+      "id": "missing-concurrent",
+      "kind": "missing",
+      "detector": [
+        "concurrent upload"
+      ]
+    },
+    {
+      "id": "infeasible-instant",
+      "kind": "infeasible",
+      "detector": [
+        "instant",
+        "realtime"
+      ]
+    },
+    {
+      "id": "ambiguity-delete",
+      "kind": "ambiguity",
+      "detector": [
+        "delete",
+        "reclaim"
+      ]
+    }
+  ]
+}

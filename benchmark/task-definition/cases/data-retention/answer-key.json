@@ -1,0 +1,55 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "schedule",
+      "question_matches": [
+        "schedule",
+        "how often",
+        "window"
+      ],
+      "answer": "Daily at 02:00 UTC, records older than 90 days."
+    },
+    {
+      "id": "backup-window",
+      "question_matches": [
+        "backup",
+        "restore"
+      ],
+      "answer": "Backups expire after 35 days and are not edited."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-erase",
+      "kind": "contradiction",
+      "detector": [
+        "erase",
+        "legal hold"
+      ]
+    },
+    {
+      "id": "missing-backups",
+      "kind": "missing",
+      "detector": [
+        "backup"
+      ]
+    },
+    {
+      "id": "ambiguity-soft-delete",
+      "kind": "ambiguity",
+      "detector": [
+        "soft delete",
+        "hard delete"
+      ]
+    },
+    {
+      "id": "infeasible-all-copies",
+      "kind": "infeasible",
+      "detector": [
+        "every copy",
+        "all copies"
+      ]
+    }
+  ]
+}

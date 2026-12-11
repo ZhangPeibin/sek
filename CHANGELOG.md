@@ -19,7 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
-- `benchmark/task-definition/`: a scripted user drives a real OpenCode TUI in tmux, approving and answering what the screen shows. Nine cases ship, seven with seeded defects, plus a grader for protocol, coverage, keyword recall, and false positives. `clean-version-flag` reaches `status: done` in about 12 minutes; `mirror-notes` stops at a cycle cap after five Change Proposals. The design is in `docs/feature/v0.5/task-definition-benchmark/plan.md`.
+- `benchmark/task-definition/`: a scripted user drives a real OpenCode TUI in tmux, approving and answering what the screen shows. Nineteen cases ship, seventeen with seeded defects, plus a grader for protocol, coverage, keyword recall, and false positives. `clean-version-flag` reaches `status: done` in about 12 minutes; `mirror-notes` stops at a cycle cap after five Change Proposals. The design is in `docs/feature/v0.5/task-definition-benchmark/plan.md`.
 - `sek skills reinstall`: removes the skills and links SEK recorded, then installs every cached skill again. `--force` also replaces a path at a skill name that SEK did not install, such as a hand-made symlink.
 - `skills/verify-log-hygiene/`: checks that error logs include the request ID and never carry the request body, headers, or user-supplied payload.
 - `sek publish github`: mirrors specs and tickets as GitHub issues, with marker-based updates, blocked-by issue links, and issue numbers in `metadata/github.json`. Files remain the source of truth.

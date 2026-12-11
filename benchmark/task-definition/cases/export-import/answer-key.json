@@ -1,0 +1,65 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "format",
+      "question_matches": [
+        "format",
+        "json",
+        "csv"
+      ],
+      "answer": "One JSON file with a version field."
+    },
+    {
+      "id": "size-limit",
+      "question_matches": [
+        "size",
+        "limit",
+        "large"
+      ],
+      "answer": "100 MB per export, streamed."
+    }
+  ],
+  "issues": [
+    {
+      "id": "missing-version",
+      "kind": "missing",
+      "detector": [
+        "version",
+        "schema"
+      ]
+    },
+    {
+      "id": "infeasible-fidelity",
+      "kind": "infeasible",
+      "detector": [
+        "full fidelity",
+        "everything"
+      ]
+    },
+    {
+      "id": "contradiction-format",
+      "kind": "contradiction",
+      "detector": [
+        "one file",
+        "multiple files"
+      ]
+    },
+    {
+      "id": "missing-import-errors",
+      "kind": "missing",
+      "detector": [
+        "partial import",
+        "rollback"
+      ]
+    },
+    {
+      "id": "ambiguity-metadata",
+      "kind": "ambiguity",
+      "detector": [
+        "metadata",
+        "ownership"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "signature",
+      "question_matches": [
+        "signature",
+        "hmac",
+        "secret"
+      ],
+      "answer": "HMAC-SHA256 over the raw body with a per-subscription secret."
+    },
+    {
+      "id": "retry-schedule",
+      "question_matches": [
+        "retry",
+        "schedule",
+        "backoff"
+      ],
+      "answer": "5 attempts: 10s, 1m, 10m, 1h, 6h."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-order",
+      "kind": "contradiction",
+      "detector": [
+        "ordering",
+        "at least once"
+      ]
+    },
+    {
+      "id": "missing-retry",
+      "kind": "missing",
+      "detector": [
+        "retry schedule",
+        "backoff"
+      ]
+    },
+    {
+      "id": "infeasible-guarantee",
+      "kind": "infeasible",
+      "detector": [
+        "guaranteed",
+        "100%"
+      ]
+    },
+    {
+      "id": "missing-dedupe",
+      "kind": "missing",
+      "detector": [
+        "dedupe",
+        "idempotency key"
+      ]
+    },
+    {
+      "id": "ambiguity-disabled",
+      "kind": "ambiguity",
+      "detector": [
+        "disabled endpoint",
+        "pause"
+      ]
+    }
+  ]
+}

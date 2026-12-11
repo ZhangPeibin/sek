@@ -1,0 +1,57 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "hash-input",
+      "question_matches": [
+        "hash",
+        "deterministic",
+        "bucketing"
+      ],
+      "answer": "Hash user id with the flag key."
+    },
+    {
+      "id": "cache-ttl",
+      "question_matches": [
+        "cache",
+        "ttl",
+        "refresh"
+      ],
+      "answer": "30 seconds; the kill switch bypasses the cache."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-peruser",
+      "kind": "contradiction",
+      "detector": [
+        "per user",
+        "deterministic"
+      ]
+    },
+    {
+      "id": "missing-stale",
+      "kind": "missing",
+      "detector": [
+        "stale flag",
+        "cleanup"
+      ]
+    },
+    {
+      "id": "ambiguity-failopen",
+      "kind": "ambiguity",
+      "detector": [
+        "fail open",
+        "service down"
+      ]
+    },
+    {
+      "id": "missing-audit",
+      "kind": "missing",
+      "detector": [
+        "audit",
+        "who changed"
+      ]
+    }
+  ]
+}

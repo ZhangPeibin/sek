@@ -1,0 +1,64 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "retention",
+      "question_matches": [
+        "retention",
+        "how long",
+        "keep"
+      ],
+      "answer": "24 months, then archive."
+    },
+    {
+      "id": "pii",
+      "question_matches": [
+        "pii",
+        "redact",
+        "personal"
+      ],
+      "answer": "Redact email and IP at write time."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-delete",
+      "kind": "contradiction",
+      "detector": [
+        "delete request",
+        "append only"
+      ]
+    },
+    {
+      "id": "missing-legal-hold",
+      "kind": "missing",
+      "detector": [
+        "legal hold"
+      ]
+    },
+    {
+      "id": "ambiguity-readers",
+      "kind": "ambiguity",
+      "detector": [
+        "who can read",
+        "access"
+      ]
+    },
+    {
+      "id": "missing-tamper",
+      "kind": "missing",
+      "detector": [
+        "tamper",
+        "integrity"
+      ]
+    },
+    {
+      "id": "infeasible-immutable",
+      "kind": "infeasible",
+      "detector": [
+        "immutable",
+        "delete"
+      ]
+    }
+  ]
+}
