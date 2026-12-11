@@ -25,7 +25,6 @@ For each Feature, in Code Plan order:
 
 ## Rules
 
-- No file paths and no code snippets. Exception: a decision-encoding snippet from a prototype (state machine, schema, type shape), trimmed to the decision and marked `prototype-derived`.
 - An acceptance criterion describes a user or operator outcome, not a component. "The operator can tell a missing sample from a measured zero" is a criterion. "Add a sampler" is not.
 - Do not design the database, the API transport, or the code. Describe interface behavior only where behavior depends on it.
 - Do not add scope the Code Plan did not give this Feature.
