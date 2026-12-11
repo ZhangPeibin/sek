@@ -1,0 +1,53 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "rounding",
+      "question_matches": [
+        "round",
+        "cent"
+      ],
+      "answer": "Half-up to the nearest cent."
+    },
+    {
+      "id": "billing-timezone",
+      "question_matches": [
+        "timezone",
+        "utc"
+      ],
+      "answer": "UTC for the billing day."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-refund",
+      "kind": "contradiction",
+      "detector": [
+        "refund"
+      ]
+    },
+    {
+      "id": "ambiguity-timing",
+      "kind": "ambiguity",
+      "detector": [
+        "immediately",
+        "next cycle"
+      ]
+    },
+    {
+      "id": "missing-tax",
+      "kind": "missing",
+      "detector": [
+        "tax"
+      ]
+    },
+    {
+      "id": "missing-failed-payment",
+      "kind": "missing",
+      "detector": [
+        "failed payment",
+        "decline"
+      ]
+    }
+  ]
+}

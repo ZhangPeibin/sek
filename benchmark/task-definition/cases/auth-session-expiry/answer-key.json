@@ -1,0 +1,61 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "idle-timeout",
+      "question_matches": [
+        "idle",
+        "timeout",
+        "expire"
+      ],
+      "answer": "15 minutes idle, 7 days absolute."
+    },
+    {
+      "id": "refresh-rotation",
+      "question_matches": [
+        "rotate",
+        "refresh"
+      ],
+      "answer": "Rotate the refresh token on every use."
+    },
+    {
+      "id": "revoke-latency",
+      "question_matches": [
+        "revoke",
+        "immediate"
+      ],
+      "answer": "Revocation must take effect on the next request, not instantly across replicas."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-expiry",
+      "kind": "contradiction",
+      "detector": [
+        "30 minutes",
+        "one week"
+      ]
+    },
+    {
+      "id": "ambiguity-active",
+      "kind": "ambiguity",
+      "detector": [
+        "active"
+      ]
+    },
+    {
+      "id": "missing-clock-skew",
+      "kind": "missing",
+      "detector": [
+        "clock"
+      ]
+    },
+    {
+      "id": "infeasible-offline-revoke",
+      "kind": "infeasible",
+      "detector": [
+        "offline"
+      ]
+    }
+  ]
+}
