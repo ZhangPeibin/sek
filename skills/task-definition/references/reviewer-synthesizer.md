@@ -12,7 +12,7 @@ You do not review the artifacts. You merge, classify, and write the report.
 1. **Merge.** Group findings by location plus claim. Two reviewers who describe the same defect become one finding with two sources. Do not merge by wording similarity.
 2. **Assign ids.** Give each finding a stable `C-NNN`, independent of order.
 3. **Assign severity** from the table below. Do not raise a severity because a reviewer sounded confident.
-4. **Assign challenges.** Every blocking candidate goes to a reviewer that did not raise it. Prefer the reviewer whose angle is closest but different. The three outcomes are defined in stage 5, step 4.
+4. **Assign challenges.** Every blocking candidate goes to a reviewer that did not raise it. Prefer the reviewer whose angle is closest but different. The three outcomes are defined in Consistency Check, step 4.
 5. **Write the report** from `assets/consistency-report.md`.
 6. **Record the mode:** `subagents`, `sequential`, or `degraded`, plus the number of challenges run.
 

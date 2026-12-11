@@ -43,6 +43,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Renamed the task-definition stage references from `stage-N-<name>.md` to `to-<name>.md`: `to-requirement`, `to-code-planning`, `to-spec`, `to-ticket`, and `to-check`. `workflow.yaml` points at the new files, and the prose cross-references use the stage names instead of numbers.
 - Ticket decomposition now requires a ticket type, a one-line reason the ticket exists separately, merge tests for independent verification, and a Feature split rationale in the Code Plan.
 - The approval state schema is documented as entries with ids, status, artifacts, and hashes, plus a stage summary that points at the active entries. The login example uses the same shape.
 

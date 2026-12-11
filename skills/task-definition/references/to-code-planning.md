@@ -1,4 +1,4 @@
-# Stage 2: Code Planning
+# Code Planning
 
 **Goal:** How to split. Turn the Requirement Brief into a Feature graph (DAG) and the global constraints.
 
@@ -25,7 +25,7 @@
 
 - A simple requirement may have one Feature. Do not split to look thorough.
 - Same actor, same outcome, different delivery channel: one Feature. Different credentials, rules, errors, or security handling: separate Features.
-- Do not write feature behavior here (Stage 3) or cut Tickets (Stage 4).
+- Do not write feature behavior here (Spec Definition) or cut Tickets (Ticket Breakdown).
 - Do not choose libraries or architecture. Technical direction belongs in the Spec and the Ticket.
 - A cycle is a stop condition, not a warning.
 
