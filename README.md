@@ -1,6 +1,10 @@
-# Engineering Knowledge
+# SEK
 
-Shared engineering rules for coding agents, the CLI that installs them, and the planning skills that run on top of them.
+**Shared Engineering Knowledge**
+
+An engineering workflow and governance system for AI coding agents.
+
+为 AI Coding Agent 提供共享工程知识、标准化工作流、执行技能和可验证的质量约束，让软件开发过程可控、可追溯、可验证。
 
 ## What problem this repository solves
 
@@ -386,6 +390,6 @@ Do not copy rules from the `main` branch if you need a stable version.
 
 These are not settled and are marked as recommendations, not rules:
 
-- Documentation language. v0.1.0 is written in English to match code and agent tooling.
+- Documentation language. The repository is written in English to match code and agent tooling. The README carries one Chinese line that states the project goal.
 - License. v0.1.0 uses MIT.
 - Branch model and protected branches. `rules/team/git.md` describes common options instead of mandating one.

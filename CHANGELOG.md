@@ -43,6 +43,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- `README.md` opens as SEK with the positioning goal: an engineering workflow and governance system for AI coding agents. The goal states the target, not only what ships today.
 - `README.md` describes the repository as rules plus a CLI and a planning skill, not rules only. It now says what `skills/`, `src/sek/`, and `examples/` are, and the directory tree includes `src/`, `tests/`, `install.sh`, and `docs/`.
 - Renamed the reviewer role references to `reviewers.md` and `synthesizer.md`. Each role exists once and the directory holds a single review stage, so the shorter names stay unambiguous.
 - Renamed the task-definition stage references from `stage-N-<name>.md` to `to-<name>.md`: `to-requirement`, `to-code-planning`, `to-spec`, `to-ticket`, and `to-check`. `workflow.yaml` points at the new files, and the prose cross-references use the stage names instead of numbers.
