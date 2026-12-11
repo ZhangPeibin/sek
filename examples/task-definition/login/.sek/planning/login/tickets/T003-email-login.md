@@ -2,10 +2,15 @@
 
 **Parent Feature:** F002 Email login
 **Spec:** `specs/F002-email-login.md`
+**Type:** feature
 
 ## What to Build
 
 A user enters an email and password, and lands in an authenticated session. A wrong password and an unknown email look identical.
+
+## Why This Is a Separate Ticket
+
+It shares only the session with the phone path; the credential check and failure handling are different, and it can be verified without the code service.
 
 ## Scope
 

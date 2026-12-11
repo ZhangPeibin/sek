@@ -43,6 +43,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Ticket decomposition now requires a ticket type, a one-line reason the ticket exists separately, merge tests for independent verification, and a Feature split rationale in the Code Plan.
 - The approval state schema is documented as entries with ids, status, artifacts, and hashes, plus a stage summary that points at the active entries. The login example uses the same shape.
 
 - Moved `workflow.yaml` into `skills/task-definition/` and removed the top-level `workflows/` directory. `sek skills install` now copies the skill directory as a whole.

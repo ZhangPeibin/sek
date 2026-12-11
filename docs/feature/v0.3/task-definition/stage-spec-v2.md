@@ -203,7 +203,8 @@ Stage 定义契约，Skill 定义执行方法，Workflow 定义流转，Artifact
 
 ### 5.4 Constraints
 
-- 按业务能力拆分，不按文件、表、技术层机械拆分。
+- 按业务能力拆分，不按文件、表、技术层或投递渠道机械拆分。
+- 同一 actor、同一 outcome、不同投递渠道，是一个 Feature；凭证、规则、错误或安全处理不同，才是不同 Feature。
 - 一个简单需求允许只有一个 Feature。
 - 不写 Feature 内部行为，那是 Stage 3。
 - 不拆 Ticket，那是 Stage 4。
@@ -225,6 +226,11 @@ Stage 定义契约，Skill 定义执行方法，Workflow 定义流转，Artifact
 | F001 | 手机号登录 | 只用手机号 + 验证码登录 | 用户可完成手机号登录 |
 | F002 | 邮箱登录 | 只用邮箱 + 密码登录 | 用户可完成邮箱登录 |
 
+## Split Rationale
+
+- **F001**：和 F002 分开，因为凭证、错误路径和安全规则不同。
+- **F002**：和 F001 共用会话，但输入、错误和限流不同。
+
 ## Feature Dependencies
 
 F001 ──> F003
@@ -238,6 +244,7 @@ F002 ──> F003
 ```
 
 - `Boundary` 一句话说明这个 Feature 管什么、不管什么，防止后面 Spec 重叠。
+- `Split Rationale` 每个 Feature 一行，写清它和邻居差在 actor、outcome 还是行为契约。
 - `Feature Dependencies` 必须是 DAG；有环时停在 Stage 2，不进入下一段。
 - `Global Constraints` 只写跨 Feature 的工程约束，例如必须复用现有会话模块。具体实现留给 Spec 和 Ticket。
 
@@ -245,6 +252,7 @@ F002 ──> F003
 
 - 每条 Known Requirement 都落到至少一个 Feature。
 - 没有找不到来源需求的 Feature。
+- 每个 Feature 有一行拆分理由。
 - Feature 边界互不重叠。
 - 依赖关系完整且无环。
 - 实施顺序与依赖一致。
@@ -401,9 +409,23 @@ F002 ──> F003
 ### 7.4 Constraints
 
 - 不能通过 Ticket 改变已批准的业务行为。发现 Spec 不可实现或遗漏，提 Change Proposal 回 Stage 3。
+- Ticket 是最小可独立验证的交付单位，不是最小代码单位；它可以跨文件、模块或层。
 - 不写具体文件路径和代码片段，规则同 Stage 3。
 - 依赖只写 Blocked by，不区分 Required / Optional。不挡人的关系不是依赖。
 - 宽范围重构（一次机械改动波及全仓库）不硬塞成纵向切片，按 expand-contract 拆成一组 Ticket。
+
+写票之前先过合并测试：
+
+- 两张票不能各自独立验证，合并。
+- 两张票总是一起改，合并。
+- 一张只改这层、另一张只改另一层，它们是一个纵向切片。
+- prefactor 票只有在它阻塞一条已命名的 AC、且合并会混入两个关注点时才单独存在；票里写出那条 AC。
+
+还有三条：
+
+- 测试跟行为票一起交付。单独的 testing 票只用于跨切面验证、契约矩阵或 legacy 覆盖，并写明它验证哪些 AC。
+- 复用项目已有的可运行系统。只有新系统或新的可部署组件才建 walking skeleton；存量系统里的新 Feature 从 tracer bullet 开始。
+- 一条 AC 跨多张票时，指定一张票或一项集成检查负责端到端验证它。没有验证归属的覆盖不算覆盖。
 
 ### 7.5 Output Contract
 
@@ -416,9 +438,15 @@ F002 ──> F003
 
 F001 - <name>
 
+**Type:** feature | foundation | integration | refactor | migration | testing
+
 ## What to Build
 
 端到端行为，从用户视角描述这张票做完之后能做什么。
+
+## Why This Is a Separate Ticket
+
+一句话：它交付了什么，邻居票吞不掉，否则会混入两个关注点或失去独立验证。
 
 ## Scope
 
@@ -448,6 +476,13 @@ F001 - <name>
 - 一个干净的上下文窗口能做完。
 - prefactor 先做。
 
+#### 合并测试
+
+- 不能各自独立验证，合并。
+- 总是一起改，合并。
+- 各改一层，合成一个纵向切片。
+- prefactor 只在阻塞已命名 AC 且合并会混入两个关注点时单独存在。
+
 例：手机号登录。
 
 - 按层拆（不采用）：T001 发码接口、T002 校验逻辑、T003 登录接口。每张单独都跑不起来。
@@ -456,6 +491,10 @@ F001 - <name>
 ### 7.6 Quality Criteria
 
 - 每条 User Story 和 Acceptance Criterion 都有 Ticket 覆盖，或有明确的不做说明。
+- 每张票有票型，并有一行“为什么必须单独存在”。
+- 没有违反合并测试的票：不能独立验证、总是一起改、各改一层。
+- prefactor 票写明它阻塞哪条 AC。
+- 单独的 testing、migration 或 foundation 票写明为什么不能和行为票一起交付。
 - 每张票是纵向切片，可演示，规模可控。
 - Blocked by 完整且正确。
 - 没有循环依赖。

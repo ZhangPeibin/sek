@@ -16,6 +16,13 @@ Deliver phone-code login, email-password login, and password reset, built on one
 | F003 | Forgot password | Reset through a phone code; no email reset | A locked-out user recovers access |
 | F004 | Verification code | Issue, deliver, and verify SMS codes; no session logic | A code can be requested and checked |
 
+## Split Rationale
+
+- **F001 Phone login**: separate from F002 because the credential, error paths, and rate limits differ.
+- **F002 Email login**: shares the session with F001, but the inputs and failure handling differ.
+- **F003 Forgot password**: different outcome (reset, not sign-in) and it invalidates existing sessions.
+- **F004 Verification code**: a shared capability used by F001 and F003, with its own contract and tests.
+
 ## Feature Dependencies
 
 ```text

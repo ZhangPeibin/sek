@@ -13,6 +13,10 @@ One paragraph: what this plan delivers.
 |---|---|---|---|
 | F001 | <name> | <what it owns and what it does not> | <what a user can do when it works> |
 
+## Split Rationale
+
+- **F001**: <why it is not merged into a neighbour: the actor, outcome, or behaviour contract that differs>
+
 ## Feature Dependencies
 
 ```text

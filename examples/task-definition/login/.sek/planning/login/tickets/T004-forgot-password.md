@@ -2,10 +2,15 @@
 
 **Parent Feature:** F003 Forgot password
 **Spec:** `specs/F003-forgot-password.md`
+**Type:** feature
 
 ## What to Build
 
 A user proves the phone with a code and sets a new password. The old password and every existing session stop working.
+
+## Why This Is a Separate Ticket
+
+The outcome is reset, not sign-in, and it is the only slice that invalidates existing sessions; merging it into phone login would hide that post-condition.
 
 ## Scope
 

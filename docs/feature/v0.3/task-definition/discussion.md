@@ -431,3 +431,9 @@ Two SEK follow-ups came out of the run:
 - The run produced a richer approval state than `approval-record.md` documented: entry ids, status, an artifact list with hashes, and a stage summary. The reference, `stage-spec-v2.md` §9, and the login example now use that shape.
 
 The run also surfaced project-side questions that stay in eollo: an amount-0 revocation assumption that became behaviour, an ambiguous amount field shape, and an owner-versus-signer mismatch. Those are not SEK changes.
+
+### 2026-12-11 (ticket decomposition standard)
+
+Adopted the first layer of the Ticket Decomposition Standard. Stage 4 now states that a ticket is the smallest independently verifiable delivery unit, adds four merge tests, requires a ticket type and a one-line reason the ticket exists separately, and only allows a prefactor, testing, migration, or foundation ticket with a named condition. Stage 2 now requires a one-line split rationale per Feature in the Code Plan.
+
+Not adopted: YAML tickets, the `outputs` component list, storing both `blocked_by` and `blocks`, re-extracting requirements and acceptance criteria, and the full eight-phase workflow.
