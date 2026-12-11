@@ -19,6 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `skills/verify-log-hygiene/`: checks that error logs include the request ID and never carry the request body, headers, or user-supplied payload.
 - `sek publish github`: mirrors specs and tickets as GitHub issues, with marker-based updates, blocked-by issue links, and issue numbers in `metadata/github.json`. Files remain the source of truth.
 - `sek skills uninstall`: removes the canonical skill, every recorded agent link, and `~/.sek/skills.json`. A changed copy or link is refused with exit code 3.
 - `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
