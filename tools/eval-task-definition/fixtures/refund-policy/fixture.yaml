@@ -1,0 +1,11 @@
+id: refund-policy
+title: Order refunds with an undecided policy
+stack: python
+mode: strict
+stop_at: tickets
+expected:
+  features_min: 2
+  features_max: 3
+  tickets_min: 3
+  tickets_max: 7
+  open_questions_min: 2
