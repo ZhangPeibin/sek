@@ -9,7 +9,7 @@ This repository holds shared engineering rules as Markdown and the `sek` Python 
 - Rule format and quality bar: follow `CONTRIBUTING.md` for file naming (lowercase kebab-case), one topic per file, required sections, and the "say what to do or forbid" bar.
 - Change flow: every change arrives by pull request. Branch names and commit messages follow `rules/team/git.md` (`<type>/<short-description>`, Conventional Commits).
 - Releases: version the repo as a whole with semver tags and update `CHANGELOG.md` — see `CHANGELOG.md`.
-- CLI: `sek` installs skills for the current user, imports rules into a project, and lists cached rules. It uses only the Python standard library, requires Python 3.11 or newer, and is tested at the CLI entry seam. See `docs/cli-plan.md`.
+- CLI: `sek` installs skills for the current user, imports rules into a project, lists cached rules, and publishes specs and tickets to GitHub. It uses only the Python standard library, requires Python 3.11 or newer, and is tested at the CLI entry seam. See `docs/cli-plan.md`.
 - Scope: reusable rules live here; project business rules stay in each project's own repository.
 
 ## Agent skills

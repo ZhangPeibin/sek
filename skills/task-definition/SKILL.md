@@ -83,6 +83,18 @@ An approval is an entry with an id, the stage, the artifacts and their sha256, t
 
 An approved artifact is never edited silently. Follow `references/change-proposal.md`: write the proposal, get an explicit decision, invalidate only the affected approvals, and rerun only the affected stages plus the Consistency Check.
 
+## Publish
+
+At plan creation, ask once whether specs and tickets should also be published to GitHub. Default to local. Record `publish: local` or `publish: github` in `metadata/workflow.yaml`.
+
+After the consistency report is approved, when the plan says `github`, run:
+
+```sh
+sek publish github --workspace <requirement-slug>
+```
+
+Show the created, updated, and closed issues. Publishing mirrors the files; it never replaces an approval. The files under `.sek/planning/<slug>/` stay the source of truth.
+
 ## Failure
 
 - Missing input artifact: stop at the stage, do not improvise it.

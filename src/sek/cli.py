@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, fs, importer, rules, skills
+from . import __version__, cache, config, fs, importer, publish, rules, skills
 from .errors import SekError
 
 
@@ -121,6 +121,22 @@ def _skills_uninstall(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _publish_github(args: argparse.Namespace) -> int:
+    result = publish.run(Path.cwd(), args.workspace, args.dry_run)
+    print(f"Repository: {result.repo}")
+    for label, items in (
+        ("Created", result.created),
+        ("Updated", result.updated),
+        ("Unchanged", result.unchanged),
+        ("Closed", result.closed),
+    ):
+        for item in items:
+            print(f"  {label}: {item}")
+    if args.dry_run:
+        print("Dry run: no changes written.")
+    return 0
+
+
 def _setup(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
@@ -177,6 +193,13 @@ def build() -> Parser:
     setup.add_argument("--stack", help="comma-separated stacks to import")
     setup.add_argument("--team-only", action="store_true", help="import only team rules")
     setup.set_defaults(handler=_setup)
+
+    publish_cmd = commands.add_parser("publish", help="publish planning artifacts")
+    publish_sub = publish_cmd.add_subparsers(dest="publish_command")
+    github = publish_sub.add_parser("github", help="publish specs and tickets as GitHub issues")
+    github.add_argument("--workspace", help="planning workspace under .sek/planning/")
+    github.add_argument("--dry-run", action="store_true", help="print the plan without writing")
+    github.set_defaults(handler=_publish_github)
 
     version = commands.add_parser("version", help="print the CLI version")
     version.set_defaults(handler=lambda args: (print(__version__), 0)[1])
