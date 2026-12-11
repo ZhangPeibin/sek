@@ -26,13 +26,13 @@ Record the mode in the report.
 
 ### 2. Run the reviewers
 
-Run three passes: coverage, contradiction, and scope. Each reads only the artifacts and its own section of `references/consistency-reviewers.md`. A subagent receives only its section.
+Run three passes: coverage, contradiction, and scope. Each reads only the artifacts and its own section of `references/reviewers.md`. A subagent receives only its section.
 
 Each pass returns findings and a filled checklist. An empty checklist means the pass did not finish.
 
 ### 3. Synthesize
 
-Follow `references/reviewer-synthesizer.md`:
+Follow `references/synthesizer.md`:
 
 - merge findings by location and claim, not by wording,
 - assign stable `C-NNN` ids,
