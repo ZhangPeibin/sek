@@ -1,119 +1,136 @@
 ---
 name: code-review
-description: Review a pull request for high-signal defects and rule violations. Use when the user asks for a code review, PR review, bug review, or an assessment of recent changes.
+description: Review a pull request with parallel reviewers and validate every finding before reporting it. Use when the user asks for a code review, PR review, bug review, or an assessment of recent changes.
 ---
 
 # Code Review
 
-Review the pull request the user names. Report defects worth fixing, not observations. A false positive costs more than a missed nit.
+Review the pull request the user names. Launch the reviewers below, validate every candidate finding, and report only high-signal issues.
 
-## Before you start
+**Agent assumptions (applies to every agent and subagent):**
 
-1. Skip a closed or draft pull request and say why.
-2. Read the pull request description. It states the intended behavior and the author's intent.
-3. Read existing review comments. Do not repeat a finding already raised.
-4. Read the instruction files that apply to the changed files: the root `AGENTS.md`, plus any `AGENTS.md` in a directory the diff touches. A file in a sibling directory does not apply.
+- All tools work. Do not test a tool or make an exploratory call.
+- Only call a tool when it is required to complete the task. Every call needs a stated purpose.
+- Every subagent receives the PR title and description, so it knows the author's intent.
+- If the host cannot spawn subagents, run the same passes sequentially and say so in the report.
 
-## Method
+## Models
 
-1. Read the diff first. Open surrounding files only to confirm a finding, not to discover one.
-2. Check the diff against the checklist below.
-3. Confirm every candidate finding:
-   - point at the diff lines and the code path that triggers it,
-   - if it depends on inputs or state you cannot establish, ask a question instead,
-   - for a rule violation, quote the rule and show its scope covers the changed file,
-   - drop the finding if any step fails.
-4. Report one finding per issue, most severe first.
+| Role | Model |
+|---|---|
+| PR precheck, instruction-file discovery | `opencode-go/deepseek-v4.1-flash#low` |
+| Change summary, instruction compliance | `opencode-go/deepseek-v4.1-flash#high` |
+| Bug scan, validation of bug findings | `opencode-go/deepseek-v4-pro#high` |
+| Validation of instruction violations | `opencode-go/deepseek-v4.1-flash#high` |
 
-## Checklist
+If one of these is unavailable, pick the closest available DeepSeek model and say which one you used. Do not fall back to the parent model silently.
 
-### Correctness
+## Pipeline
 
-- Does the code do what the PR claims?
-- Are edge cases handled (empty, zero, missing, duplicate, concurrent)?
-- Are boundaries correct (off-by-one, ranges, time zones, rounding)?
-- Does it preserve behavior others rely on? If behavior changes, is it intentional and documented?
+### 1. Precheck
 
-### Design
+Launch one fast agent to answer whether any of these is true:
 
-- Does it respect project layering? Business logic must not depend on transport, storage, or UI types.
-- Is every new dependency, abstraction, or interface justified by a current need?
-- Is the change in the right place? Reject duplicated helpers or parallel abstractions.
-- Is there a single source of truth, or is state being copied?
+- the pull request is closed,
+- the pull request is a draft,
+- the change does not need review, for example an automated PR or a trivial change that is obviously correct,
+- this agent already reviewed it (`gh pr view <PR> --comments`).
 
-### Errors
+If any is true, stop and say which. Still review agent-generated pull requests.
 
-- Are all errors checked, wrapped, and handled or returned?
-- Can callers distinguish error kinds and get enough context?
-- Are errors swallowed, turned into empty values, or logged and ignored?
+### 2. Find the instruction files
 
-### Security
+Launch one fast agent to return paths, not contents, for every instruction file that applies:
 
-- Is input validated at the boundary?
-- Is authorization enforced on the server for every protected action?
-- Are secrets kept out of code, logs, and errors?
-- Follow the project's security rules.
+- the root `AGENTS.md`, plus any `AGENTS.md` in a directory containing a changed file,
+- `CLAUDE.md` files in the same positions, when the project uses them.
 
-### Tests
+A file in a sibling directory does not apply to a changed file.
 
-- Is new behavior covered by a test that would fail without the change?
-- Does a bug fix include a regression test?
-- Do tests assert observable behavior, not just mock calls?
+### 3. Summarize the change
 
-### Readability
+Launch one agent to read the pull request and return:
 
-- Can an agent understand intent without asking the author?
-- Is the change small enough to review? If not, request a split.
-- Are there dead code, debug output, commented-out blocks, or leftover TODOs?
+- the changed files and what changed in each,
+- the intended behavior from the description,
+- anything the description promises that the diff does not do.
 
-## Do not flag
+### 4. Review in parallel
 
-- A problem the diff did not introduce, unless it blocks this change.
-- Code that looks wrong but is correct for the inputs the contract allows.
-- A style preference a formatter or linter already covers.
-- Missing tests, coverage, or hardening that no rule requires for this change.
-- A rule the code silences with a documented, scoped ignore.
-- Anything you cannot confirm.
+Launch four agents at the same time. Each returns a list of issues, and each issue carries a description, the file and line, and the reason it was flagged.
 
-## What blocks merge
+**Agents 1 and 2: instruction compliance.** Use the summary model. Split the changed files between them. For each file, consider only instruction files whose path is that file or a parent directory. Quote the exact instruction that is violated.
 
-Blocking:
+**Agent 3: bugs in the diff.** Use the bug model. Read the diff only, without extra context. Flag only defects that are visible in the changed lines.
 
-- Correctness bug or behavior that contradicts the PR description
-- Unhandled error path that can lose data or leave inconsistent state
-- Security issue: missing authorization, unvalidated input in a query, leaked secret
-- Missing regression test for a bug fix, or missing required tests for new behavior
-- Build or test breakage
-- A quoted rule violation whose scope covers the changed file, with no documented project exception
+**Agent 4: bugs in the introduced code.** Use the bug model. Look for security issues, wrong logic, and missing error handling, but only inside code this change introduces.
 
-Not blocking alone:
+**High signal only.** Flag an issue when:
 
-- Naming preference
-- Formatting or import order when a formatter exists
-- Restructuring suggestions for otherwise correct code
-- Personal style preferences not mandated by the project
+- the code will fail to compile or parse: syntax error, type error, missing import, unresolved reference,
+- the code will definitely produce a wrong result regardless of inputs,
+- an instruction is clearly and unambiguously violated, and you can quote it.
 
-## Comment style
+Do not flag:
 
-- Mark comments as `blocking:`, `nit:`, or `question:`.
-- Explain why. Suggest a concrete alternative when possible.
-- Ask about intent before asserting a bug when unsure.
-- Review the change, not the author.
-- One comment per issue, not per occurrence.
+- pre-existing issues the diff did not introduce,
+- code that looks wrong but is correct for the inputs the contract allows,
+- style or quality concerns,
+- potential issues that depend on inputs or state you cannot establish,
+- issues a linter will catch,
+- general test-coverage, hardening, or security wishes that no instruction requires for this change,
+- an instruction the code silences with a documented, scoped ignore,
+- subjective suggestions.
+
+If you are not certain an issue is real, do not flag it. A false positive costs more than a missed nit.
+
+### 5. Validate every candidate
+
+For each issue from step 4, launch one agent in parallel:
+
+- bug findings go to the bug model,
+- instruction violations go to the compliance model.
+
+The validator gets the PR title, the description, and the issue. It must read the code and answer `confirm` or `refute`. It confirms only when it can point at the exact lines that make the issue real. For an instruction violation, it also confirms that the instruction's path scope covers the file.
+
+### 6. Filter
+
+Drop every issue the validator refuted. What remains is the review.
+
+### 7. Report
+
+List each confirmed issue, most severe first:
+
+- `blocking:` a confirmed bug, a security issue, or a quoted instruction violation,
+- `question:` something that depends on intent you cannot confirm,
+- `nit:` correct code with a small improvement.
+
+If there are no issues, say: "No issues found. Checked for bugs and instruction compliance."
+
+If the user did not ask for comments on the pull request, stop here.
+
+### 8. Draft the comments
+
+Write out the comments you intend to post, without posting them. One comment per unique issue, never one per occurrence. Check that each one is worth a reviewer's attention.
+
+### 9. Post the comments
+
+Post only when the user asks. Use the host's inline comment tool when it has one, otherwise post one summary comment with `gh pr comment`.
+
+- Include a committable suggestion only when committing it fixes the issue entirely.
+- For a larger fix, describe the problem and the direction.
 - Link to code with a permalink that uses the full commit SHA and one line of context on each side.
 
-## Posting
+## Notes
 
-Post comments only when the user asks. When they do:
-
-- Post one comment per unique issue.
-- Include a committable suggestion only when committing it fixes the issue entirely.
-- For larger fixes, describe the issue and the direction instead of a suggestion block.
+- Use the `gh` CLI for GitHub. Do not use web fetch to read a pull request.
+- Cite the instruction file and the line for every rule violation.
+- Written by an agent or a person, the same standard applies.
 
 ## Self-check
 
-- Read the PR description and the applicable `AGENTS.md` files.
-- Ran the relevant tests, or reported why not.
-- Every reported finding has a line reference and a confirmed trigger.
-- No finding repeats an existing comment.
-- No TODOs, debug code, or unrelated changes are left in the reviewed diff.
+- Ran the precheck and skipped a closed, draft, or already-reviewed pull request.
+- Read the PR description and the applicable instruction files.
+- Every reported issue survived validation.
+- No reported issue repeats an existing comment.
+- Posting happened only because the user asked.
