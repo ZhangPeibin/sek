@@ -4,8 +4,6 @@
 
 An engineering workflow and governance system for AI coding agents.
 
-为 AI Coding Agent 提供共享工程知识、标准化工作流、执行技能和可验证的质量约束，让软件开发过程可控、可追溯、可验证。
-
 ## What problem this repository solves
 
 Each project used to carry its own copy of "how we review code", "how we wrap Go errors", and "where Flutter state lives". The copies drifted, so an agent moving between projects followed different rules for the same task. This repository is the single source an agent reads.
@@ -390,6 +388,6 @@ Do not copy rules from the `main` branch if you need a stable version.
 
 These are not settled and are marked as recommendations, not rules:
 
-- Documentation language. The repository is written in English to match code and agent tooling. The README carries one Chinese line that states the project goal.
+- Documentation language. The repository is written in English to match code and agent tooling.
 - License. v0.1.0 uses MIT.
 - Branch model and protected branches. `rules/team/git.md` describes common options instead of mandating one.
