@@ -1,6 +1,6 @@
 {
   "encoding": "o200k_base",
-  "commit": "73afe46",
+  "commit": "c8f78c9",
   "bundles": [
     {
       "id": "rules/team",
@@ -12,13 +12,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -50,11 +43,11 @@
         }
       ],
       "totals": {
-        "files": 6,
-        "bytes": 22247,
-        "lines": 526,
-        "words": 3522,
-        "tokens": 4776
+        "files": 5,
+        "bytes": 19117,
+        "lines": 452,
+        "words": 3025,
+        "tokens": 4111
       }
     },
     {
@@ -67,13 +60,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -126,11 +112,11 @@
         }
       ],
       "totals": {
-        "files": 9,
-        "bytes": 37039,
-        "lines": 876,
-        "words": 5834,
-        "tokens": 8147
+        "files": 8,
+        "bytes": 33909,
+        "lines": 802,
+        "words": 5337,
+        "tokens": 7482
       }
     },
     {
@@ -143,13 +129,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -202,11 +181,11 @@
         }
       ],
       "totals": {
-        "files": 9,
-        "bytes": 38121,
-        "lines": 901,
-        "words": 6094,
-        "tokens": 8390
+        "files": 8,
+        "bytes": 34991,
+        "lines": 827,
+        "words": 5597,
+        "tokens": 7725
       }
     },
     {
@@ -219,13 +198,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -278,11 +250,11 @@
         }
       ],
       "totals": {
-        "files": 9,
-        "bytes": 33160,
-        "lines": 825,
-        "words": 5205,
-        "tokens": 7282
+        "files": 8,
+        "bytes": 30030,
+        "lines": 751,
+        "words": 4708,
+        "tokens": 6617
       }
     },
     {
@@ -295,13 +267,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -354,11 +319,11 @@
         }
       ],
       "totals": {
-        "files": 9,
-        "bytes": 37085,
-        "lines": 867,
-        "words": 5954,
-        "tokens": 8197
+        "files": 8,
+        "bytes": 33955,
+        "lines": 793,
+        "words": 5457,
+        "tokens": 7532
       }
     },
     {
@@ -371,13 +336,6 @@
           "lines": 93,
           "words": 540,
           "tokens": 730
-        },
-        {
-          "path": "rules/team/code-review.md",
-          "bytes": 3130,
-          "lines": 74,
-          "words": 497,
-          "tokens": 665
         },
         {
           "path": "rules/team/code-style.md",
@@ -430,11 +388,11 @@
         }
       ],
       "totals": {
-        "files": 9,
-        "bytes": 31810,
-        "lines": 833,
-        "words": 4990,
-        "tokens": 7099
+        "files": 8,
+        "bytes": 28680,
+        "lines": 759,
+        "words": 4493,
+        "tokens": 6434
       }
     }
   ]
