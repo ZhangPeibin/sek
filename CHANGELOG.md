@@ -43,6 +43,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Code review is a skill in `skills/code-review/`, loaded when the user asks for a review, instead of a team rule imported into every project. It adds a PR precheck, a do-not-flag list, and a confirmation step for every finding. `rules/team/code-review.md` is removed, so the always-loaded team rules drop by 665 tokens.
 - `README.md` opens as SEK with the positioning goal: an engineering workflow and governance system for AI coding agents. The goal states the target, not only what ships today.
 - `README.md` describes the repository as rules plus a CLI and a planning skill, not rules only. It now says what `skills/`, `src/sek/`, and `examples/` are, and the directory tree includes `src/`, `tests/`, `install.sh`, and `docs/`.
 - Renamed the reviewer role references to `reviewers.md` and `synthesizer.md`. Each role exists once and the directory holds a single review stage, so the shorter names stay unambiguous.
