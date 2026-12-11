@@ -1,12 +1,14 @@
 # Engineering Knowledge
 
-Shared engineering rules for coding agents.
+Shared engineering rules for coding agents, the CLI that installs them, and the planning skills that run on top of them.
 
 ## What problem this repository solves
 
 Each project used to carry its own copy of "how we review code", "how we wrap Go errors", and "where Flutter state lives". The copies drifted, so an agent moving between projects followed different rules for the same task. This repository is the single source an agent reads.
 
-It holds reusable rules only. Project business logic stays in the project.
+Planning drifts the same way. Every project invents its own requirement format, spec template, and definition of ready. `skills/task-definition/` turns that into one workflow with fixed artifacts and recorded approvals.
+
+Project business logic stays in the project.
 
 ## Load order
 
@@ -38,16 +40,21 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 
 ## What belongs here
 
-- `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
-- `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-review.md`, `rules/team/code-style.md`: general engineering rules.
-- `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
-- `tools/`: tooling and reports used to maintain this repository: `tools/metrics/` for token counts, `tools/lint/` for the rule-file check, and `tools/validate-rules/` for rule validation. Not rules for projects.
+- `rules/`: the reusable rules an agent applies to a project's diff.
+  - `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
+  - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-review.md`, `rules/team/code-style.md`: general engineering rules.
+  - `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
+- `skills/`: planning skills an agent loads inside a project. `skills/task-definition/` turns a requirement into an approved, traceable plan under `.sek/planning/`.
+- `src/sek/`: the Python CLI that installs rules and skills, refreshes the cache, and publishes specs and tickets.
+- `tools/`: maintenance tooling for this repository, not rules for projects: `tools/metrics/` for token counts, `tools/lint/` for the rule and skill check, and `tools/validate-rules/` for rule validation.
+- `examples/`: a complete planning workspace produced by the task-definition skill, kept as documentation.
+- `docs/`: the CLI specification, the planning workflow design, and agent-facing rules for working in this repository.
 
-Project-specific business rules stay in the project's own repository. The Python CLI lives in `src/sek/`; agent adapters and the MCP server come in later milestones.
+Project-specific business rules stay in the project's own repository. Agent adapters and the MCP server come in later milestones.
 
 ## CLI
 
-`sek` installs the rules once per machine, refreshes a local cache, and imports the applicable rules into a project.
+`sek` keeps a local rules cache, installs the skills once per machine, imports the applicable rules into each project, and publishes specs and tickets.
 
 ### Install
 
@@ -254,6 +261,11 @@ sek/
 ├── CONTRIBUTING.md
 ├── CHANGELOG.md
 ├── LICENSE
+├── install.sh
+├── pyproject.toml
+├── src/
+│   └── sek/
+├── tests/
 ├── .github/
 │   └── workflows/
 │       └── rules-lint.yml
@@ -280,11 +292,16 @@ sek/
 │       ├── adversary.md
 │       └── grader-prompt.md
 ├── docs/
+│   ├── cli-plan.md
 │   ├── agents/
 │   │   ├── domain.md
 │   │   ├── feature-docs.md
 │   │   ├── issue-tracker.md
 │   │   └── worktrees.md
+│   ├── feature/
+│   │   ├── v0.2/
+│   │   ├── v0.3/
+│   │   └── v0.4/
 │   └── verification/          # evaluation reports, created on demand
 ├── examples/
 │   └── task-definition/
@@ -340,6 +357,8 @@ Each directory under `rules/tech/` holds the rules for one stack. Before review,
 3. Read `rules/tech/<stack>/` for the stack in use.
 4. Read the project's own rules last, because they can override.
 5. Apply the rules to the current diff. When a project constraint prevents a rule, say so instead of ignoring it.
+
+Planning is a separate path. When a change needs an approved plan before code, the `task-definition` skill takes over and writes its artifacts under `.sek/planning/`. The rules above still constrain how the work is implemented.
 
 Every rule is a direct instruction ("Do X", "Do not do Y") so the agent can follow it without guessing. A rule that needs human interpretation, organizational context, or a follow-up question is a defect; fix it before merging.
 
