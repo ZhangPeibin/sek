@@ -6,7 +6,7 @@
 
 ---
 
-# SEK Workflow — Stage Boundary Specification
+# SEK Workflow - Stage Boundary Specification
 
 **Version:** 1.0
 **Status:** Proposed
@@ -16,22 +16,22 @@
 
 ## 1. Purpose
 
-本文定义 SEK Task Definition Workflow 中各个 Stage 的职责边界、目标和交付契约。
+This document defines the responsibility boundaries, goals, and delivery contracts of each Stage in the SEK Task Definition Workflow.
 
-核心原则：
+Core principle:
 
-**每个 Stage 都是一个具有明确目标、标准化输入、标准化输出和交接条件的工作单元。**
+**Each Stage is a unit of work with a clear goal, standardized input, standardized output, and handoff conditions.**
 
-Stage 不只是执行步骤的集合，而是 Workflow 中不同工作阶段之间的交接契约（Handoff Contract）。
+A Stage is not just a collection of execution steps. It is the Handoff Contract between different work phases in the Workflow.
 
-通过明确 Stage 边界，实现：
+Clear Stage boundaries enable:
 
-1. Quality Control：控制每个阶段的交付质量。
-2. Responsibility Isolation：每个阶段只负责明确的工作目标。
-3. Standardized Handoff：阶段之间通过标准化产物交接。
-4. Human Control：用户可以在关键节点审核和批准。
-5. Replaceability：阶段内部的执行方式可以改变，而不影响其他阶段。
-6. Recoverability：某个阶段失败或需要重新执行时，不必重做整个 Workflow。
+1. Quality Control: control the delivery quality of each phase.
+2. Responsibility Isolation: each phase owns one clear work goal.
+3. Standardized Handoff: phases hand off work through standardized artifacts.
+4. Human Control: the user can review and approve at key points.
+5. Replaceability: the execution method inside a phase can change without affecting other phases.
+6. Recoverability: when a phase fails or must be re-run, the whole Workflow does not need to be redone.
 
 ---
 
@@ -39,22 +39,22 @@ Stage 不只是执行步骤的集合，而是 Workflow 中不同工作阶段之�
 
 ### 2.1 Stage Defines the Contract
 
-Stage 定义：
+A Stage defines:
 
-- Goal：当前阶段需要解决什么问题。
-- Input Contract：当前阶段接受什么输入。
-- Output Contract：当前阶段必须交付什么。
-- Constraints：执行过程中必须遵守什么约束。
-- Quality Criteria：如何判断产物质量。
-- Handoff Criteria：满足什么条件才能交给下一个阶段。
+- Goal: what problem the current phase must solve.
+- Input Contract: what input the current phase accepts.
+- Output Contract: what the current phase must deliver.
+- Constraints: what rules must be followed during execution.
+- Quality Criteria: how to judge artifact quality.
+- Handoff Criteria: what conditions must be met before handing off to the next phase.
 
-Stage 不负责规定所有内部执行细节。
+A Stage does not specify every internal execution detail.
 
 ### 2.2 Skill Defines the Execution
 
-Skill 定义 Agent 如何完成具体工作。
+A Skill defines how the Agent performs a specific piece of work.
 
-例如：
+For example:
 
 ```text
 Stage: Requirement Discovery
@@ -65,30 +65,30 @@ Stage: Requirement Discovery
     └── Skill: requirement-validation
 ```
 
-一个 Stage 可以使用多个 Skills。
+A Stage can use multiple Skills.
 
-一个 Skill 也可以被多个 Stage 复用。
+A Skill can be reused by multiple Stages.
 
-Skill 负责具体任务的执行方法，不负责决定 Workflow 是否可以进入下一个阶段。
+A Skill owns the method for a specific task. It does not decide whether the Workflow may move to the next phase.
 
 ### 2.3 Workflow Defines the Orchestration
 
-Workflow 定义：
+A Workflow defines:
 
-- Stage 的执行顺序。
-- Stage 之间的依赖关系。
-- 阶段流转条件。
-- Strict / Adaptive 执行策略。
-- Human Approval Gate。
-- 失败、恢复和重新执行策略。
+- The execution order of Stages.
+- Dependencies between Stages.
+- Stage transition conditions.
+- Strict / Adaptive execution strategy.
+- Human Approval Gates.
+- Failure, recovery, and re-execution strategy.
 
 ### 2.4 Artifact Defines the Handoff
 
-Stage 之间通过标准化 Artifact 交接。
+Stages hand off work through standardized Artifacts.
 
-下一个 Stage 只依赖上一个 Stage 承诺交付的内容，不依赖其内部如何执行。
+The next Stage depends only on what the previous Stage committed to deliver. It does not depend on how that Stage executed internally.
 
-例如：
+For example:
 
 ```text
 Stage 1: Requirement Discovery
@@ -106,42 +106,42 @@ Stage 3: Ticket Decomposition
 Development Ready
 ```
 
-只要 Artifact Contract 保持兼容，Stage 内部的 Skills、执行顺序甚至 Coding Agent 都可以替换。
+As long as the Artifact Contract stays compatible, the Skills inside a Stage, the execution order, and even the Coding Agent can be replaced.
 
 ---
 
 ## 3. Stage Contract Structure
 
-每个 Stage 必须具有以下标准定义。
+Each Stage must have the following standard definition.
 
 | Field | Description |
 |---|---|
-| ID | Stage 唯一标识 |
-| Name | Stage 名称 |
-| Goal | 阶段需要实现的目标 |
-| Input Contract | 阶段接收的标准化输入 |
-| Execution Scope | 当前阶段负责的工作范围 |
-| Constraints | 执行约束和职责边界 |
-| Skills | 可以使用的 Skills |
-| Output Contract | 必须交付的标准化产物 |
-| Quality Criteria | 产物质量检查标准 |
-| Handoff Criteria | 允许交接的条件 |
-| Human Gate | 是否需要用户批准 |
+| ID | Unique Stage identifier |
+| Name | Stage name |
+| Goal | The objective the Stage must achieve |
+| Input Contract | The standardized input the Stage receives |
+| Execution Scope | The scope of work the Stage owns |
+| Constraints | Execution constraints and responsibility boundaries |
+| Skills | Skills the Stage may use |
+| Output Contract | The standardized artifacts it must deliver |
+| Quality Criteria | Standards for checking artifact quality |
+| Handoff Criteria | Conditions that allow handoff |
+| Human Gate | Whether user approval is required |
 
-其中：
+Where:
 
-- Goal 定义为什么存在这个 Stage。
-- Input Contract 定义它依赖什么。
-- Execution Scope 定义它负责什么。
-- Output Contract 定义它承诺交付什么。
-- Quality Criteria 定义如何检查质量。
-- Handoff Criteria 定义是否允许进入下一阶段。
+- Goal defines why the Stage exists.
+- Input Contract defines what it depends on.
+- Execution Scope defines what it is responsible for.
+- Output Contract defines what it commits to deliver.
+- Quality Criteria define how quality is checked.
+- Handoff Criteria define whether it may move to the next phase.
 
 ---
 
 ## 4. Stage Definitions
 
-Task Definition Workflow 的核心分为三个主要阶段。
+The core of the Task Definition Workflow has three main Stages.
 
 ```text
 User Requirement
@@ -158,7 +158,7 @@ User Requirement
        v
 +----------------------------+
 | Stage 2                    |
-| Feature Specification     |
+| Feature Specification      |
 |                            |
 | What Exactly               |
 +----------------------------+
@@ -167,7 +167,7 @@ User Requirement
        v
 +----------------------------+
 | Stage 3                    |
-| Ticket Decomposition      |
+| Ticket Decomposition       |
 |                            |
 | How to Implement           |
 +----------------------------+
@@ -179,70 +179,70 @@ User Requirement
 
 ---
 
-## 5. Stage 1 — Requirement Discovery
+## 5. Stage 1: Requirement Discovery
 
 ### 5.1 Goal
 
 **What & Why**
 
-理解用户真正想解决的问题，明确业务目标、需求意图、已知事实和业务约束。
+Understand the problem the user actually wants to solve. Identify the business goal, the intent of the requirement, the known facts, and the business constraints.
 
-将模糊的自然语言需求转化为结构化、可确认的 Requirement Brief。
+Turn a vague natural-language requirement into a structured Requirement Brief that the user can confirm.
 
 ### 5.2 Input Contract
 
-支持：
+Supported inputs:
 
-- 用户自然语言描述。
-- PRD。
-- Markdown 文档。
-- 已有业务需求文档。
-- 相关项目背景资料。
+- Natural-language description from the user.
+- PRD.
+- Markdown documents.
+- Existing business requirement documents.
+- Related project background material.
 
 ### 5.3 Execution Scope
 
-Stage 1 负责：
+Stage 1 is responsible for:
 
-1. 理解用户的业务目标。
-2. 识别需要解决的问题。
-3. 提取 Functional Requirements。
-4. 识别 Business Constraints。
-5. 识别 Actors。
-6. 识别 Desired Outcomes。
-7. 记录已经明确的业务决定。
-8. 发现需求歧义和冲突。
-9. 向用户提出必要的澄清问题。
-10. 记录尚未解决的问题。
+1. Understanding the user's business goal.
+2. Identifying the problem to solve.
+3. Extracting Functional Requirements.
+4. Identifying Business Constraints.
+5. Identifying Actors.
+6. Identifying Desired Outcomes.
+7. Recording business decisions that are already clear.
+8. Finding requirement ambiguities and conflicts.
+9. Asking the user the necessary clarification questions.
+10. Recording unresolved questions.
 
 ### 5.4 Responsibility Boundary
 
-Stage 1 负责确定：
+Stage 1 is responsible for determining:
 
-- 用户想解决什么问题。
-- 为什么需要这个功能。
-- 谁会使用这个功能。
-- 预期达到什么结果。
-- 哪些业务规则已经明确。
-- 哪些业务决策尚未确定。
+- What problem the user wants to solve.
+- Why this feature is needed.
+- Who will use this feature.
+- What result is expected.
+- Which business rules are already clear.
+- Which business decisions are not yet settled.
 
-Stage 1 不负责设计完整的系统行为。
+Stage 1 does not design the complete system behavior.
 
-不负责：
+It does not cover:
 
-- 详细状态机设计。
-- 完整异常处理策略。
-- API 设计。
-- 数据库设计。
-- 并发处理方案。
-- 具体技术实现方案。
+- Detailed state machine design.
+- Complete exception handling strategy.
+- API design.
+- Database design.
+- Concurrency handling approach.
+- Specific technical implementation approach.
 
-这些内容由后续 Stage 负责。
+Later Stages are responsible for these.
 
 ### 5.5 Output Contract
 
 **Artifact: Requirement Brief**
 
-建议包含：
+Recommended contents:
 
 ```yaml
 requirement:
@@ -282,133 +282,133 @@ requirement:
     - Duplicate requests must not cause duplicate issuance.
 ```
 
-说明：
+Notes:
 
-- `known_requirements`：用户明确提出的需求。
-- `business_constraints`：已经明确的业务约束。
-- `confirmed_decisions`：已经得到用户确认的业务决定。
-- `assumptions`：尚待确认的推导或假设。
-- `open_questions`：尚未解决的问题。
+- `known_requirements`: requirements the user stated explicitly.
+- `business_constraints`: business constraints that are already clear.
+- `confirmed_decisions`: business decisions the user has confirmed.
+- `assumptions`: inferences or assumptions still awaiting confirmation.
+- `open_questions`: questions not yet resolved.
 
 ### 5.6 Quality Criteria
 
-检查：
+Check:
 
-- 是否覆盖用户原始需求。
-- 是否准确理解业务目标。
-- 是否识别重要业务约束。
-- 是否区分事实和假设。
-- 是否识别关键歧义。
-- 是否存在未经用户确认的业务决定。
+- Does it cover the user's original requirement?
+- Does it understand the business goal accurately?
+- Does it identify the important business constraints?
+- Does it separate facts from assumptions?
+- Does it identify the key ambiguities?
+- Is there any business decision that the user has not confirmed?
 
 ### 5.7 Handoff Criteria
 
-允许进入 Stage 2 的条件：
+Conditions to enter Stage 2:
 
-1. 核心业务目标明确。
-2. 关键需求已经提取。
-3. 重要业务约束已经记录。
-4. 关键歧义已经解决，或被明确标记。
-5. Requirement Brief 结构完整。
-6. 满足当前 Workflow Mode 的审核要求。
+1. The core business goal is clear.
+2. The key requirements have been extracted.
+3. The important business constraints have been recorded.
+4. The key ambiguities are resolved or explicitly marked.
+5. The Requirement Brief structure is complete.
+6. The review requirements of the current Workflow Mode are met.
 
-未解决的问题不一定阻止交接，但必须明确标记，并由 Stage 2 判断是否影响 Spec 的可靠性。
+Unresolved questions do not necessarily block handoff. However, they must be marked explicitly, and Stage 2 decides whether they affect the reliability of the Spec.
 
 ### 5.8 Human Gate
 
-Strict：
+Strict:
 
-- Requirement Brief 必须由用户审核和批准。
+- The Requirement Brief must be reviewed and approved by the user.
 
-Adaptive：
+Adaptive:
 
-- Agent 可以在明确需求后继续。
-- 关键业务决策不明确时必须询问用户。
-- 重要需求假设不能被当成已确认事实。
+- The Agent may continue once the requirement is clear.
+- When a key business decision is unclear, the Agent must ask the user.
+- Important requirement assumptions must not be treated as confirmed facts.
 
 ---
 
-## 6. Stage 2 — Feature Specification
+## 6. Stage 2: Feature Specification
 
 ### 6.1 Goal
 
 **What Exactly**
 
-将 Requirement Brief 转化为完整、明确、可验证的 Feature Specification。
+Turn the Requirement Brief into a complete, explicit, and verifiable Feature Specification.
 
-明确系统在不同业务场景下应该表现出什么行为。
+Define what behavior the system should show in each business scenario.
 
 ### 6.2 Input Contract
 
-主要输入：
+Main inputs:
 
-- Requirement Brief。
-- 已批准的 Code Plan（如适用）。
-- 项目上下文。
-- 相关 Engineering Rules。
-- 已有架构和业务文档。
+- Requirement Brief.
+- Approved Code Plan (if applicable).
+- Project context.
+- Relevant Engineering Rules.
+- Existing architecture and business documents.
 
 ### 6.3 Execution Scope
 
-Stage 2 负责：
+Stage 2 is responsible for:
 
-1. 分析 Requirement Brief。
-2. 将需求划分为合理的 Features。
-3. 明确每个 Feature 的 Scope。
-4. 定义 Functional Behavior。
-5. 定义 Business Rules。
-6. 定义 State Transitions（适用时）。
-7. 定义 Error Handling。
-8. 分析 Edge Cases。
-9. 定义 Acceptance Criteria。
-10. 识别需求缺失和业务规则冲突。
-11. 向用户提出必要的业务问题。
+1. Analyzing the Requirement Brief.
+2. Dividing the requirements into reasonable Features.
+3. Defining the Scope of each Feature.
+4. Defining Functional Behavior.
+5. Defining Business Rules.
+6. Defining State Transitions (where applicable).
+7. Defining Error Handling.
+8. Analyzing Edge Cases.
+9. Defining Acceptance Criteria.
+10. Identifying missing requirements and business rule conflicts.
+11. Asking the user the necessary business questions.
 
 ### 6.4 Responsibility Boundary
 
-Stage 2 负责定义：
+Stage 2 is responsible for defining:
 
-- 系统应该如何表现。
-- 用户执行操作后会发生什么。
-- 不同状态下允许什么行为。
-- 什么情况下操作成功或失败。
-- 边界条件如何处理。
-- 如何判断功能符合预期。
+- How the system should behave.
+- What happens after the user performs an action.
+- What behavior is allowed in each state.
+- When an operation succeeds or fails.
+- How boundary conditions are handled.
+- How to judge that the feature works as expected.
 
-Stage 2 可以推导必要的行为边界，但不能擅自决定未经确认的业务规则。
+Stage 2 may infer the necessary behavior boundaries, but it must not decide unconfirmed business rules on its own.
 
-例如：
+For example:
 
-Requirement Brief 中提到：
+The Requirement Brief says:
 
 ```text
 A user cannot claim the same reward repeatedly.
 ```
 
-Spec 阶段需要进一步定义：
+The Spec phase must further define:
 
-- 什么情况下算作重复领取？
-- 两个并发请求如何判定？
-- 已经领取后再次请求返回什么结果？
-- 领取失败是否允许重新尝试？
+- What counts as a repeated claim?
+- How are two concurrent requests judged?
+- What result is returned when a request is made again after a claim has already succeeded?
+- Is it allowed to retry after a failed claim?
 
-其中，技术实现可以在后续阶段确定，但业务行为需要在 Spec 中明确。
+Technical implementation can be settled in later Stages, but business behavior must be made explicit in the Spec.
 
-如果涉及未确认的业务决策，必须提出问题，而不是自行选择。
+If an unconfirmed business decision is involved, Stage 2 must ask a question instead of choosing an answer itself.
 
-Stage 2 不负责：
+Stage 2 is not responsible for:
 
-- 具体数据库实现。
-- 具体 API 技术设计。
-- 代码修改。
-- Ticket 的具体拆分。
-- TDD 的执行过程。
+- Specific database implementation.
+- Specific API technical design.
+- Code changes.
+- Specific ticket splitting.
+- The TDD execution process.
 
 ### 6.5 Output Contract
 
 **Artifact: Feature Spec**
 
-基本结构：
+Basic structure:
 
 ```markdown
 # Feature: Campaign Reward Claim
@@ -440,106 +440,106 @@ Stage 2 不负责：
 ## 13. Open Questions
 ```
 
-核心关系：
+Core relationship:
 
 **One Feature = One Spec**
 
-每个 Feature 必须有一个主要 Spec。
+Each Feature must have one primary Spec.
 
 ### 6.6 Quality Criteria
 
-检查：
+Check:
 
-- Spec 是否覆盖 Requirement Brief。
-- 是否存在未经确认的业务规则。
-- 功能行为是否明确。
-- 状态和状态转换是否完整（适用时）。
-- 异常行为是否有定义。
-- Edge Cases 是否得到处理。
-- Acceptance Criteria 是否可验证。
-- Scope 和 Out of Scope 是否明确。
-- 是否存在互相矛盾的行为定义。
+- Does the Spec cover the Requirement Brief?
+- Is there any business rule that has not been confirmed?
+- Is the functional behavior explicit?
+- Are the states and state transitions complete (where applicable)?
+- Is abnormal behavior defined?
+- Are the Edge Cases handled?
+- Are the Acceptance Criteria verifiable?
+- Are the Scope and Out of Scope explicit?
+- Are there any behavior definitions that contradict each other?
 
 ### 6.7 Handoff Criteria
 
-允许进入 Stage 3 的条件：
+Conditions to enter Stage 3:
 
-1. Feature 边界明确。
-2. 业务行为定义完整。
-3. 重要业务规则已经确认。
-4. Acceptance Criteria 可验证。
-5. 关键冲突已经解决。
-6. Spec 与 Requirement Brief 保持一致。
-7. 满足当前 Workflow Mode 的审核要求。
+1. Feature boundaries are clear.
+2. Business behavior definitions are complete.
+3. The important business rules are confirmed.
+4. The Acceptance Criteria are verifiable.
+5. Key conflicts are resolved.
+6. The Spec and the Requirement Brief are consistent.
+7. The review requirements of the current Workflow Mode are met.
 
 ### 6.8 Human Gate
 
-Strict：
+Strict:
 
-- 每个 Feature Spec 完成后由用户审核。
-- 用户批准后才能进入 Ticket Decomposition。
+- Each Feature Spec is reviewed by the user when it is complete.
+- Ticket Decomposition may start only after the user approves.
 
-Adaptive：
+Adaptive:
 
-- Agent 可以连续生成多个 Feature Specs。
-- 涉及业务行为或业务规则的关键决策必须由用户确认。
-- 最终 Spec 必须满足统一质量标准。
+- The Agent may generate multiple Feature Specs in sequence.
+- Key decisions that involve business behavior or business rules must be confirmed by the user.
+- The final Spec must meet the unified quality standard.
 
 ---
 
-## 7. Stage 3 — Ticket Decomposition
+## 7. Stage 3: Ticket Decomposition
 
 ### 7.1 Goal
 
 **How to Implement**
 
-将已经批准的 Feature Spec 拆分为可独立执行、可测试和可交付的开发任务。
+Split the approved Feature Spec into development tasks that can be executed independently, tested, and delivered.
 
 ### 7.2 Input Contract
 
-主要输入：
+Main inputs:
 
-- Approved Feature Specs。
-- Code Plan。
-- Project Context。
-- Existing Codebase。
-- Engineering Rules。
-- Technical Constraints。
+- Approved Feature Specs.
+- Code Plan.
+- Project Context.
+- Existing Codebase.
+- Engineering Rules.
+- Technical Constraints.
 
 ### 7.3 Execution Scope
 
-Stage 3 负责：
+Stage 3 is responsible for:
 
-1. 分析 Feature Spec。
-2. 识别实现所需的开发工作。
-3. 拆分合理的 Tickets。
-4. 定义 Ticket 的执行范围。
-5. 定义 Ticket 之间的依赖。
-6. 确定建议执行顺序。
-7. 提出技术实现指导。
-8. 制定测试策略。
-9. 根据任务性质提出 TDD 执行建议。
+1. Analyzing the Feature Spec.
+2. Identifying the development work needed for implementation.
+3. Splitting the work into reasonable Tickets.
+4. Defining the execution scope of each Ticket.
+5. Defining dependencies between Tickets.
+6. Determining the suggested execution order.
+7. Providing technical implementation guidance.
+8. Designing the testing strategy.
+9. Suggesting a TDD approach based on the nature of the task.
 
 ### 7.4 Responsibility Boundary
 
-Stage 3 负责定义：
+Stage 3 is responsible for defining:
 
-- 需要修改哪些模块。
-- 需要完成哪些开发工作。
-- Tickets 如何拆分。
-- 哪些任务存在依赖。
-- 如何验证实现结果。
-- 适合采用什么测试策略。
+- Which modules need to change.
+- Which development work needs to be done.
+- How the Tickets are split.
+- Which tasks have dependencies.
+- How to verify the implementation result.
+- Which testing strategy fits.
 
-Stage 3 可以提出技术方案，但不能通过 Ticket 擅自改变已批准的业务行为。
+Stage 3 may propose a technical approach, but it must not change approved business behavior through a Ticket.
 
-如果发现 Spec 不可实现或存在重要遗漏，必须提出变更请求，返回 Stage 2 处理。
+If Stage 3 finds that the Spec cannot be implemented or has a significant omission, it must raise a change request and return the work to Stage 2.
 
 ### 7.5 Output Contract
 
 **Artifact: Development Tickets**
 
-建议结构：
+Suggested structure:
 
 ```markdown
 # T001 - Implement Reward Eligibility Check
@@ -589,105 +589,105 @@ Conditions that must be satisfied.
 Conditions for considering this ticket complete.
 ```
 
-核心关系：
+Core relationship:
 
 **One Feature Spec = N Development Tickets**
 
 ### 7.6 Quality Criteria
 
-检查：
+Check:
 
-- Spec 中的重要要求是否被覆盖。
-- 是否存在遗漏的开发工作。
-- Ticket Scope 是否明确。
-- Ticket 是否超出 Spec 范围。
-- 依赖关系是否完整。
-- 是否存在循环依赖。
-- Acceptance Criteria 是否与 Spec 一致。
-- 测试策略是否能够验证相关行为。
-- Ticket 是否足够独立，能够交给 Coding Agent 执行。
+- Are the important requirements in the Spec covered?
+- Is any development work missing?
+- Is the Ticket Scope explicit?
+- Does the Ticket go beyond the Spec?
+- Are the dependencies complete?
+- Is there any circular dependency?
+- Do the Acceptance Criteria match the Spec?
+- Can the testing strategy verify the related behavior?
+- Is the Ticket independent enough for a Coding Agent to execute?
 
 ### 7.7 Handoff Criteria
 
-允许进入 Development Ready 的条件：
+Conditions to enter Development Ready:
 
-1. 所有 Feature 都有对应 Tickets。
-2. 重要 Spec Requirements 都有对应实现任务或明确处理方式。
-3. Ticket 之间的依赖关系明确。
-4. 不存在循环依赖。
-5. Ticket 验收标准与 Spec 一致。
-6. 没有未经批准的业务需求变化。
-7. 最终一致性检查通过。
-8. 满足用户最终审批要求。
+1. Every Feature has corresponding Tickets.
+2. Every important Spec Requirement has a corresponding implementation task or an explicit way of handling it.
+3. Dependencies between Tickets are explicit.
+4. No circular dependencies exist.
+5. Ticket acceptance criteria match the Spec.
+6. No business requirement has changed without approval.
+7. The final consistency check passes.
+8. The user's final approval requirement is met.
 
 ### 7.8 Human Gate
 
-Strict：
+Strict:
 
-- Ticket Decomposition 完成后进行审核。
-- 最终一致性检查后需要用户批准。
+- Review is required after Ticket Decomposition is complete.
+- The user must approve after the final consistency check.
 
-Adaptive：
+Adaptive:
 
-- Agent 可以连续拆分 Tickets。
-- 发现影响范围、依赖或业务行为的重大问题时必须请求确认。
-- 最终 Development Ready 仍需要满足统一的批准要求。
+- The Agent may split Tickets in sequence.
+- When a major problem affecting scope, dependencies, or business behavior is found, the Agent must request confirmation.
+- Development Ready still requires the unified approval standard.
 
 ---
 
 ## 8. Cross-Stage Decision Authority
 
-所有 Stage 必须遵守统一的决策权原则。
+All Stages must follow the same decision authority principle.
 
-Agent 不拥有替用户决定业务需求的权限。
+The Agent does not have the authority to decide business requirements on the user's behalf.
 
-将信息分成三类：
+Information falls into three types:
 
 | Type | Description | Agent Behavior |
 |---|---|---|
-| Confirmed Facts | 已经由用户或权威文档确认的事实 | 可以直接使用 |
-| Derived Information | 根据已有信息推导的结论 | 可以提出，必须标记推导依据 |
-| Unconfirmed Decisions | 尚未确认的业务决策 | 必须询问用户，不得自行确定 |
+| Confirmed Facts | Facts confirmed by the user or an authoritative document | May be used directly |
+| Derived Information | Conclusions inferred from existing information | May be proposed, and the basis of the inference must be marked |
+| Unconfirmed Decisions | Business decisions not yet confirmed | Must ask the user; must not decide on its own |
 
 ### 8.1 No Silent Business Decisions
 
-Agent 不得：
+The Agent must not:
 
-- 将假设写成已确认需求。
-- 将技术偏好当成业务规则。
-- 擅自改变已批准的业务行为。
-- 为了让流程继续而隐藏未解决的问题。
-- 在 Ticket 中引入未经批准的新业务需求。
+- Write an assumption as a confirmed requirement.
+- Treat a technical preference as a business rule.
+- Change approved business behavior on its own.
+- Hide unresolved problems so the process can continue.
+- Introduce new, unapproved business requirements in a Ticket.
 
 ### 8.2 Change Proposal
 
-如果后续 Stage 发现前置产物存在问题：
+If a later Stage finds a problem in an upstream artifact:
 
-1. 说明发现的问题。
-2. 说明问题产生的原因。
-3. 说明影响的 Requirement、Feature、Spec 或 Tickets。
-4. 提出修改建议。
-5. 等待用户确认必要的业务变更。
-6. 更新受影响的 Artifact。
-7. 重新执行相关质量检查。
+1. State the problem found.
+2. State the cause of the problem.
+3. State the affected Requirement, Feature, Spec, or Tickets.
+4. Propose a change.
+5. Wait for the user to confirm any necessary business change.
+6. Update the affected Artifacts.
+7. Re-run the relevant quality checks.
 
-不要求所有 Stage 无条件从头执行，只重新处理受影响的内容。
+Not every Stage must run again from the beginning. Only the affected content is reprocessed.
 
 ---
 
 ## 9. Workflow, Stage, Skill, Rules and Artifact
 
-五个核心概念的职责必须明确区分。
+The responsibilities of these five core concepts must be clearly separated.
 
 | Concept | Responsibility |
 |---|---|
-| Workflow | 定义整体流程、阶段顺序和流转策略 |
-| Stage | 定义阶段目标、边界和交接契约 |
-| Skill | 定义具体工作如何执行 |
-| Rules | 定义执行过程中必须遵守的规范 |
-| Artifact | 定义阶段之间标准化交付的内容 |
+| Workflow | Defines the overall process, Stage order, and transition strategy |
+| Stage | Defines the phase goal, boundaries, and handoff contract |
+| Skill | Defines how specific work is executed |
+| Rules | Defines the standards that must be followed during execution |
+| Artifact | Defines what is delivered in a standardized way between Stages |
 
-整体关系：
+Overall relationship:
 
 ```text
                     Workflow
@@ -711,11 +711,11 @@ Agent 不得：
 
 ## 10. Strict and Adaptive Compatibility
 
-Stage Contract 是两种 Workflow Mode 共享的基础。
+The Stage Contract is the shared foundation of both Workflow Modes.
 
-两种模式不应该拥有两套不同的 Stage 定义。
+The two modes must not have two different sets of Stage definitions.
 
-区别仅在于执行策略。
+The only difference is the execution strategy.
 
 | Capability | Strict | Adaptive |
 |---|---|---|
@@ -729,40 +729,40 @@ Stage Contract 是两种 Workflow Mode 共享的基础。
 | Human Approval | Stage-by-stage | Key decisions and final approval |
 | Artifact Consistency | Required | Required |
 
-无论使用哪种模式，都不能降低最终产物的质量和交接要求。
+Whichever mode is used, the quality and handoff requirements of the final artifacts must not be lowered.
 
 ---
 
 ## 11. Final Design Principles
 
-SEK Workflow 必须遵守以下原则：
+The SEK Workflow must follow these principles:
 
-1. Stage is a Contract, not just a Task：阶段是交接契约，不只是任务列表。
-2. Workflow Controls Transitions：Workflow 控制阶段流转。
-3. Skills Define Execution：Skill 负责具体执行方法。
-4. Artifacts Enable Handoff：阶段通过标准化产物交接。
-5. Quality Before Handoff：产物满足质量条件后才能交接。
-6. Business Decisions Belong to Users：业务决策权属于用户。
-7. Internal Execution Is Replaceable：Stage 内部执行方式可以替换。
-8. Strict and Adaptive Share Contracts：两种模式共享同一套 Stage Contract。
-9. Changes Must Be Traceable：已批准产物的变化必须可追溯。
-10. Failed Stages Must Be Recoverable：阶段失败或变更后应能局部恢复。
+1. Stage is a Contract, not just a Task: a Stage is a handoff contract, not only a task list.
+2. Workflow Controls Transitions: the Workflow controls how Stages transition.
+3. Skills Define Execution: Skills own the specific execution methods.
+4. Artifacts Enable Handoff: Stages hand off work through standardized artifacts.
+5. Quality Before Handoff: an artifact may be handed off only after it meets the quality conditions.
+6. Business Decisions Belong to Users: the authority over business decisions belongs to the user.
+7. Internal Execution Is Replaceable: the execution method inside a Stage can be replaced.
+8. Strict and Adaptive Share Contracts: both modes share the same Stage Contract.
+9. Changes Must Be Traceable: changes to approved artifacts must be traceable.
+10. Failed Stages Must Be Recoverable: after a Stage fails or changes, it should be possible to recover locally.
 
 ---
 
 ## 12. Next Step
 
-下一步定义 Workflow Orchestration Specification。
+The next step is to define the Workflow Orchestration Specification.
 
-重点明确：
+It must clarify:
 
-1. Workflow 如何组织和调用 Stage。
-2. Stage 之间如何传递 Artifact。
-3. 如何判断 Stage 是否可以开始。
-4. 如何判断 Stage 是否完成。
-5. 如何执行 Human Approval Gate。
-6. Stage 失败后如何恢复。
-7. Artifact 发生变化后如何识别受影响的下游 Stage。
-8. Strict 和 Adaptive 如何控制相同 Stage Contract 的执行。
+1. How the Workflow organizes and invokes Stages.
+2. How Artifacts are passed between Stages.
+3. How to determine whether a Stage can start.
+4. How to determine whether a Stage is complete.
+5. How to run the Human Approval Gate.
+6. How to recover after a Stage fails.
+7. How to identify affected downstream Stages after an Artifact changes.
+8. How Strict and Adaptive control execution of the same Stage Contract.
 
-**最终目标：构建一套由明确交接契约驱动、可验证、可恢复、可替换的 Engineering Workflow。**
+**Final goal: build an Engineering Workflow driven by explicit handoff contracts that is verifiable, recoverable, and replaceable.**

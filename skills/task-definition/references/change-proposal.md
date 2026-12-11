@@ -1,20 +1,15 @@
 # Change Proposal
 
-An approved artifact is never edited silently. A change needs a proposal and a user decision.
+An approved artifact is never edited silently. A change needs a proposal and an explicit user decision.
 
 ## Triggers
 
-- A new business requirement appears.
-- A requirement was missed.
-- The plan is infeasible.
-- A Feature boundary must move.
-- An acceptance criterion is wrong or incomplete.
-- A dependency changes.
+A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, or a changed dependency.
 
 ## Process
 
 1. Stop work on the affected artifacts. Do not edit them.
-2. Draft the proposal:
+2. Draft the proposal at `metadata/change-proposals/CP-NNN.md`:
 
 ```markdown
 # CP-001: <title>
@@ -36,7 +31,7 @@ An approved artifact is never edited silently. A change needs a proposal and a u
 
 ## Approvals invalidated
 
-- <artifact> — <why>
+- <artifact>: <why>
 
 ## Stages to rerun
 
@@ -46,12 +41,10 @@ An approved artifact is never edited silently. A change needs a proposal and a u
 
 3. Show it to the user. Wait for an explicit decision.
 4. On approval:
-   - edit only the affected artifacts,
-   - let the hash change invalidate their approvals,
-   - rerun the affected stages in order,
-   - ask for approval again,
+   - edit only the affected artifacts; their hash change invalidates their approvals,
+   - rerun the affected stages in order and ask for approval again,
    - rerun the Consistency Check.
-5. Record the proposal at `metadata/change-proposals/CP-NNN.md` and the outcome in `metadata/workflow.yaml`.
+5. Record the outcome in `metadata/workflow.yaml`.
 
 If the user declines, record the proposal and the refusal. Continue with the original plan.
 
@@ -61,16 +54,15 @@ If the user declines, record the proposal and the refusal. Continue with the ori
 |---|---|
 | A confirmed requirement changes | Requirement, Code Plan, affected Specs, their Tickets, Consistency Check |
 | A Feature boundary moves | Code Plan, every affected Spec, their Tickets, Consistency Check |
-| One Spec's behaviour changes | That Spec, its Tickets, Consistency Check |
-| One Ticket scope changes | That Ticket, Consistency Check |
+| One Spec's behavior changes | That Spec, its Tickets, Consistency Check |
+| One Ticket's scope changes | That Ticket, Consistency Check |
 | A dependency edge changes | Code Plan or Ticket graph, Consistency Check |
 
 Unaffected artifacts keep their approvals. Do not rerun the whole workflow for a local change.
 
 ## Rules
 
-- Never estimate the affected set loosely. List the artifacts.
-- If an approval's artifact is untouched, its record stays valid.
+- List the affected artifacts. Never estimate the set loosely.
 - If you cannot tell whether an artifact is affected, treat it as affected.
-- A Change Proposal is not a licence to skip the consistency review.
+- A Change Proposal is not a license to skip the consistency review.
 - Record the reason, not just the diff.

@@ -17,17 +17,17 @@
 
 ## 1. Overview
 
-SEK Task Definition Workflow 是一套运行在现有 Coding Agent（Codex、Claude Code、OpenCode 等）内部的工作流编排机制。
+SEK Task Definition Workflow is a workflow orchestration mechanism that runs inside existing Coding Agents (Codex, Claude Code, OpenCode, etc.).
 
-它不是一个新的 AI Agent 产品，也不负责重新实现 Agent。
+It is not a new AI Agent product, and it does not reimplement Agents.
 
-它通过 Workflow、Skills、Rules 和标准化文档，指导现有 Coding Agent 完成从需求理解到开发任务拆分的过程。
+Through Workflow, Skills, Rules, and standardized documents, it guides an existing Coding Agent through the process from requirement understanding to development task decomposition.
 
-核心目标：
+Core goal:
 
-**将一个模糊需求转化为经过确认、可追溯、可执行的开发计划。**
+**Turn a vague requirement into a confirmed, traceable, executable development plan.**
 
-核心产物：
+Core artifacts:
 
 ```text
 Requirement
@@ -39,13 +39,13 @@ Feature Specs
 Development Tickets
 ```
 
-核心关系：
+Core relationships:
 
-- 一个项目可以有多个 Feature。
-- 一个 Feature 对应一个主要 Spec。
-- 一个 Feature Spec 可以拆分为 N 个 Tickets。
-- Tickets 之间可以存在依赖关系。
-- 所有 Tickets 都必须能够追溯到对应的 Feature 和 Spec。
+- A project can have multiple Features.
+- A Feature corresponds to one main Spec.
+- A Feature Spec can be split into N Tickets.
+- Tickets can have dependencies on each other.
+- All Tickets must be traceable to their Feature and Spec.
 
 ---
 
@@ -53,31 +53,31 @@ Development Tickets
 
 ### 2.1 What SEK Provides
 
-SEK 提供：
+SEK provides:
 
-1. Workflow：定义任务执行流程。
-2. Skills：定义各个阶段具体如何执行。
-3. Rules：提供团队和技术栈工程规范。
-4. Artifact Schema：定义标准化产物格式。
-5. Verification：检查不同阶段产物的完整性和一致性。
+1. Workflow: defines the task execution process.
+2. Skills: define how each stage is executed in detail.
+3. Rules: provide team and tech stack engineering standards.
+4. Artifact Schema: defines standardized artifact formats.
+5. Verification: checks the completeness and consistency of artifacts from each stage.
 
 ### 2.2 What SEK Does Not Provide
 
-SEK 不负责：
+SEK does not:
 
-- 自己实现一个 LLM Agent。
-- 自己实现 Coding Agent 的底层能力。
-- 替代 Codex、Claude Code 等工具。
-- 直接决定未经用户确认的业务需求。
-- 在没有用户授权的情况下修改已经批准的业务 Spec。
+- Implement its own LLM Agent.
+- Implement the low-level capabilities of the Coding Agent.
+- Replace Codex, Claude Code, or similar tools.
+- Decide business requirements that the user has not confirmed.
+- Modify an approved business Spec without user authorization.
 
 ### 2.3 Execution Model
 
-采用现有 Coding Agent 执行 Workflow。
+An existing Coding Agent executes the Workflow.
 
-一个 Agent 在不同 Stage 扮演不同的工作角色，而不是为每个角色创建独立 Agent。
+One Agent plays different work roles in different Stages. It does not create a separate Agent for each role.
 
-例如：
+For example:
 
 | Stage | Agent Role |
 |---|---|
@@ -87,37 +87,37 @@ SEK 不负责：
 | Ticket Decomposition | Task Planner |
 | Final Review | Plan Reviewer |
 
-Role 是工作职责，不代表独立 Agent 实例。
+A Role is a work responsibility. It does not represent a separate Agent instance.
 
 ---
 
 ## 3. Workflow Orchestration Modes
 
-系统提供两种独立的 Workflow 编排模式。
+The system provides two independent Workflow orchestration modes.
 
-用户启动 Workflow 后，主动选择执行模式。
+After the user starts a Workflow, the user actively chooses the execution mode.
 
-两种模式共享相同的 Stage、Skills、Rules 和 Artifact Schema，但执行策略不同。
+Both modes share the same Stages, Skills, Rules, and Artifact Schema, but their execution strategies differ.
 
 ### 3.1 Strict Workflow
 
-适用于：
+Suitable for:
 
-- 复杂业务功能。
-- 重要系统改造。
-- 多人协作项目。
-- 需要明确审查和追溯的开发任务。
+- Complex business features.
+- Major system refactoring.
+- Multi-person collaborative projects.
+- Development tasks that require explicit review and traceability.
 
-特点：
+Characteristics:
 
-- 按照预定义阶段执行。
-- 不允许 Agent 随意跳过阶段。
-- 每个阶段都有明确的输入和输出。
-- 每个阶段都有 Exit Criteria。
-- 阶段完成后需要用户审核。
-- 当前阶段通过 Gate 后才能进入下一阶段。
+- Executes according to predefined stages.
+- The Agent is not allowed to skip stages at will.
+- Each stage has clear inputs and outputs.
+- Each stage has Exit Criteria.
+- The user must review each stage after it completes.
+- The current stage must pass its Gate before the next stage can begin.
 
-流程：
+Flow:
 
 ```text
 Requirement
@@ -145,26 +145,26 @@ Development Ready
 
 ### 3.2 Adaptive Workflow
 
-适用于：
+Suitable for:
 
-- 日常开发需求。
-- 小型功能。
-- 简单 Bug Fix。
-- 需求明确、范围较小的任务。
+- Daily development requests.
+- Small features.
+- Simple bug fixes.
+- Tasks with clear requirements and a small scope.
 
-特点：
+Characteristics:
 
-- 根据任务复杂度调整执行阶段。
-- 允许合并不必要的阶段。
-- 允许跳过有明确跳过条件的阶段。
-- 可以连续执行多个阶段。
-- 关键业务决策仍然需要用户确认。
-- 最终产物仍然遵守统一的 Artifact Schema。
+- Adjusts the execution stages to the task's complexity.
+- Allows unnecessary stages to be merged.
+- Allows stages to be skipped when they have explicit skip conditions.
+- Can run multiple stages in a row.
+- Key business decisions still require user confirmation.
+- The final artifacts still follow the unified Artifact Schema.
 
-例如：
+For example:
 
 ```text
-简单需求
+Simple requirement
     ↓
 Requirement Understanding
     ↓
@@ -175,13 +175,13 @@ Ticket
 Development Ready
 ```
 
-复杂需求仍然可以执行完整流程。
+Complex requirements can still run the full process.
 
-重要约束：
+Important constraint:
 
-Adaptive 不代表 Agent 可以随意发挥。
+Adaptive does not mean the Agent can improvise freely.
 
-阶段合并和跳过必须有明确条件，并且不能破坏产物完整性、需求可追溯性和关键审核要求。
+Stage merging and skipping must have explicit conditions, and they must not break artifact completeness, requirement traceability, or key review requirements.
 
 ---
 
@@ -189,9 +189,9 @@ Adaptive 不代表 Agent 可以随意发挥。
 
 ### 4.1 Entry Point
 
-用户在项目目录中打开 Coding Agent。
+The user opens the Coding Agent in the project directory.
 
-启动 SEK Workflow：
+Start the SEK Workflow:
 
 ```text
 /sek-task-definition
@@ -199,7 +199,7 @@ Adaptive 不代表 Agent 可以随意发挥。
 
 ### 4.2 Select Workflow Mode
 
-Agent 首先展示两种模式：
+The Agent first shows the two modes:
 
 ```text
 Choose Workflow Mode:
@@ -211,23 +211,23 @@ Choose Workflow Mode:
    Flexible process based on task complexity.
 ```
 
-用户选择其中一种。
+The user chooses one of them.
 
 ### 4.3 Input Requirement
 
-支持两种输入方式：
+Two input methods are supported:
 
 **Option A: Natural Language**
 
-用户直接描述需求。
+The user describes the requirement directly.
 
-Agent 通过对话理解需求，并针对关键歧义向用户提问。
+The Agent understands the requirement through dialogue and asks the user about key ambiguities.
 
 **Option B: Existing PRD / Markdown**
 
-用户提供已有文档。
+The user provides an existing document.
 
-Agent 读取文档，提取：
+The Agent reads the document and extracts:
 
 - Business Goals
 - Functional Requirements
@@ -238,19 +238,19 @@ Agent 读取文档，提取：
 - Ambiguities
 - Potential Conflicts
 
-已有文档中已经明确的信息不重复询问。
+Information the existing document already makes clear is not asked about again.
 
 ### 4.4 Workflow Execution
 
-两种模式进入对应的执行策略。
+Each mode enters its corresponding execution strategy.
 
-Agent 按照 Stage 执行任务，并将每个阶段的结果保存到 Planning Workspace。
+The Agent executes tasks by Stage and saves the result of each stage to the Planning Workspace.
 
-用户可以中断 Workflow，之后重新启动并继续之前的工作。
+The user can interrupt the Workflow, then restart it later and continue the previous work.
 
 ### 4.5 Final Result
 
-最终形成：
+The final output is:
 
 ```text
 Planning Workspace
@@ -271,13 +271,13 @@ Planning Workspace
             └── T003-update-profile.md
 ```
 
-最终通过一致性检查后，进入：
+After it passes the final consistency check, it enters:
 
 ```text
 Development Ready
 ```
 
-后续可以交给独立的 Coding Workflow 执行开发任务。
+Later, a separate Coding Workflow can execute the development tasks.
 
 ---
 
@@ -287,70 +287,70 @@ Development Ready
 
 **Role:** Requirement Analyst
 
-目标：理解用户真正想解决的问题。
+Goal: understand the problem the user actually wants to solve.
 
-工作内容：
+Work content:
 
-- 阅读用户输入。
-- 分析业务目标。
-- 提取功能需求。
-- 识别业务规则。
-- 识别约束和边界。
-- 识别歧义和冲突。
-- 必要时向用户提问。
+- Read the user input.
+- Analyze business goals.
+- Extract functional requirements.
+- Identify business rules.
+- Identify constraints and boundaries.
+- Identify ambiguities and conflicts.
+- Ask the user questions when necessary.
 
-Output：
+Output:
 
 `requirement.md`
 
-Exit Criteria：
+Exit Criteria:
 
-- 核心目标明确。
-- 重要需求已经提取。
-- 关键歧义已经解决，或被明确记录。
-- 没有未经确认的业务假设被当成事实。
+- The core goal is clear.
+- Important requirements have been extracted.
+- Key ambiguities have been resolved or explicitly recorded.
+- No unconfirmed business assumption is treated as fact.
 
 ### Stage 2: Code Planning
 
 **Role:** Solution Planner
 
-目标：形成整体开发方案。
+Goal: form the overall development plan.
 
-工作内容：
+Work content:
 
-- 阅读项目结构。
-- 分析现有技术栈。
-- 读取相关 SEK Engineering Rules。
-- 分析现有架构和约束。
-- 识别需要实现的 Features。
-- 分析 Feature 之间的关系和依赖。
-- 确定建议的实施顺序。
+- Read the project structure.
+- Analyze the existing tech stack.
+- Read the relevant SEK Engineering Rules.
+- Analyze the existing architecture and constraints.
+- Identify the Features to implement.
+- Analyze relationships and dependencies between Features.
+- Determine the suggested implementation order.
 
-Output：
+Output:
 
 `code-plan.md`
 
-Exit Criteria：
+Exit Criteria:
 
-- 开发目标明确。
-- Feature 划分合理。
-- 技术方向明确。
-- Feature 之间的依赖关系明确。
-- 没有与已确认需求冲突的方案。
+- The development goal is clear.
+- The Feature breakdown is reasonable.
+- The technical direction is clear.
+- Dependencies between Features are clear.
+- There is no plan that conflicts with confirmed requirements.
 
 ### Stage 3: Feature Specification
 
 **Role:** Spec Writer
 
-目标：将每个 Feature 定义为独立、可验证的功能规范。
+Goal: define each Feature as an independent, verifiable functional specification.
 
-基本原则：
+Basic principle:
 
 **One Feature = One Spec**
 
-每个 Feature 必须有自己的 Spec。
+Each Feature must have its own Spec.
 
-Spec 至少包含：
+A Spec includes at least:
 
 - Feature Goal
 - Scope
@@ -358,14 +358,14 @@ Spec 至少包含：
 - User Stories
 - Functional Requirements
 - Business Rules
-- Data / API Requirements（适用时）
+- Data / API Requirements (when applicable)
 - Error Handling
 - Acceptance Criteria
 - Dependencies
 - Technical Constraints
 - Open Questions
 
-Output：
+Output:
 
 ```text
 features/
@@ -375,27 +375,27 @@ features/
         spec.md
 ```
 
-Exit Criteria：
+Exit Criteria:
 
-- Feature 的目标明确。
-- 功能行为明确。
-- 业务规则明确。
-- 验收标准可验证。
-- 不存在未经处理的关键冲突。
+- The Feature goal is clear.
+- The functional behavior is clear.
+- The business rules are clear.
+- The acceptance criteria are verifiable.
+- No critical conflict remains unresolved.
 
 ### Stage 4: Ticket Decomposition
 
 **Role:** Task Planner
 
-目标：将 Feature Spec 拆分成可以独立执行的开发任务。
+Goal: split each Feature Spec into development tasks that can be executed independently.
 
-基本原则：
+Basic principle:
 
 **One Spec = N Tickets**
 
-Ticket 不是简单的 TODO，而是一个具有明确范围和验收标准的开发工作单元。
+A Ticket is not a simple TODO. It is a unit of development work with a clear scope and acceptance criteria.
 
-Ticket 至少包含：
+A Ticket includes at least:
 
 - Ticket ID
 - Parent Feature
@@ -409,9 +409,9 @@ Ticket 至少包含：
 - Acceptance Criteria
 - Completion Criteria
 
-TDD 可以作为 Ticket 的实施策略。
+TDD can serve as the implementation strategy for a Ticket.
 
-根据任务性质，Agent 可以提出：
+Depending on the nature of the task, the Agent can propose:
 
 ```text
 RED
@@ -421,9 +421,9 @@ GREEN
 REFACTOR
 ```
 
-但不强制所有 Ticket 都采用完全相同的 TDD 流程。
+However, not every Ticket is required to follow the exact same TDD process.
 
-Output：
+Output:
 
 ```text
 features/
@@ -434,22 +434,22 @@ features/
             T002-xxx.md
 ```
 
-Exit Criteria：
+Exit Criteria:
 
-- Spec 中的重要需求都有对应 Ticket 或明确处理方式。
-- Ticket 的工作范围清晰。
-- Ticket 验收标准符合 Spec。
-- Ticket 依赖关系完整。
-- 不存在循环依赖。
-- Ticket 可以被后续 Coding Agent 理解和执行。
+- Every important requirement in the Spec has a corresponding Ticket or an explicit way of handling it.
+- The scope of each Ticket is clear.
+- Ticket acceptance criteria match the Spec.
+- Ticket dependencies are complete.
+- There are no circular dependencies.
+- A later Coding Agent can understand and execute each Ticket.
 
 ### Stage 5: Consistency Check
 
 **Role:** Plan Reviewer
 
-目标：检查整个 Planning Workspace 是否一致。
+Goal: check whether the entire Planning Workspace is consistent.
 
-检查关系：
+Relationships to check:
 
 ```text
 Requirement
@@ -461,26 +461,26 @@ Feature Specs
 Tickets
 ```
 
-重点检查：
+Key checks:
 
-1. Requirement 是否被完整覆盖。
-2. Code Plan 是否引入未经确认的业务需求。
-3. Feature 是否覆盖 Code Plan 中的功能范围。
-4. Spec 是否准确描述 Feature。
-5. Ticket 是否覆盖重要 Spec 要求。
-6. Ticket 是否超出 Spec 定义的范围。
-7. 依赖关系是否完整。
-8. 是否存在循环依赖。
-9. 是否存在未解决的关键问题。
-10. 验收标准是否前后一致。
+1. Whether the Requirement is fully covered.
+2. Whether the Code Plan introduces business requirements that were not confirmed.
+3. Whether the Features cover the functional scope in the Code Plan.
+4. Whether each Spec accurately describes its Feature.
+5. Whether the Tickets cover the important Spec requirements.
+6. Whether any Ticket goes beyond the scope defined by its Spec.
+7. Whether the dependencies are complete.
+8. Whether there are circular dependencies.
+9. Whether there are unresolved key issues.
+10. Whether the acceptance criteria are consistent across documents.
 
-Output：
+Output:
 
 - Consistency Report
 - Issues
 - Suggested Fixes
 
-最终由用户审核并批准。
+The user makes the final review and approval.
 
 ---
 
@@ -488,7 +488,7 @@ Output：
 
 ### Strict Mode
 
-每个主要阶段完成后必须经过用户确认。
+The user must confirm after each major stage completes.
 
 | Stage | Approval |
 |---|---|
@@ -498,58 +498,58 @@ Output：
 | Ticket Decomposition | Required |
 | Final Review | Required |
 
-未通过 Gate，不允许进入下一阶段。
+The next stage is not allowed to begin until the Gate passes.
 
 ### Adaptive Mode
 
-允许连续执行多个阶段。
+Multiple stages can run in a row.
 
-但以下情况必须请求用户确认：
+However, the user must be asked to confirm in these cases:
 
-- 需求存在重要歧义。
-- Agent 需要做影响业务行为的决定。
-- 需要改变已经批准的需求。
-- 发现重要技术约束导致原方案不可行。
-- 需要改变 Feature 范围。
-- 最终 Development Ready 审批。
+- The requirement has important ambiguities.
+- The Agent needs to make a decision that affects business behavior.
+- An approved requirement needs to change.
+- An important technical constraint makes the original plan infeasible.
+- The Feature scope needs to change.
+- Final Development Ready approval.
 
 ---
 
 ## 7. Change Management
 
-已经批准的 Spec 不允许被 Agent 静默修改。
+The Agent must not silently modify an approved Spec.
 
-如果后续发现：
+If the following is found later:
 
-- 新的业务需求。
-- 原有需求遗漏。
-- 技术方案不可行。
-- Feature 边界需要调整。
-- 验收标准需要修改。
+- A new business requirement.
+- A missing original requirement.
+- An infeasible technical approach.
+- The Feature boundary needs adjustment.
+- The acceptance criteria need to change.
 
-Agent 必须提出 Change Proposal。
+The Agent must submit a Change Proposal.
 
-Change Proposal 至少说明：
+A Change Proposal states at least:
 
-1. 修改原因。
-2. 修改内容。
-3. 影响的 Feature。
-4. 影响的 Spec。
-5. 影响的 Tickets。
-6. 依赖关系是否变化。
-7. 是否需要重新审核。
+1. The reason for the change.
+2. The content of the change.
+3. The affected Features.
+4. The affected Specs.
+5. The affected Tickets.
+6. Whether the dependencies change.
+7. Whether re-review is needed.
 
-用户确认后才能更新已批准的产物。
+Approved artifacts can be updated only after the user confirms.
 
-对于没有受到影响的 Feature 和 Tickets，不需要全部重新执行。
+Features and Tickets that are not affected do not need to be fully re-executed.
 
 ---
 
 ## 8. Planning Workspace
 
-Planning Workspace 用于保存 Workflow 的执行状态和文档。
+The Planning Workspace stores the Workflow's execution state and documents.
 
-初步目录设计：
+Initial directory design:
 
 ```text
 .sek/
@@ -577,34 +577,34 @@ Planning Workspace 用于保存 Workflow 的执行状态和文档。
             dependencies.yaml
 ```
 
-说明：
+Notes:
 
-- `requirement.md`：原始需求和确认记录。
-- `code-plan.md`：总体开发计划。
-- `features/`：Feature Specs 和 Tickets。
-- `reports/`：阶段检查和一致性报告。
-- `metadata/`：Workflow 状态和依赖关系。
+- `requirement.md`: the original requirement and confirmation records.
+- `code-plan.md`: the overall development plan.
+- `features/`: Feature Specs and Tickets.
+- `reports/`: stage checks and the consistency report.
+- `metadata/`: Workflow state and dependencies.
 
-具体目录和元数据格式在后续技术设计阶段确定。
+The exact directory and metadata formats are decided in the later technical design stage.
 
 ### Workflow Persistence
 
-必须支持：
+It must support:
 
-- 中断后恢复。
-- 查看当前执行阶段。
-- 查看已完成阶段。
-- 查看待审核内容。
-- 继续执行未完成阶段。
-- 修改某个 Feature 后，只重新检查受影响的内容。
+- Recovery after interruption.
+- Viewing the current execution stage.
+- Viewing completed stages.
+- Viewing content awaiting review.
+- Continuing unfinished stages.
+- After a Feature is modified, re-checking only the affected content.
 
 ---
 
 ## 9. Integration with SEK Engineering Knowledge
 
-Task Definition Workflow 应当使用 SEK 已有的 Engineering Knowledge。
+The Task Definition Workflow should use SEK's existing Engineering Knowledge.
 
-主要包括：
+It mainly includes:
 
 ```text
 SEK
@@ -624,27 +624,27 @@ SEK
 └── metrics/
 ```
 
-Workflow 执行时：
+When the Workflow runs:
 
-1. 读取项目当前使用的 Engineering Rules。
-2. 读取相关技术栈规则。
-3. 根据项目上下文分析技术约束。
-4. 在 Code Plan 和 Implementation Guidance 中使用这些信息。
-5. 在一致性检查阶段验证方案是否违反工程规范。
+1. Read the Engineering Rules the project currently uses.
+2. Read the relevant tech stack rules.
+3. Analyze technical constraints based on the project context.
+4. Use this information in the Code Plan and Implementation Guidance.
+5. In the consistency check stage, verify whether the plan violates engineering standards.
 
-重要边界：
+Important boundary:
 
-**Engineering Rules 约束工程实现方式，不应该擅自改变用户定义的业务需求。**
+**Engineering Rules constrain how the implementation is done. They must not change the user's business requirements on their own.**
 
-如果业务需求与工程规则冲突，Agent 必须显式报告。
+If a business requirement conflicts with an engineering rule, the Agent must report it explicitly.
 
 ---
 
 ## 10. Architecture Concept
 
-当前设计采用 Workflow Orchestration，而不是 Multi-Agent System。
+The current design uses Workflow Orchestration, not a Multi-Agent System.
 
-概念结构：
+Conceptual structure:
 
 ```text
                   User
@@ -689,39 +689,39 @@ Workflow 执行时：
           Development Ready
 ```
 
-这里的 Stage Engine 是 Workflow 的执行和编排逻辑，不意味着我们要开发一个新的 LLM Agent。
+The Stage Engine here is the execution and orchestration logic of the Workflow. It does not mean we are building a new LLM Agent.
 
-实际执行、理解、分析、文档生成等工作仍由现有 Coding Agent 完成。
+The actual execution, understanding, analysis, and document generation are still done by the existing Coding Agent.
 
 ---
 
 ## 11. MVP Scope
 
-第一版优先实现 Task Definition Workflow。
+The first version prioritizes the Task Definition Workflow.
 
 ### Must Have
 
-- 支持 `/sek-task-definition` 启动。
-- 支持 Strict / Adaptive 两种模式。
-- 支持自然语言输入。
-- 支持 Markdown / PRD 输入。
-- 支持 Requirement 理解和澄清。
-- 支持 Code Plan 生成。
-- 支持 Feature Spec 生成。
-- 支持 Ticket 拆分。
-- 支持依赖分析。
-- 支持一致性检查。
-- 支持 Human Approval。
-- 支持 Planning Workspace 持久化和恢复。
+- Support starting with `/sek-task-definition`.
+- Support both Strict and Adaptive modes.
+- Support natural language input.
+- Support Markdown / PRD input.
+- Support requirement understanding and clarification.
+- Support Code Plan generation.
+- Support Feature Spec generation.
+- Support Ticket decomposition.
+- Support dependency analysis.
+- Support consistency checks.
+- Support Human Approval.
+- Support Planning Workspace persistence and recovery.
 
 ### Not in MVP
 
-- 自己实现 Agent Runtime。
-- 多个独立 Agent 实例之间的通信。
-- 自动执行所有开发 Tickets。
-- 自动提交代码和创建 PR。
-- 完整的团队任务管理平台。
-- 复杂的可视化 Workflow 编辑器。
+- Implementing our own Agent Runtime.
+- Communication between multiple independent Agent instances.
+- Automatically executing all development Tickets.
+- Automatically committing code and creating PRs.
+- A complete team task management platform.
+- A complex visual Workflow editor.
 
 ---
 
@@ -747,21 +747,21 @@ Workflow 执行时：
 
 ## 13. Next Design Step
 
-下一阶段不急着讨论代码实现。
+The next stage does not rush into discussing code implementation.
 
-先进一步定义每个 Stage 的执行规范。
+First, define the execution specification for each Stage in more detail.
 
-每个 Stage 需要明确：
+Each Stage needs to specify:
 
-1. Input：需要什么输入？
-2. Context：需要读取哪些项目上下文和 Rules？
-3. Role：Agent 扮演什么职责？
-4. Skill：具体执行什么工作？
-5. Output：生成什么产物？
-6. Verification：如何检查产物质量？
-7. Exit Criteria：什么条件下允许进入下一阶段？
-8. Human Gate：是否需要用户批准？
+1. Input: what input is needed?
+2. Context: which project context and Rules need to be read?
+3. Role: what responsibility does the Agent play?
+4. Skill: what specific work is performed?
+5. Output: what artifacts are produced?
+6. Verification: how is artifact quality checked?
+7. Exit Criteria: under what conditions can the next stage begin?
+8. Human Gate: does the user need to approve?
 
-最终形成一套可复用的 Stage Definition。
+The end result is a reusable set of Stage Definitions.
 
-这套 Stage Definition 将成为 Strict 和 Adaptive 两种 Workflow 的共同基础。
+This set of Stage Definitions will be the common foundation for both the Strict and Adaptive Workflows.
