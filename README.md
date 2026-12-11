@@ -46,6 +46,7 @@ Load order is the reading sequence, not the authority ranking. When two rules di
   - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-style.md`: general engineering rules.
   - `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
 - `skills/`: workflows an agent loads when the task calls for one. `skills/task-definition/` turns a requirement into an approved, traceable plan under `.sek/planning/`. `skills/code-review/` runs a pull request review against the team's standards. `skills/verify-log-hygiene/` checks that error logs carry the request ID and no request payload.
+- `benchmark/`: tooling that measures a skill against fixed cases. `benchmark/task-definition/` drives the planning workflow through a simulated user and grades the result. Not a rule and not part of the CLI.
 - `src/sek/`: the Python CLI that installs rules and skills, refreshes the cache, and publishes specs and tickets.
 - `tools/`: maintenance tooling for this repository, not rules for projects: `tools/metrics/` for token counts, `tools/lint/` for the rule and skill check, and `tools/validate-rules/` for rule validation.
 - `examples/`: a complete planning workspace produced by the task-definition skill, kept as documentation.
@@ -284,6 +285,12 @@ sek/
 │   │   └── references/
 │   └── verify-log-hygiene/
 │       └── SKILL.md
+├── benchmark/
+│   └── task-definition/
+│       ├── README.md
+│       ├── cases/
+│       ├── principal/
+│       └── runner/
 ├── tools/
 │   ├── metrics/
 │   │   ├── README.md
