@@ -1,0 +1,11 @@
+id: rename-api-field
+title: Rename an API field across clients
+stack: go
+mode: strict
+stop_at: tickets
+expected:
+  features_min: 3
+  features_max: 4
+  tickets_min: 4
+  tickets_max: 8
+  open_questions_min: 0
