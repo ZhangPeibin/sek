@@ -38,7 +38,7 @@ stages:
   - id: ticket-breakdown
     name: Ticket Breakdown
     reference: references/stage-4-ticket-breakdown.md
-    input: specs/
+    input: [code-plan.md, specs/]
     output: tickets/
     approval: required
   - id: consistency-check
@@ -61,4 +61,6 @@ modes:
     approval: key-decisions-and-final
     stop_conditions:
       - a second feature appears
-      - an unconfirmed business decision blocks progress
+      - work spans several existing features
+      - an unconfirmed business decision changes scope
+      - a cross-cutting refactor is needed
