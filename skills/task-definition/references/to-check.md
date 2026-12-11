@@ -60,6 +60,14 @@ Development Ready requires all three:
 2. Every advisory has a recorded decision.
 3. The report is approved.
 
+When all three hold, close the workspace:
+
+1. Set `status: done` in `metadata/workflow.yaml`.
+2. Show the workspace path, the artifact counts, and the report path.
+3. Name implementation as the next step, then stop. Do not start it.
+
+When a condition fails, say which one and what would close it. The workflow is not done.
+
 ## Rules
 
 - Structural findings block: a missing artifact, a broken link, a cycle, a Ticket outside its Spec, an uncovered requirement or acceptance criterion.

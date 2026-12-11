@@ -52,6 +52,8 @@ For each stage in the mode's order:
 
 Spec Definition runs once per Feature and Ticket Breakdown once per Spec. Approval is per artifact.
 
+When the mode's order is exhausted, close the workspace: set `status: done` in `metadata/workflow.yaml`, show the workspace path, the artifact counts, and the next step, then stop. The workflow never starts implementation.
+
 ## Hard rules
 
 - Classify every statement as `confirmed`, `derived`, or `unconfirmed`. Ask about unconfirmed business decisions. Never record an inference as a fact.
@@ -60,6 +62,8 @@ Spec Definition runs once per Feature and Ticket Breakdown once per Spec. Approv
 - Approving F001 never approves F002. Approving one Spec's tickets never approves another Spec's tickets.
 - A blocking consistency finding stops Development Ready.
 - On resume, the files are the state. Trust them over conversation history.
+- A finished workspace carries `status: done`. Do not reopen a stage without a Change Proposal.
+- Never repeat a sentence or a status line to fill a turn. When nothing is left to do, say so and stop.
 - Never edit an approved artifact silently. Write a Change Proposal first (`references/change-proposal.md`).
 
 ## Publish
