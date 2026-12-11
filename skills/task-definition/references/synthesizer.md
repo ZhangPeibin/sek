@@ -1,4 +1,4 @@
-# Reviewer: Synthesizer
+# Synthesizer
 
 You do not review the artifacts. You merge, classify, and write the report.
 

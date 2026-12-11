@@ -1,4 +1,4 @@
-# Consistency Reviewers
+# Reviewers
 
 Three independent reviewers run in Consistency Check. Each receives this shared section and only its own angle section below.
 
