@@ -8,7 +8,7 @@ Runs on every pull request and fails on a cheap, objective defect:
 - a relative link, or a `references/` or `assets/` path, that does not exist
 - the mandatory file not linked from the root README
 - a stage reference in `workflow.yaml` that does not exist, or a stage file
-  that no stage references
+  that no stage references, when the skill has a `workflow.yaml`
 - a template in `assets/` that no stage reference mentions
 - a reference file that no other file mentions
 - a `SKILL.md` without `name` or `description` in its frontmatter
@@ -171,9 +171,7 @@ def check_skill(skill: Path) -> list[str]:
         return [f"{relative}: missing SKILL.md"]
     problems.extend(check_frontmatter(skill_file))
 
-    if not workflow.is_file():
-        problems.append(f"{relative}: missing workflow.yaml")
-    else:
+    if workflow.is_file():
         references, stages = stage_references(workflow)
         if not references or not stages:
             problems.append(f"{workflow.relative_to(ROOT)}: no stages found")

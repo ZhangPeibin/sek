@@ -26,7 +26,6 @@ A project's `AGENTS.md` loads these rules in a fixed order:
     |     ├── rules/team/git.md
     |     ├── rules/team/security.md
     |     ├── rules/team/testing.md
-    |     ├── rules/team/code-review.md
     |     └── rules/team/code-style.md
     |
     |-- Current project stack
@@ -44,9 +43,9 @@ Load order is the reading sequence, not the authority ranking. When two rules di
 
 - `rules/`: the reusable rules an agent applies to a project's diff.
   - `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
-  - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-review.md`, `rules/team/code-style.md`: general engineering rules.
+  - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-style.md`: general engineering rules.
   - `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
-- `skills/`: planning skills an agent loads inside a project. `skills/task-definition/` turns a requirement into an approved, traceable plan under `.sek/planning/`.
+- `skills/`: workflows an agent loads when the task calls for one. `skills/task-definition/` turns a requirement into an approved, traceable plan under `.sek/planning/`. `skills/code-review/` runs a pull request review against the team's standards.
 - `src/sek/`: the Python CLI that installs rules and skills, refreshes the cache, and publishes specs and tickets.
 - `tools/`: maintenance tooling for this repository, not rules for projects: `tools/metrics/` for token counts, `tools/lint/` for the rule and skill check, and `tools/validate-rules/` for rule validation.
 - `examples/`: a complete planning workspace produced by the task-definition skill, kept as documentation.
@@ -161,7 +160,7 @@ sek setup --agent opencode --stack go
 sek setup --team-only
 ```
 
-It installs the skill once per user and the rules into the current project. The two steps remain separate commands; `setup` is the shortcut.
+It installs the skills once per user and the rules into the current project. The two steps remain separate commands; `setup` is the shortcut.
 
 ### Skills
 
@@ -174,7 +173,7 @@ sek skills list
 sek skills uninstall                        # remove the copy, links, and state
 ```
 
-The canonical copy is `~/.agents/skills/task-definition/`. It includes `SKILL.md`, `workflow.yaml`, `references/`, and `assets/`, so the skill works without a project import.
+The canonical copy is `~/.agents/skills/<skill>/`. A skill folder includes `SKILL.md` and, when it needs them, `workflow.yaml`, `references/`, and `assets/`, so it works without a project import.
 
 Links go into the host directories that exist:
 
@@ -272,6 +271,8 @@ sek/
 │   └── workflows/
 │       └── rules-lint.yml
 ├── skills/
+│   ├── code-review/
+│   │   └── SKILL.md
 │   └── task-definition/
 │       ├── SKILL.md
 │       ├── workflow.yaml
@@ -313,7 +314,6 @@ sek/
 │   ├── team/
 │   │   ├── ai-engineering-rules.md
 │   │   ├── git.md
-│   │   ├── code-review.md
 │   │   ├── code-style.md
 │   │   ├── security.md
 │   │   └── testing.md
@@ -370,7 +370,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). In short: open a pull request, keep the
 
 ## Contributing
 
-All changes arrive through pull requests. Branch names and commit messages follow [`rules/team/git.md`](rules/team/git.md). Review follows [`rules/team/code-review.md`](rules/team/code-review.md).
+All changes arrive through pull requests. Branch names and commit messages follow [`rules/team/git.md`](rules/team/git.md). Review follows the `code-review` skill in [`skills/code-review/SKILL.md`](skills/code-review/SKILL.md).
 
 ## Versions
 
