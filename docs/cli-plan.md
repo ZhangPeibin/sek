@@ -329,7 +329,7 @@ sek skills uninstall
 Behavior:
 
 - Canonical copy at `~/.agents/skills/task-definition/`, with `workflow.yaml` beside `SKILL.md`.
-- Symlink into the detected agent directories: `~/.claude/skills/`, `~/.codex/skills/`, `~/.opencode/skills/`, `~/.cursor/skills/`.
+- Symlink into the detected agent directories: `~/.claude/skills/`, `~/.codex/skills/`, `~/.config/opencode/skills/`, `~/.cursor/skills/`.
 - `--agent` chooses the hosts; `all` creates every host directory. Without it, detect by the existence of the host's home directory.
 - `--copy` copies instead of symlinking.
 - State is `~/.sek/skills.json`.

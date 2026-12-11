@@ -17,7 +17,7 @@ CANONICAL = Path(".agents") / "skills"
 HOSTS = {
     "claude-code": ".claude",
     "codex": ".codex",
-    "opencode": ".opencode",
+    "opencode": ".config/opencode",
     "cursor": ".cursor",
 }
 

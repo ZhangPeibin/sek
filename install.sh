@@ -37,4 +37,4 @@ uv tool install --upgrade --force --python 3.12 "$spec"
 echo
 echo "SEK is installed. Next:"
 echo "  sek update"
-echo "  cd your/project && sek import"
+echo "  cd your/project && sek setup"

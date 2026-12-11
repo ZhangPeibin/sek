@@ -13,7 +13,7 @@ def prepare(cli: Runner, remote: Path) -> None:
 
 
 def test_install_links_detected_agent(cli: Runner, remote: Path) -> None:
-    (cli.home / ".opencode").mkdir()
+    (cli.home / ".config" / "opencode").mkdir(parents=True)
     prepare(cli, remote)
     assert cli.run("skills", "install") == 0
 
@@ -21,15 +21,15 @@ def test_install_links_detected_agent(cli: Runner, remote: Path) -> None:
     assert skill.is_file()
     assert (skill.parent / "workflow.yaml").is_file()
 
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     assert link.is_symlink()
-    assert os.readlink(link) == "../../.agents/skills/task-definition"
+    assert os.readlink(link) == "../../../.agents/skills/task-definition"
 
 
 def test_install_all_agents(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "all") == 0
-    for host in (".claude", ".codex", ".opencode", ".cursor"):
+    for host in (".claude", ".codex", ".config/opencode", ".cursor"):
         link = cli.home / host / "skills" / "task-definition"
         assert link.is_symlink()
 
@@ -37,7 +37,7 @@ def test_install_all_agents(cli: Runner, remote: Path) -> None:
 def test_install_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     assert link.is_dir() and not link.is_symlink()
     assert (link / "SKILL.md").is_file()
     state = json.loads((cli.home / ".sek" / "skills.json").read_text())
@@ -91,7 +91,7 @@ def test_uninstall_removes_install(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode") == 0
     canonical = cli.home / ".agents" / "skills" / "task-definition"
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     state = cli.home / ".sek" / "skills.json"
     assert canonical.is_dir() and link.is_symlink() and state.is_file()
 
@@ -99,7 +99,7 @@ def test_uninstall_removes_install(cli: Runner, remote: Path) -> None:
     assert not canonical.exists()
     assert not link.exists() and not link.is_symlink()
     assert not state.exists()
-    assert not (cli.home / ".opencode" / "skills").exists()
+    assert not (cli.home / ".config" / "opencode" / "skills").exists()
 
 
 def test_uninstall_without_install(cli: Runner) -> None:
@@ -109,7 +109,7 @@ def test_uninstall_without_install(cli: Runner) -> None:
 def test_uninstall_refuses_modified_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
     assert cli.run("skills", "uninstall") == 3
     assert (link / "SKILL.md").read_text(encoding="utf-8") == "edited\n"
@@ -125,7 +125,7 @@ def test_reinstall_replaces_managed_install(cli: Runner, remote: Path) -> None:
     assert cli.run("skills", "reinstall", "--agent", "opencode") == 0
     assert (canonical / "SKILL.md").is_file()
     assert not canonical.is_symlink()
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     assert link.is_symlink()
 
 
@@ -157,7 +157,7 @@ def test_reinstall_force_replaces_foreign_path(cli: Runner, remote: Path) -> Non
 def test_reinstall_force_removes_modified_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
     (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
 
     assert cli.run("skills", "reinstall", "--agent", "opencode", "--copy") == 3

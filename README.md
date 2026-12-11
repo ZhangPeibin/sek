@@ -4,63 +4,134 @@
 
 An engineering workflow and governance system for AI coding agents.
 
-## What problem this repository solves
+SEK gives an agent one place to read the rules a project follows, the planning
+workflow a change goes through, and the CLI that installs both. Rules and skills
+are versioned here as a whole; project business rules stay in the project.
 
-Each project used to carry its own copy of "how we review code", "how we wrap Go errors", and "where Flutter state lives". The copies drifted, so an agent moving between projects followed different rules for the same task. This repository is the single source an agent reads.
+## Contents
 
-Planning drifts the same way. Every project invents its own requirement format, spec template, and definition of ready. `skills/task-definition/` turns that into one workflow with fixed artifacts and recorded approvals.
+- [Why this repository exists](#why-this-repository-exists)
+- [Quick start](#quick-start)
+- [How rules load](#how-rules-load)
+- [Precedence](#precedence)
+- [CLI](#cli)
+- [Repository layout](#repository-layout)
+- [Skills](#skills)
+- [Stack expectations](#stack-expectations)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Versions](#versions)
+- [Decisions](#decisions)
 
-Project business logic stays in the project.
+## Why this repository exists
 
-## Load order
+Each project used to carry its own copy of "how we review code", "how we wrap Go
+errors", and "where Flutter state lives". The copies drifted, so an agent moving
+between projects followed different rules for the same task. This repository is
+the single source an agent reads.
 
-A project's `AGENTS.md` loads these rules in a fixed order:
+Planning drifts the same way. Every project invents its own requirement format,
+spec template, and definition of ready. `skills/task-definition/` turns that into
+one workflow with fixed artifacts and recorded approvals.
 
-```text
-<project>/AGENTS.md
-    |
-    |-- Mandatory
-    |     └── rules/team/ai-engineering-rules.md
-    |
-    |-- General engineering
-    |     ├── rules/team/git.md
-    |     ├── rules/team/security.md
-    |     ├── rules/team/testing.md
-    |     └── rules/team/code-style.md
-    |
-    |-- Current project stack
-          └── rules/tech/<stack>/
-                ├── architecture.md
-                ├── error-handling.md
-                └── testing.md
+## Quick start
+
+Requirements: `git`, plus Python 3.11 or newer. The install script installs
+`uv` when it is missing and uses that `uv` to provide Python.
+
+```sh
+# Once per machine.
+curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
+sek update
+
+# Once per project.
+cd your-project
+sek setup
 ```
 
-Read the mandatory file first, then the general rules, then the directory for the stack in use. Read only the files the task needs and apply them to the current diff.
+`sek update` downloads the rules into `~/.sek/cache`. `sek setup` installs the
+skills once per user, then imports the project's rules into `.sek/rules/` and
+adds one managed block to `AGENTS.md`. The project's own instructions stay
+outside that block. If `sek` is not found afterward, open a new shell so the
+installer's `PATH` change takes effect.
 
-Load order is the reading sequence, not the authority ranking. When two rules disagree, resolve it with [Precedence](#precedence) below.
+## How rules load
 
-## What belongs here
+`sek rules install` imports the team rules and one stack's rules, then records
+them in the project's managed `AGENTS.md` block:
 
-- `rules/`: the reusable rules an agent applies to a project's diff.
-  - `rules/team/ai-engineering-rules.md`: mandatory for every project, read before any other rule.
-  - `rules/team/git.md`, `rules/team/security.md`, `rules/team/testing.md`, `rules/team/code-style.md`: general engineering rules.
-  - `rules/tech/`: rules for one stack, in `rules/tech/go/`, `rules/tech/flutter/`, `rules/tech/python/`, `rules/tech/react/`, and `rules/tech/rust/`.
-- `skills/`: workflows an agent loads when the task calls for one. `skills/task-definition/` turns a requirement into an approved, traceable plan under `.sek/planning/`. `skills/code-review/` runs a pull request review against the team's standards. `skills/verify-log-hygiene/` checks that error logs carry the request ID and no request payload.
-- `benchmark/`: tooling that measures a skill against fixed cases. `benchmark/task-definition/` drives the planning workflow through a simulated user and grades the result. Not a rule and not part of the CLI.
-- `src/sek/`: the Python CLI that installs rules and skills, refreshes the cache, and publishes specs and tickets.
-- `tools/`: maintenance tooling for this repository, not rules for projects: `tools/metrics/` for token counts, `tools/lint/` for the rule and skill check, and `tools/validate-rules/` for rule validation.
-- `examples/`: a complete planning workspace produced by the task-definition skill, kept as documentation.
-- `docs/`: the CLI specification, the planning workflow design, and agent-facing rules for working in this repository.
+```text
+<project>/
+├── AGENTS.md                       # one managed block, other content preserved
+└── .sek/
+    ├── manifest.json               # source commit, stacks, files, hashes
+    └── rules/
+        ├── team/
+        │   ├── ai-engineering-rules.md   # mandatory, read first
+        │   ├── git.md
+        │   ├── security.md
+        │   ├── testing.md
+        │   └── code-style.md
+        └── tech/<stack>/            # architecture, error handling, testing,
+                                     # and stack-specific rules
+```
 
-Project-specific business rules stay in the project's own repository. Agent adapters and the MCP server come in later milestones.
+An agent working in the project follows this sequence:
+
+1. Read `rules/team/ai-engineering-rules.md`.
+2. Read the general team rules.
+3. Read `rules/tech/<stack>/` for the stack in use.
+4. Read the project's own instructions last, because they can add requirements.
+5. Apply the rules to the current diff. When a project constraint prevents a
+   rule, say so instead of ignoring it.
+
+Read only the files the task needs. Load order is the reading sequence, not the
+authority ranking; when two rules disagree, use the order in
+[Precedence](#precedence).
+
+## Precedence
+
+When rules disagree, apply them in this order:
+
+1. Team security rules in [`rules/team/security.md`](rules/team/security.md),
+   unless the team records an explicit security review that approves an
+   exception.
+2. A project constraint the team has agreed on.
+3. Other team rules in `rules/team/`, including
+   [`rules/team/ai-engineering-rules.md`](rules/team/ai-engineering-rules.md).
+4. Technology rules in `rules/tech/`.
+
+A project constraint cannot override a security rule by itself. If a project
+needs an exception, stop and get an explicit security review, then record the
+decision in the project repository. A constraint is not permission to commit a
+secret, skip authorization, or weaken input validation.
+
+When a project constraint conflicts with a non-security team rule, follow the
+project constraint and record the conflict in the project repository. If the
+conflict shows the rule is wrong, open a pull request here.
 
 ## CLI
 
-`sek` keeps a local rules cache, installs the skills once per machine, imports the applicable rules into each project, and publishes specs and tickets.
+`sek` keeps a local rules cache, installs the skills once per user, imports the
+applicable rules into each project, and publishes specs and tickets.
+
+| Command | Purpose |
+|---|---|
+| `sek update` | Refresh `~/.sek/cache` from the configured repository. |
+| `sek setup` | Install skills, then import rules into the current project. |
+| `sek rules install` | Import rules into the current project. |
+| `sek rules list` | List cached team rules and stacks. |
+| `sek skills install` | Install the skills once per user and link them into agent directories. |
+| `sek skills list` | List installed skills. |
+| `sek skills reinstall` | Remove what SEK installed, then install again. |
+| `sek skills uninstall` | Remove the canonical copy, links, and state. |
+| `sek publish github` | Mirror specs and tickets as GitHub issues. |
+| `sek version` | Print the CLI version. |
 
 ### Install
 
-The install script installs `uv` when missing, then installs the CLI:
+The install script installs `uv` when missing, removes an older package named
+`sek` if present, and installs the CLI:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
@@ -93,37 +164,35 @@ pipx install sek-cli
 pip install --user sek-cli
 ```
 
-The CLI requires Python 3.11 or newer and the system `git`.
-
-If an earlier install used the `sek` distribution name, rerun the installer. It removes that package and replaces the `sek` executable automatically. To do it by hand:
+To upgrade after an earlier install, rerun the installer or run
+`uv tool upgrade sek-cli`. If an earlier install used the `sek` distribution
+name, the installer replaces it automatically. To do it by hand:
 
 ```sh
 uv tool uninstall sek
 uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 ```
 
-### Use
+### Refresh the cache
 
 ```sh
-sek update                 # refresh ~/.sek/cache from the configured repository
-cd your-project
-sek setup                  # install skills once, then import this project's rules
-sek rules install          # rules only
-sek rules list             # show cached team rules and stacks
-sek rules list --stack go  # show the Go subset
-sek skills install         # skills only
-sek publish github         # mirror specs and tickets as GitHub issues
-sek version
+sek update
 ```
 
-`sek rules install` flags:
+`sek update` fetches `rules_repo` at `rules_ref` and records the commit in
+`~/.sek/metadata.json`. The rules land in `~/.sek/cache`. It creates
+`~/.sek/config.toml` on first use.
+
+### Import rules
 
 ```sh
-sek rules install --stack go,rust   # choose stacks explicitly, skip detection
-sek rules install --team-only       # import team rules only, no stack rules
+sek rules install                     # detect the stack
+sek rules install --stack go,rust     # choose stacks explicitly
+sek rules install --team-only         # team rules only, no stack rules
 ```
 
-Without `--stack` or `--team-only`, detection looks for these markers:
+`--stack` and `--team-only` are mutually exclusive. Without either flag,
+detection looks for these markers:
 
 | Stack | Marker |
 |---|---|
@@ -135,35 +204,24 @@ Without `--stack` or `--team-only`, detection looks for these markers:
 
 A plain `package.json` selects no stack.
 
-### What `sek rules install` writes
+`sek rules install` copies rules only. Rules are selected per project by stack,
+so they belong to the project. Skills are the same everywhere, so they install
+once per user.
 
-```text
-your-project/
-├── AGENTS.md                  # one managed block, other content preserved
-└── .sek/
-    ├── manifest.json          # source commit, stacks, imported files, hashes
-    └── rules/
-        ├── team/
-        └── tech/<stack>/
-```
+It makes no network request. A second run with unchanged inputs produces no
+diff. It refuses to overwrite unmanaged files or locally modified managed files,
+and it exits with code 3 instead of guessing.
 
-`sek rules install` copies rules only. Rules are selected per project by stack, so they belong to the project. Skills are the same everywhere, so they install once per user.
-
-`sek rules install` makes no network request. A second run with unchanged inputs produces no diff. It refuses to overwrite unmanaged files or locally modified managed files.
-
-### Setup
-
-`sek setup` runs `sek skills install` and then `sek rules install`:
+### List rules
 
 ```sh
-sek setup
-sek setup --agent opencode --stack go
-sek setup --team-only
+sek rules list
+sek rules list --stack go
 ```
 
-It installs the skills once per user and the rules into the current project. The two steps remain separate commands; `setup` is the shortcut.
+Lists the cached team rules and stacks, optionally limited to one stack.
 
-### Skills
+### Install skills
 
 ```sh
 sek skills install                          # detect agents and link the skills
@@ -173,10 +231,12 @@ sek skills install --copy                   # copy instead of symlink
 sek skills list
 sek skills reinstall                        # remove what sek installed, then install again
 sek skills reinstall --force                # also replace paths sek did not install
-sek skills uninstall                        # remove the copy, links, and state
+sek skills uninstall                        # remove the canonical copy, links, and state
 ```
 
-The canonical copy is `~/.agents/skills/<skill>/`. A skill folder includes `SKILL.md` and, when it needs them, `workflow.yaml`, `references/`, and `assets/`, so it works without a project import.
+The canonical copy is `~/.agents/skills/<skill>/`. A skill folder includes
+`SKILL.md` and, when it needs them, `workflow.yaml`, `references/`, and
+`assets/`, so it works without a project import.
 
 Links go into the host directories that exist:
 
@@ -184,18 +244,38 @@ Links go into the host directories that exist:
 |---|---|
 | Claude Code | `~/.claude/skills/` |
 | Codex | `~/.codex/skills/` |
-| OpenCode | `~/.opencode/skills/` |
+| OpenCode | `~/.config/opencode/skills/` |
 | Cursor | `~/.cursor/skills/` |
 
-State is in `~/.sek/skills.json`. A second install with the same inputs produces no diff. An existing directory that SEK did not create is refused with exit code 3; pass `--copy` when symlinks are not usable.
+State is in `~/.sek/skills.json`. A second install with the same inputs produces
+no diff. An existing directory that SEK did not create is refused with exit code
+3; pass `--copy` when symlinks are not usable.
 
-`sek skills uninstall` removes the canonical copy, every recorded link, and the state file. It refuses with exit code 3 when a copy or a link was changed by hand, so unmanaged edits are never deleted silently.
+`sek skills uninstall` removes the canonical copy, every recorded link, and the
+state file. It refuses with exit code 3 when a copy or a link was changed by
+hand, so unmanaged edits are never deleted silently.
 
-`sek skills reinstall` runs the same removal, then installs every skill in the cache again. `--force` also replaces a path at a skill name that SEK did not install, such as a hand-made symlink, and removes locally modified copies.
+`sek skills reinstall` runs the same removal, then installs every skill in the
+cache again. `--force` also replaces a path at a skill name that SEK did not
+install, such as a hand-made symlink, and removes locally modified copies.
+
+### Set up a project
+
+`sek setup` runs `sek skills install` and then `sek rules install`:
+
+```sh
+sek setup
+sek setup --agent opencode --stack go
+sek setup --team-only
+```
+
+The two steps stay separate commands; `setup` is the shortcut.
 
 ### Publish to GitHub
 
-Plans stay local under `.sek/planning/<requirement>/` by default. The workflow records the choice as `publish: local` or `publish: github` in `metadata/workflow.yaml`.
+Plans stay local under `.sek/planning/<requirement>/` by default. The workflow
+records the choice as `publish: local` or `publish: github` in
+`metadata/workflow.yaml`.
 
 To mirror specs and tickets as GitHub issues:
 
@@ -204,8 +284,10 @@ sek publish github --workspace shared-approval
 sek publish github --workspace shared-approval --dry-run
 ```
 
-- Only `specs/` and `tickets/` are published. The requirement brief, code plan, and consistency report stay local.
-- Files remain the source of truth. Re-running updates the issue bodies; edits made on GitHub are overwritten on the next publish.
+- Only `specs/` and `tickets/` are published. The requirement brief, code plan,
+  and consistency report stay local.
+- Files remain the source of truth. Re-running updates the issue bodies; edits
+  made on GitHub are overwritten on the next publish.
 - Issue numbers are recorded in `.sek/planning/<requirement>/metadata/github.json`.
 - A spec or ticket removed from the workspace closes its issue with a comment.
 - Labels are `sek:spec` and `sek:ticket`; the CLI creates them when missing.
@@ -227,180 +309,129 @@ rules_ref = "main"
 
 | Code | Meaning |
 |---|---|
-| 0 | success |
-| 1 | general error, including usage and configuration errors |
-| 2 | rules cache missing, run `sek update` |
-| 3 | conflict, including malformed `AGENTS.md` markers or an unmanaged file |
+| 0 | Success. |
+| 1 | General error: configuration, a missing `git` or `gh`, or no subcommand. |
+| 2 | Rules cache missing or incomplete (run `sek update`), or invalid command-line arguments. |
+| 3 | Conflict: an unmanaged or locally modified path, a malformed `AGENTS.md` block, or an unsafe symlink. |
 
-### Update the CLI
-
-`sek update` refreshes rules, not the CLI. Upgrade the CLI with `uv tool upgrade sek`, or run the installer again.
-
-### Develop the CLI
-
-```sh
-uv sync
-uv run pytest
-```
-
-The CLI is specified in [`docs/cli-plan.md`](docs/cli-plan.md).
-
-## Precedence
-
-When rules disagree, use this order:
-
-1. Team security rules in [`rules/team/security.md`](rules/team/security.md), unless the team records an explicit security review that approves an exception.
-2. A project constraint that the team has agreed on.
-3. Other team rules in `rules/team/`, including [`rules/team/ai-engineering-rules.md`](rules/team/ai-engineering-rules.md).
-4. Technology rules in `rules/tech/`.
-
-A project constraint cannot override a security rule by itself. If a project needs an exception, stop and get an explicit security review, then record the decision in the project repository. A constraint is not permission to commit a secret, skip authorization, or weaken input validation.
-
-When a project constraint conflicts with a non-security team rule, follow the project constraint and record the conflict in the project repository. If the conflict shows the rule is wrong, open a pull request here.
-
-## Directory structure
+## Repository layout
 
 ```text
 sek/
-├── AGENTS.md
+├── AGENTS.md                  # instructions for agents working on this repository
 ├── README.md
 ├── CONTRIBUTING.md
 ├── CHANGELOG.md
 ├── LICENSE
 ├── install.sh
 ├── pyproject.toml
-├── src/
-│   └── sek/
-├── tests/
-├── .github/
-│   └── workflows/
-│       └── rules-lint.yml
+├── src/sek/                   # the CLI
+├── tests/                     # CLI tests at the entry seam
 ├── skills/
-│   ├── code-review/
-│   │   └── SKILL.md
 │   ├── task-definition/
-│   │   ├── SKILL.md
-│   │   ├── workflow.yaml
-│   │   ├── assets/
-│   │   └── references/
+│   ├── code-review/
 │   └── verify-log-hygiene/
-│       └── SKILL.md
-├── benchmark/
-│   └── task-definition/
-│       ├── README.md
-│       ├── cases/
-│       ├── principal/
-│       └── runner/
+├── rules/
+│   ├── team/
+│   └── tech/{go,flutter,python,react,rust}/
+├── benchmark/task-definition/ # measures the planning skill against fixed cases
 ├── tools/
-│   ├── metrics/
-│   │   ├── README.md
-│   │   ├── token-count.py
-│   │   ├── token-report.md
-│   │   ├── token-report.html
-│   │   └── token-report.json
-│   ├── lint/
-│   │   ├── README.md
-│   │   └── check_rules.py
-│   └── validate-rules/
-│       ├── SKILL.md
-│       ├── rubric.md
-│       ├── task-template.md
-│       ├── adversary.md
-│       └── grader-prompt.md
+│   ├── metrics/               # rule token counts for this repository
+│   ├── lint/                  # rule and skill file checks
+│   └── validate-rules/        # A/B rule regression skill
+├── examples/task-definition/login/   # a complete planning workspace
 ├── docs/
 │   ├── cli-plan.md
 │   ├── agents/
-│   │   ├── domain.md
-│   │   ├── feature-docs.md
-│   │   ├── issue-tracker.md
-│   │   └── worktrees.md
-│   ├── feature/
-│   │   ├── v0.2/
-│   │   ├── v0.3/
-│   │   └── v0.4/
-│   └── verification/          # evaluation reports, created on demand
-├── examples/
-│   └── task-definition/
-│       └── login/
-│           └── .sek/planning/login/
-├── rules/
-│   ├── team/
-│   │   ├── ai-engineering-rules.md
-│   │   ├── git.md
-│   │   ├── code-style.md
-│   │   ├── security.md
-│   │   └── testing.md
-│   └── tech/
-│       ├── go/
-│       │   ├── architecture.md
-│       │   ├── error-handling.md
-│       │   └── testing.md
-│       ├── flutter/
-│       │   ├── architecture.md
-│       │   ├── state-management.md
-│       │   └── testing.md
-│       ├── python/
-│       │   ├── architecture.md
-│       │   ├── error-handling.md
-│       │   └── testing.md
-│       ├── react/
-│       │   ├── component-design.md
-│       │   ├── hooks.md
-│       │   └── testing.md
-│       └── rust/
-│           ├── architecture.md
-│           ├── error-handling.md
-│           └── testing.md
+│   └── feature/{v0.2,v0.3,v0.4,v0.5}/
+└── .github/workflows/rules-lint.yml
 ```
+
+- `rules/` holds what an agent applies to a project's diff. A change to a rule is
+  a change to every project that imports it.
+- `skills/` holds workflows an agent loads when the task calls for one. They
+  install once per user because they do not vary by project.
+- `benchmark/` measures a skill against fixed cases. It is not a rule and not
+  part of the CLI.
+- `src/sek/` holds the CLI. `docs/cli-plan.md` is its specification.
+- `tools/` holds maintenance tooling for this repository, not rules for
+  projects.
 
 There is no `projects/` directory. Project rules live with the project.
 
+## Skills
+
+- `task-definition` turns a requirement into an approved, traceable plan under
+  `.sek/planning/`: a requirement brief, specs, tickets, and recorded approvals.
+- `code-review` reviews a pull request against the team's standards, with
+  parallel reviewers and validated findings.
+- `verify-log-hygiene` checks that error logs carry the request ID and never
+  carry the request body.
+
+Each skill's `SKILL.md` says when to use it. Planning is a separate path: when a
+change needs an approved plan before code, the `task-definition` skill writes its
+artifacts under `.sek/planning/`, and the rules still constrain how the work is
+implemented. `examples/task-definition/login/` shows the artifacts a planning run
+produces.
+
 ## Stack expectations
 
-Each directory under `rules/tech/` holds the rules for one stack. Before review, at minimum:
+Each directory under `rules/tech/` holds the rules for one stack. Before review,
+at minimum:
 
-- Go: `go build ./...`, `go vet ./...`, and `go test ./...` pass.
-- Flutter: `flutter analyze` is clean; widgets do not fetch data; business logic is not in `build`.
-- Python: formatting and linting pass; `pytest` passes; no `except` block swallows an error.
-- React: typecheck and lint pass; no fetch in render; every `useEffect` has correct dependencies.
-- Rust: `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test` pass.
+| Stack | Required |
+|---|---|
+| Go | `go build ./...`, `go vet ./...`, and `go test ./...` pass. |
+| Flutter | `flutter analyze` is clean; widgets do not fetch data; business logic is not in `build`. |
+| Python | Formatting and linting pass; `pytest` passes; no `except` block swallows an error. |
+| React | Typecheck and lint pass; no fetch in render; every `useEffect` has correct dependencies. |
+| Rust | `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test` pass. |
 
-## How an agent uses this repository
+## Development
 
-1. Read `rules/team/ai-engineering-rules.md`.
-2. Read the general team rules.
-3. Read `rules/tech/<stack>/` for the stack in use.
-4. Read the project's own rules last, because they can override.
-5. Apply the rules to the current diff. When a project constraint prevents a rule, say so instead of ignoring it.
+```sh
+uv sync
+uv run pytest
+python3 tools/lint/check_rules.py
+```
 
-Planning is a separate path. When a change needs an approved plan before code, the `task-definition` skill takes over and writes its artifacts under `.sek/planning/`. The rules above still constrain how the work is implemented.
-
-Every rule is a direct instruction ("Do X", "Do not do Y") so the agent can follow it without guessing. A rule that needs human interpretation, organizational context, or a follow-up question is a defect; fix it before merging.
-
-## How to add or change a rule
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md). In short: open a pull request, keep the rule specific, and add an example.
+`uv run pytest` runs the CLI tests. `tools/lint/check_rules.py` checks rule and
+skill files the same way CI does.
 
 ## Contributing
 
-All changes arrive through pull requests. Branch names and commit messages follow [`rules/team/git.md`](rules/team/git.md). Review follows the `code-review` skill in [`skills/code-review/SKILL.md`](skills/code-review/SKILL.md).
+All changes arrive through pull requests. Branch names and commit messages
+follow [`rules/team/git.md`](rules/team/git.md). Review follows the `code-review`
+skill in [`skills/code-review/SKILL.md`](skills/code-review/SKILL.md). Read
+[CONTRIBUTING.md](CONTRIBUTING.md) for the rule format and quality bar.
+
+A rule is written for an agent, not for people. Every rule is a direct
+instruction ("Do X", "Do not do Y") so the agent can apply it to a diff without
+guessing. A rule that needs human interpretation, organizational context, or a
+follow-up question is a defect; fix it before merging.
 
 ## Versions
 
-The repository is released as a whole, not per rule. Releases are Git tags such as `v0.1.0`. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+The repository is released as a whole, not per rule. Releases are Git tags such
+as `v0.1.0`. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 To pin a project to a stable release, read the files at a tag:
 
-```bash
+```sh
 git clone --branch v0.1.0 --depth 1 <repository-url>
 ```
 
-Do not copy rules from the `main` branch if you need a stable version.
+Do not copy rules from `main` if you need a stable version.
 
-## Open decisions
+## Decisions
 
-These are not settled and are marked as recommendations, not rules:
+These are settled choices, recorded here so they are not reopened per pull
+request:
 
-- Documentation language. The repository is written in English to match code and agent tooling.
-- License. v0.1.0 uses MIT.
-- Branch model and protected branches. `rules/team/git.md` describes common options instead of mandating one.
+- Documentation is written in English, matching the code and agent tooling.
+- The license is MIT.
+- `rules/team/git.md` fixes `main`, pull requests, and the `<type>/<short-description>`
+  branch name; longer-lived branches and the release strategy are left to each
+  project.
+- Rules are instructions for agents. Human-facing explanation belongs in
+  `docs/`, not in `rules/`.
