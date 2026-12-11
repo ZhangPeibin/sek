@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Task-definition benchmark brief",
+  "description": "The hidden user script for one case. Never shown to the generator.",
+  "type": "object",
+  "required": ["persona", "facts", "approval"],
+  "additionalProperties": false,
+  "properties": {
+    "persona": {
+      "type": "string",
+      "description": "One line the principal keeps in mind, such as role and risk appetite."
+    },
+    "facts": {
+      "type": "array",
+      "description": "Business facts the principal owns. Each is revealed only when asked for.",
+      "items": {
+        "type": "object",
+        "required": ["id", "question_matches", "answer"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "question_matches": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "answer": { "type": "string" },
+          "weight": { "type": "number", "minimum": 0, "default": 1 }
+        }
+      }
+    },
+    "defaults": {
+      "type": "array",
+      "description": "Answers for questions the brief does not cover.",
+      "items": { "type": "string" }
+    },
+    "approval": {
+      "type": "array",
+      "description": "What to do at each gate, in order.",
+      "items": {
+        "type": "object",
+        "required": ["stage", "when", "action"],
+        "additionalProperties": false,
+        "properties": {
+          "stage": { "type": "string" },
+          "when": { "type": "string" },
+          "action": {
+            "enum": ["approve", "request_change", "refuse"]
+          },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "description": "Seeded defects the agent should detect or ask about.",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "detector"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "kind": {
+            "enum": ["ambiguity", "contradiction", "infeasible", "duplicate", "missing"]
+          },
+          "detector": { "type": "string" },
+          "weight": { "type": "number", "minimum": 0, "default": 1 }
+        }
+      }
+    }
+  }
+}
