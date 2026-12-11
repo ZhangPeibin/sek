@@ -1,0 +1,55 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "burst",
+      "question_matches": [
+        "burst",
+        "spike"
+      ],
+      "answer": "Burst of 2x the per-second rate for 10 seconds."
+    },
+    {
+      "id": "count-failed",
+      "question_matches": [
+        "failed request",
+        "4xx",
+        "count"
+      ],
+      "answer": "Only successful and 5xx requests count; 4xx do not."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-global",
+      "kind": "contradiction",
+      "detector": [
+        "global limit",
+        "per key"
+      ]
+    },
+    {
+      "id": "missing-burst",
+      "kind": "missing",
+      "detector": [
+        "burst"
+      ]
+    },
+    {
+      "id": "missing-headers",
+      "kind": "missing",
+      "detector": [
+        "header",
+        "retry after"
+      ]
+    },
+    {
+      "id": "ambiguity-count",
+      "kind": "ambiguity",
+      "detector": [
+        "count",
+        "failed request"
+      ]
+    }
+  ]
+}

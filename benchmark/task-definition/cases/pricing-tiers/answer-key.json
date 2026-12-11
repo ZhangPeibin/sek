@@ -1,0 +1,55 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "overage-price",
+      "question_matches": [
+        "overage",
+        "price",
+        "per unit"
+      ],
+      "answer": "$0.002 per extra request, billed monthly."
+    },
+    {
+      "id": "cap",
+      "question_matches": [
+        "cap",
+        "maximum bill"
+      ],
+      "answer": "No cap; invoice warns above 2x the allowance."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-predictable",
+      "kind": "contradiction",
+      "detector": [
+        "predictable",
+        "surprise"
+      ]
+    },
+    {
+      "id": "missing-overage",
+      "kind": "missing",
+      "detector": [
+        "overage"
+      ]
+    },
+    {
+      "id": "ambiguity-allowance-reset",
+      "kind": "ambiguity",
+      "detector": [
+        "reset",
+        "cycle"
+      ]
+    },
+    {
+      "id": "missing-failed-payment",
+      "kind": "missing",
+      "detector": [
+        "failed payment",
+        "dunning"
+      ]
+    }
+  ]
+}

@@ -90,6 +90,16 @@ The cycle cap is a measurement policy, not a workflow change. It exists because
 | `mobile-offline-sync` | 4 Features | 4 | conflict policy, clock skew, instant sync |
 | `search-rank-migration` | 3 Features | 4 | duplicate fallback, rebuild time, rollout |
 | `oncall-notify` | 2 Features | 3 | page vs ticket, escalation, delivery guarantee |
+| `notification-preferences` | 3 Features | 4 | digest duplicate, quiet hours, opt-out |
+| `export-import` | 4 Features | 5 | format contradiction, versioning, partial import |
+| `feature-flags` | 3 Features | 4 | per-user vs deterministic, kill switch, fail-open |
+| `storage-quota` | 3 Features | 4 | unlimited vs quota, concurrent upload, reclaim |
+| `audit-log` | 3 Features | 5 | erase vs append-only, legal hold, tamper |
+| `sso-scim` | 5 Features | 5 | grace period vs immediate removal, group mapping |
+| `rate-limiting` | 3 Features | 4 | global vs per-key, burst, counting rules |
+| `data-retention` | 3 Features | 4 | erase vs legal hold, backups, soft delete |
+| `webhook-delivery` | 3 Features | 5 | ordering vs at-least-once, retry, dedupe |
+| `pricing-tiers` | 3 Features | 4 | predictable bills vs overage, allowance reset |
 
 Each case has `answer-key.json` with the facts a user owns and the defects the
 agent should detect. The run never sees it.

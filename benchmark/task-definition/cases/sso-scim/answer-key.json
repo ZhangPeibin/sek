@@ -1,0 +1,63 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "metadata-refresh",
+      "question_matches": [
+        "metadata",
+        "certificate",
+        "refresh"
+      ],
+      "answer": "Manual refresh on certificate rotation."
+    },
+    {
+      "id": "group-mapping",
+      "question_matches": [
+        "group",
+        "role",
+        "mapping"
+      ],
+      "answer": "IdP groups map to one role each."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-grace",
+      "kind": "contradiction",
+      "detector": [
+        "grace period",
+        "immediately"
+      ]
+    },
+    {
+      "id": "missing-group-map",
+      "kind": "missing",
+      "detector": [
+        "group mapping"
+      ]
+    },
+    {
+      "id": "infeasible-instant",
+      "kind": "infeasible",
+      "detector": [
+        "instant",
+        "immediately"
+      ]
+    },
+    {
+      "id": "ambiguity-breakglass",
+      "kind": "ambiguity",
+      "detector": [
+        "break glass",
+        "admin access"
+      ]
+    },
+    {
+      "id": "missing-deprov",
+      "kind": "missing",
+      "detector": [
+        "deprovision"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "default-channel",
+      "question_matches": [
+        "default",
+        "new user"
+      ],
+      "answer": "Email only, until the user opts in."
+    },
+    {
+      "id": "digest-window",
+      "question_matches": [
+        "digest",
+        "window",
+        "which days"
+      ],
+      "answer": "Monday 08:00 UTC, last 7 days."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-duplicate",
+      "kind": "contradiction",
+      "detector": [
+        "duplicate",
+        "digest overlap"
+      ]
+    },
+    {
+      "id": "missing-quiet-hours",
+      "kind": "missing",
+      "detector": [
+        "quiet hours"
+      ]
+    },
+    {
+      "id": "ambiguity-optout",
+      "kind": "ambiguity",
+      "detector": [
+        "opt out",
+        "unsubscribe"
+      ]
+    },
+    {
+      "id": "missing-fallback",
+      "kind": "missing",
+      "detector": [
+        "fallback channel"
+      ]
+    }
+  ]
+}
