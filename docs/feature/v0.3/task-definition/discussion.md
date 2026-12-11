@@ -277,7 +277,7 @@ The user supplied `stage-spec.md` (Stage Boundary Specification v1.0) on 2026-12
 - **Code Plan has no producing stage but is a required input.** §6.2 and §7.2 take an approved Code Plan as input, while §6.3 gives feature decomposition to Stage 2. A plan that already lists Features cannot come before the stage that creates them. Either a Code Planning stage returns, Stage 1 produces the plan, or the Code Plan is dropped.
 - **The consistency check has no producing stage either**, but it is handoff criterion 7 for Development Ready. Nobody owns it, and the design spec's fifth stage is gone.
 - **Two stage models now exist.** `design-spec.md` has five stages including Code Planning and Consistency Check; this document has three. The version numbers (0.1 versus 1.0) suggest this one supersedes, but the Code Plan references show the older model leaking through.
-- **Approval is still not an event.** "满足用户最终审批要求" has no definition, so any agent can write it.
+- **Approval is still not an event.** "meets the user's final approval requirement" has no definition, so any agent can write it.
 - **Adaptive skip conditions are still not written.** §10 says "explicit conditions" and none appear; §12 defers the rules to the orchestration spec.
 - **Artifact format changed silently.** The PRD and design say `requirement.md`; this document shows the Requirement Brief as YAML. The filename and format are unset.
 - **Acceptance criteria still have no IDs.** `REQ-001` covers requirements only, so the Spec-to-AC-to-Ticket trace stays semantic.

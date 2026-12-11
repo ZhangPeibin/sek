@@ -4,13 +4,7 @@ Adaptive keeps every artifact and every quality check of Strict mode. It only me
 
 ## When it applies
 
-A requirement that is a single Feature:
-
-- one user-visible capability,
-- one Spec,
-- no meaningful cross-Feature ordering.
-
-If you cannot state the whole work as one Feature with a one-line boundary, it is not Adaptive work.
+The requirement is one Feature: one user-visible capability, one Spec, and no meaningful cross-Feature ordering. If you cannot state the whole work as one Feature with a one-line boundary, it is not Adaptive work.
 
 ## What merges
 
@@ -23,24 +17,16 @@ One approval covers both artifacts. Record a hash for each.
 
 ## What never merges or skips
 
-- The Requirement approval. It cannot be skipped, only merged with Code Planning.
+- The Requirement approval (it can only merge with Code Planning).
 - Each Spec approval.
-- The Consistency Check.
-- The final report approval.
+- The Consistency Check and its report approval.
 - At least one Ticket per Spec.
 
-A merged stage still has to pass both stages' quality and handoff checks.
+A merged stage still passes both stages' Gates.
 
 ## Escalation
 
-Stop and ask when any of these appears:
-
-- a second Feature,
-- work that spans several existing Features,
-- an unconfirmed business decision that changes scope,
-- a cross-cutting refactor.
-
-Ask one question:
+Stop and ask when any of these appears: a second Feature, work spanning several existing Features, an unconfirmed business decision that changes scope, or a cross-cutting refactor. Ask:
 
 ```text
 This is more than one Feature. Continue in Strict mode and confirm the split,
@@ -50,16 +36,15 @@ or stay Adaptive and confirm the Feature list explicitly?
 ### Upgrading to Strict
 
 1. Keep every approved artifact and its record.
-2. Run Code Planning to formalize the Feature list and DAG.
-3. Ask for approval of the split.
-4. Keep Specs that are unaffected and already approved. Invalidate only the ones whose Feature boundary moved.
-5. Record the mode change and the reason in `metadata/workflow.yaml`.
+2. Run Code Planning to formalize the Feature list and graph, then ask for approval of the split.
+3. Keep unaffected, approved Specs. Invalidate only the Specs whose Feature boundary moved.
+4. Record the mode change and its reason in `metadata/workflow.yaml`.
 
 Do not redo approved work just because the mode changed.
 
 ## Record
 
-`metadata/workflow.yaml` holds:
+`metadata/workflow.yaml`:
 
 ```yaml
 mode: adaptive
@@ -70,15 +55,3 @@ mode_changes:
     to: strict
     reason: "a second Feature appeared"
 ```
-
-## Example
-
-Requirement: "Add an image captcha to the login page."
-
-- Requirement: one brief, one open question if the failure limit is unclear.
-- Code Plan: one line, `F001 image captcha`, no edges.
-- Spec: one Spec with numbered acceptance criteria.
-- Tickets: one or more vertical slices.
-- Consistency Check: normal.
-
-A requirement like "add login with phone, email, and password reset" is three Features. Run Strict.

@@ -20,28 +20,28 @@
 
 ## 1.1 Product Background
 
-在 AI Coding Agent 参与软件开发的过程中，用户通常通过自然语言、PRD、Markdown 或 Issue 描述开发需求。
+When AI Coding Agents take part in software development, users usually describe their requirements in natural language, PRDs, Markdown, or Issues.
 
-但这些输入往往不能直接作为可靠的开发任务：
+But these inputs often cannot serve directly as reliable development tasks:
 
-- 用户的需求可能不完整或存在歧义。
-- PRD 通常描述业务目标，但缺少技术边界和实现细节。
-- 一个较大的需求可能包含多个独立 Feature。
-- Feature 需要进一步拆分成可执行的开发任务。
-- 不同任务之间存在依赖关系和执行顺序。
-- 开发任务缺少明确的验收标准，容易导致 Agent 偏离原始需求。
+- User requirements may be incomplete or ambiguous.
+- A PRD usually describes business goals but lacks technical boundaries and implementation details.
+- A large requirement may contain several independent Features.
+- A Feature must be further split into executable development tasks.
+- Tasks have dependencies and an execution order.
+- Development tasks lack clear acceptance criteria, which easily makes the Agent drift away from the original requirement.
 
-直接将原始需求交给 Coding Agent，可能导致 Agent 在没有充分理解需求的情况下开始编码。
+If the raw requirement goes straight to a Coding Agent, the Agent may start coding without fully understanding the requirement.
 
-因此，SEK 需要提供一个 Task Definition Workflow。
+Therefore, SEK needs to provide a Task Definition Workflow.
 
-它通过 Agent 与用户协作，将原始需求转化为结构化、可执行、可验证的开发计划。
+Through collaboration between the Agent and the user, it turns the raw requirement into a structured, executable, and verifiable development plan.
 
 ## 1.2 Product Vision
 
-将任意形式的软件开发需求，转化为结构化的 Code Plan。
+Turn any form of software development requirement into a structured Code Plan.
 
-核心流程：
+Core flow:
 
 ```text
 Requirement
@@ -68,7 +68,7 @@ Ticket Decomposition
 Development Ready
 ```
 
-核心层级：
+Core hierarchy:
 
 ```text
 Project
@@ -93,7 +93,7 @@ Project
                       +-- T005
 ```
 
-核心原则：
+Core principles:
 
 - One Feature = One Spec
 - One Spec = N Tickets
@@ -110,67 +110,67 @@ Project
 
 ### G1. Support Multiple Requirement Inputs
 
-支持两种主要输入方式：
+Support two main input methods:
 
-1. 用户通过自然语言提出需求。
-2. 用户提供已有的 PRD、Markdown 或其他需求文档。
+1. The user states the requirement in natural language.
+2. The user provides an existing PRD, Markdown, or other requirement document.
 
-两种输入最终进入统一的 Task Definition Workflow。
+Both inputs finally enter the same Task Definition Workflow.
 
 ### G2. Requirement Clarification
 
-当需求不完整或存在歧义时，Agent 应主动与用户沟通。
+When a requirement is incomplete or ambiguous, the Agent should actively communicate with the user.
 
-通过提问明确：
+Ask questions to clarify:
 
-- 业务目标
-- 用户角色
-- 核心业务流程
-- 功能边界
-- 异常情况
-- 业务约束
-- 验收标准
+- Business goals
+- User roles
+- Core business flows
+- Feature boundaries
+- Exception cases
+- Business constraints
+- Acceptance criteria
 
-Agent 不应在关键需求尚未明确时，直接生成最终开发计划。
+The Agent must not generate the final development plan while key requirements are still unclear.
 
 ### G3. Feature Decomposition
 
-将完整需求拆分为多个独立的 Feature。
+Split the complete requirement into multiple independent Features.
 
-每个 Feature 应具备：
+Each Feature should have:
 
-- 明确的业务目标
-- 清晰的功能边界
-- 独立的 Spec
-- 可定义的验收标准
-- 合理的开发任务拆分
+- A clear business goal
+- A clear feature boundary
+- An independent Spec
+- Definable acceptance criteria
+- A reasonable split of development tasks
 
-简单需求允许只包含一个 Feature。
+A simple requirement may contain only one Feature.
 
 ### G4. Ticket Decomposition
 
-根据 Feature Spec 拆分出 N 个开发 Tickets。
+Split the Feature Spec into N development Tickets.
 
-每个 Ticket 应：
+Each Ticket should:
 
-- 有明确的开发目标
-- 有清晰的 Scope
-- 有明确的输入和输出
-- 有可执行的完成标准
-- 能关联对应的 Spec 要求
-- 能识别前置依赖
+- Have a clear development goal
+- Have a clear Scope
+- Have clear inputs and outputs
+- Have executable completion criteria
+- Be linked to the corresponding Spec requirements
+- Identify its prerequisite dependencies
 
 ### G5. TDD-oriented Development
 
-支持按照 TDD 思路组织 Tickets。
+Support organizing Tickets according to the TDD approach.
 
-Agent 可以根据 Spec 和 Ticket 生成测试策略，并建议合理的 RED、GREEN、REFACTOR 执行过程。
+The Agent can generate a test strategy from the Spec and Tickets, and suggest a sensible RED, GREEN, REFACTOR execution process.
 
-不要求每个 Ticket 都必须对应一个独立的 TDD 阶段。
+Not every Ticket must map to a separate TDD phase.
 
 ### G6. Human Review and Approval
 
-用户可以审核：
+The user can review:
 
 - Requirement
 - Code Plan
@@ -178,26 +178,26 @@ Agent 可以根据 Spec 和 Ticket 生成测试策略，并建议合理的 RED�
 - Tickets
 - Ticket Dependencies
 
-未经确认的需求和计划，不应被默认为最终批准的开发计划。
+Requirements and plans that have not been confirmed must not be treated as the final approved development plan.
 
 ---
 
 # 3. Non-goals
 
-本阶段不负责：
+This stage does not cover:
 
-1. Coding Agent 的实际代码实现。
-2. 自动创建 Pull Request。
-3. 自动执行 CI/CD。
-4. 自动部署。
-5. 完整的 Code Review 系统。
-6. Benchmark 和 Rule Quality Evaluation。
-7. 多 Agent 并行执行和复杂调度。
-8. 项目管理平台和完整的 Issue Tracker。
-9. 自动修改已经批准的 Feature Spec。
-10. 替代 Jira、Linear、GitHub Issues 等项目管理工具。
+1. The actual code implementation by the Coding Agent.
+2. Automatic creation of Pull Requests.
+3. Automatic execution of CI/CD.
+4. Automatic deployment.
+5. A complete Code Review system.
+6. Benchmark and Rule Quality Evaluation.
+7. Multi-Agent parallel execution and complex scheduling.
+8. A project management platform or a full Issue Tracker.
+9. Automatic modification of an approved Feature Spec.
+10. Replacing Jira, Linear, GitHub Issues, or other project management tools.
 
-当前只解决：
+The current scope only solves:
 
 **Requirement → Code Plan → Feature Spec → Tickets**
 
@@ -207,13 +207,13 @@ Agent 可以根据 Spec 和 Ticket 生成测试策略，并建议合理的 RED�
 
 ## 4.1 Scenario A: Natural Language Requirement
 
-用户打开 Coding Agent，提出一个简单需求：
+The user opens a Coding Agent and makes a simple request:
 
-> 我想给系统增加用户注册功能，支持邮箱注册。
+> I want to add a user registration feature to the system, supporting email registration.
 
 ### Step 1: Requirement Understanding
 
-Agent 理解需求，并识别当前已知信息：
+The Agent understands the requirement and identifies the information it already knows:
 
 ```yaml
 goal: Implement user registration
@@ -224,20 +224,20 @@ status: needs_clarification
 
 ### Step 2: Requirement Clarification
 
-Agent 发现需求缺少关键业务定义，主动向用户提问：
+The Agent finds that the requirement lacks key business definitions and actively asks the user:
 
-- 是否需要邮箱验证码？
-- 是否允许重复邮箱？
-- 密码有什么安全要求？
-- 注册成功后是否自动登录？
+- Is an email verification code needed?
+- Are duplicate emails allowed?
+- What are the password security requirements?
+- Should the user be logged in automatically after successful registration?
 
-用户逐步回答。
+The user answers step by step.
 
-Agent 应保留已经确认的信息，避免反复询问。
+The Agent should keep the information already confirmed and avoid asking the same questions repeatedly.
 
 ### Step 3: Requirement Confirmation
 
-Agent 整理需求：
+The Agent organizes the requirement:
 
 ```markdown
 # User Registration
@@ -259,58 +259,58 @@ Implement email-based user registration.
 None.
 ```
 
-用户确认需求。
+The user confirms the requirement.
 
 ### Step 4: Generate Code Plan
 
-Agent 根据需求和项目上下文生成 Code Plan。
+The Agent generates a Code Plan from the requirement and the project context.
 
 ### Step 5: Feature Decomposition
 
-将需求拆分为多个 Feature。
+Split the requirement into multiple Features.
 
 ### Step 6: Generate Feature Specs
 
-每个 Feature 生成一个独立 Spec。
+Generate one independent Spec for each Feature.
 
 ### Step 7: Generate Tickets
 
-根据每个 Spec 拆分 Tickets，并确定依赖关系。
+Split Tickets from each Spec and determine their dependencies.
 
 ### Step 8: Review
 
-用户审核最终计划。
+The user reviews the final plan.
 
-批准后进入 Development Ready 状态。
+After approval, the plan enters the Development Ready state.
 
 ---
 
 ## 4.2 Scenario B: Existing PRD / Markdown Input
 
-用户提供：
+The user provides:
 
 ```text
 user-registration-prd.md
 ```
 
-Agent 读取文档，并执行：
+The Agent reads the document and performs the following:
 
-1. 解析文档结构。
-2. 提取业务目标。
-3. 提取功能需求。
-4. 提取业务规则。
-5. 提取约束和非功能需求。
-6. 识别需求冲突。
-7. 识别缺失信息。
-8. 与用户沟通不明确的地方。
+1. Parse the document structure.
+2. Extract the business goals.
+3. Extract the functional requirements.
+4. Extract the business rules.
+5. Extract the constraints and non-functional requirements.
+6. Identify requirement conflicts.
+7. Identify missing information.
+8. Communicate unclear points with the user.
 
-Agent 不应默认 PRD 中的所有内容都已经完整或正确。
+The Agent must not assume that everything in the PRD is complete or correct.
 
-如果文档存在明确、完整的需求，可以直接进入 Code Plan 生成。
+If the document contains clear and complete requirements, the Agent can proceed directly to Code Plan generation.
 
-如果存在关键歧义，应先向用户确认。
+If there are key ambiguities, the Agent should confirm them with the user first.
 
-最终输出与 Scenario A 完全一致。
+The final output is exactly the same as in Scenario A.
 
 ---
 
@@ -318,9 +318,9 @@ Agent 不应默认 PRD 中的所有内容都已经完整或正确。
 
 ## 5.1 Requirement
 
-Requirement 是整个流程的原始输入。
+Requirement is the original input of the whole flow.
 
-来源包括：
+Sources include:
 
 - Natural Language
 - PRD
@@ -329,32 +329,32 @@ Requirement 是整个流程的原始输入。
 - Bug Report
 - Existing Project Documentation
 
-Requirement 保留原始信息，不应被生成的计划覆盖。
+Requirement keeps the original information and must not be overwritten by the generated plan.
 
 ## 5.2 Code Plan
 
-Code Plan 是整个需求的总体开发计划。
+Code Plan is the overall development plan for the whole requirement.
 
-它负责描述：
+It is responsible for describing:
 
-- 项目背景
-- 需求目标
-- 总体技术方向
-- Feature 列表
-- Feature 之间的依赖
-- 实施顺序
-- 全局约束
-- 未解决的问题
+- Project background
+- Requirement goals
+- Overall technical direction
+- Feature list
+- Dependencies between Features
+- Implementation order
+- Global constraints
+- Unresolved issues
 
-Code Plan 不应该承载所有具体实现细节。
+The Code Plan should not carry all specific implementation details.
 
-具体行为由 Feature Spec 描述。
+Specific behavior is described by the Feature Spec.
 
 ## 5.3 Feature
 
-Feature 是具有独立业务价值的功能单元。
+A Feature is a functional unit with independent business value.
 
-例如：
+For example:
 
 ```text
 User Registration
@@ -368,21 +368,21 @@ User Registration
   +-- F004: Registration Notifications
 ```
 
-Feature 的划分应以业务能力和功能边界为主要依据。
+Feature boundaries should be based mainly on business capability and functional scope.
 
-不要简单地按照代码文件、数据库表或技术组件进行机械拆分。
+Do not split mechanically by code files, database tables, or technical components.
 
-一个 Feature 可以包含多个 Tickets。
+A Feature can contain multiple Tickets.
 
-一个简单需求也可以只有一个 Feature。
+A simple requirement can also have only one Feature.
 
 ## 5.4 Feature Spec
 
-每个 Feature 必须有且只有一个主要 Spec。
+Each Feature must have exactly one main Spec.
 
-Spec 定义该 Feature 应该具备的行为和约束。
+The Spec defines the behavior and constraints the Feature should have.
 
-建议包含：
+Recommended contents:
 
 ```markdown
 # Feature Specification
@@ -430,17 +430,17 @@ Relevant architecture and technology constraints.
 Unresolved decisions.
 ```
 
-以上为建议模板，具体字段可以根据 Feature 类型调整。
+The template above is a recommendation. Fields can be adjusted according to the type of Feature.
 
-Spec 应关注系统行为，而不是过早限定具体代码实现。
+The Spec should focus on system behavior rather than prematurely fixing specific code implementation.
 
 ## 5.5 Ticket
 
-Ticket 是可以交给 Coding Agent 执行的开发工作单元。
+A Ticket is a unit of development work that can be handed to a Coding Agent.
 
-一个 Feature 可以拆分成多个 Tickets。
+A Feature can be split into multiple Tickets.
 
-建议 Ticket 包含：
+A recommended Ticket contains:
 
 ```markdown
 # Ticket T001: Email Validation
@@ -486,13 +486,13 @@ None.
 - No unrelated changes.
 ```
 
-Ticket 应引用 Parent Feature Spec，而不是重复复制整份 Spec。
+A Ticket should reference the parent Feature Spec, not copy the whole Spec.
 
 ## 5.6 Ticket Dependencies
 
-Tickets 可以存在依赖关系。
+Tickets can have dependencies.
 
-例如：
+For example:
 
 ```text
 T001: Email Validation
@@ -507,12 +507,12 @@ T003: Registration API
 T004: Integration Tests
 ```
 
-依赖关系应明确区分：
+Dependencies should be clearly distinguished as:
 
-- Required dependency：必须先完成。
-- Optional dependency：可以先完成，不阻塞当前任务。
+- Required dependency: must be completed first.
+- Optional dependency: can be completed first, does not block the current task.
 
-系统应能够识别循环依赖和不合理的执行顺序。
+The system should be able to detect circular dependencies and unreasonable execution order.
 
 ---
 
@@ -565,38 +565,38 @@ T004: Integration Tests
 
 ## 6.2 Requirement Understanding
 
-Agent 应理解原始输入。
+The Agent should understand the original input.
 
-要求：
+Requirements:
 
-- 识别需求类型。
-- 提取目标和业务场景。
-- 提取已明确的功能要求。
-- 识别约束和非功能要求。
-- 识别模糊信息。
-- 保留原始需求来源。
+- Identify the requirement type.
+- Extract the goal and business scenarios.
+- Extract the functional requirements that are already clear.
+- Identify constraints and non-functional requirements.
+- Identify vague information.
+- Keep the original source of the requirement.
 
-输出：Structured Requirement。
+Output: Structured Requirement.
 
 ## 6.3 Requirement Clarification
 
-Agent 应识别需要用户决策的信息。
+The Agent should identify the information that needs a user decision.
 
-要求：
+Requirements:
 
-- 优先询问影响业务行为的问题。
-- 避免无意义的重复提问。
-- 区分必须确认和可以暂时采用合理默认值的信息。
-- 记录用户明确做出的决定。
-- 不得将 Agent 的推测伪装成用户确认的事实。
+- Prioritize questions that affect business behavior.
+- Avoid meaningless repeated questions.
+- Distinguish information that must be confirmed from information for which a reasonable default may temporarily be used.
+- Record the decisions the user explicitly makes.
+- Never disguise the Agent's assumptions as facts confirmed by the user.
 
-输出：Confirmed Requirement。
+Output: Confirmed Requirement.
 
 ## 6.4 Code Plan Generation
 
-根据已确认的 Requirement 和项目上下文生成 Code Plan。
+Generate the Code Plan from the confirmed Requirement and the project context.
 
-Code Plan 应包含：
+The Code Plan should include:
 
 - Overall Goal
 - Project Context
@@ -607,58 +607,58 @@ Code Plan 应包含：
 - Global Constraints
 - Open Questions
 
-技术方向必须结合当前项目实际情况，不应脱离现有架构凭空设计。
+The technical direction must reflect the actual state of the current project and must not be designed in isolation from the existing architecture.
 
 ## 6.5 Feature Decomposition
 
-将 Code Plan 拆分成合理的 Feature。
+Split the Code Plan into reasonable Features.
 
-要求：
+Requirements:
 
-- 每个 Feature 有明确目标。
-- Feature 边界清晰。
-- Feature 之间尽量低耦合。
-- 每个 Feature 具有独立验收价值。
-- 识别 Feature 之间的依赖。
-- 避免过度拆分。
-- 避免将整个复杂需求塞进一个巨大 Feature。
+- Each Feature has a clear goal.
+- Feature boundaries are clear.
+- Features are kept as loosely coupled as possible.
+- Each Feature has independent acceptance value.
+- Identify dependencies between Features.
+- Avoid over-splitting.
+- Avoid stuffing an entire complex requirement into one huge Feature.
 
 ## 6.6 Feature Spec Generation
 
-为每个 Feature 生成独立 Spec。
+Generate an independent Spec for each Feature.
 
-要求：
+Requirements:
 
-- Spec 必须覆盖对应 Feature 的需求。
-- Spec 必须定义预期行为。
-- Spec 必须明确范围和非范围。
-- Spec 必须包含验收标准。
-- Spec 应关联原始需求。
-- Spec 不应与其他 Feature 的 Spec 产生未解决的冲突。
+- The Spec must cover the requirements of its Feature.
+- The Spec must define the expected behavior.
+- The Spec must state the scope and the out-of-scope items clearly.
+- The Spec must include acceptance criteria.
+- The Spec should link back to the original requirement.
+- The Spec must not have unresolved conflicts with the Specs of other Features.
 
 ## 6.7 Ticket Decomposition
 
-根据 Feature Spec 拆分 Tickets。
+Split Tickets from the Feature Spec.
 
-要求：
+Requirements:
 
-- 每个 Ticket 必须关联一个 Feature。
-- Ticket 必须引用对应的 Spec。
-- Ticket 必须有明确目标和 Scope。
-- Ticket 必须有验收标准。
-- Ticket 必须定义必要依赖。
-- Ticket 不应超出 Parent Spec 的范围。
-- 所有重要 Spec 要求都应有对应的 Ticket 或明确的处理方式。
+- Each Ticket must be linked to a Feature.
+- Each Ticket must reference its corresponding Spec.
+- Each Ticket must have a clear goal and Scope.
+- Each Ticket must have acceptance criteria.
+- Each Ticket must define its necessary dependencies.
+- A Ticket must not go beyond the scope of its Parent Spec.
+- Every important Spec requirement must have a corresponding Ticket or an explicit way of handling it.
 
-Ticket 应尽量保持足够小，使 Coding Agent 可以在一个相对有限的工作范围内完成。
+Keep each Ticket small enough that a Coding Agent can finish it within a relatively limited scope.
 
-但不应为了拆分而拆分。
+But do not split just for the sake of splitting.
 
 ## 6.8 TDD Planning
 
-Ticket 拆分时，可以建议 TDD 执行方式。
+When splitting Tickets, the Agent can suggest a TDD execution approach.
 
-例如：
+For example:
 
 ```text
 Ticket
@@ -682,40 +682,40 @@ REFACTOR
 Complete
 ```
 
-要求：
+Requirements:
 
-- 测试应来自 Spec 定义的预期行为。
-- 优先覆盖正常路径和重要异常路径。
-- 不应为了满足测试而修改正确的业务需求。
-- 不同类型的 Ticket 可以采用不同测试策略。
-- TDD 是开发方法，不是所有 Ticket 都必须机械遵循的固定模板。
+- Tests should come from the expected behavior defined in the Spec.
+- Prioritize covering the normal path and important exception paths.
+- Do not modify correct business requirements just to make tests pass.
+- Different types of Tickets can use different test strategies.
+- TDD is a development method, not a fixed template that every Ticket must follow mechanically.
 
 ## 6.9 Consistency Check
 
-在最终批准之前，应检查：
+Before final approval, check:
 
 ### Requirement → Code Plan
 
-- 是否覆盖原始需求？
-- 是否遗漏重要业务目标？
-- 是否引入未经确认的需求？
+- Does it cover the original requirement?
+- Does it miss any important business goal?
+- Does it introduce any unconfirmed requirement?
 
 ### Code Plan → Feature Specs
 
-- 每个 Feature 是否有 Spec？
-- Feature 是否覆盖 Code Plan 中的功能？
-- Feature 之间是否存在冲突？
+- Does every Feature have a Spec?
+- Does each Feature cover the functions in the Code Plan?
+- Do any conflicts exist between Features?
 
 ### Feature Spec → Tickets
 
-- 每个 Ticket 是否属于正确的 Feature？
-- Spec 中的重要要求是否都有对应任务？
-- Ticket 是否超出 Spec 范围？
-- Ticket 的验收标准是否与 Spec 一致？
-- Ticket 依赖是否完整？
-- 是否存在循环依赖？
+- Does each Ticket belong to the correct Feature?
+- Does every important requirement in the Spec have a corresponding task?
+- Does any Ticket go beyond the scope of the Spec?
+- Are the Ticket acceptance criteria consistent with the Spec?
+- Are the Ticket dependencies complete?
+- Are there any circular dependencies?
 
-Consistency Check 应给出具体问题和对应证据，而不是只返回一个总分。
+The Consistency Check should give specific issues and the matching evidence, not just return a single overall score.
 
 ---
 
@@ -723,56 +723,56 @@ Consistency Check 应给出具体问题和对应证据，而不是只返回一�
 
 ## 7.1 Approval Points
 
-建议设置三个主要审核节点：
+Set up three main review points:
 
 1. Requirement Approval
 2. Code Plan / Feature Spec Approval
 3. Ticket Plan Approval
 
-对于简单需求，可以合并审核过程。
+For a simple requirement, the review process can be merged.
 
-对于大型需求，可以分阶段批准。
+For a large requirement, approval can be done in stages.
 
 ## 7.2 Change Management
 
-批准后的 Spec 不应被 Agent 静默修改。
+An approved Spec must not be modified silently by the Agent.
 
-当开发过程中发现：
+When development finds any of the following:
 
-- 需求不完整。
-- 业务逻辑存在冲突。
-- 原始技术方案不可行。
-- 新的边界条件。
-- 原有验收标准不合理。
+- The requirement is incomplete.
+- Business logic conflicts.
+- The original technical approach is not feasible.
+- New boundary conditions.
+- The original acceptance criteria are unreasonable.
 
-Agent 应提出 Change Proposal。
+the Agent should raise a Change Proposal.
 
-Change Proposal 应说明：
+A Change Proposal should explain:
 
-- 修改原因。
-- 影响的 Feature。
-- 影响的 Spec。
-- 影响的 Tickets。
-- 对依赖关系和开发顺序的影响。
+- The reason for the change.
+- The affected Feature.
+- The affected Spec.
+- The affected Tickets.
+- The impact on dependencies and the development order.
 
-用户确认后，才能更新相关文档。
+Related documents may only be updated after the user confirms.
 
 ## 7.3 Versioning
 
-重要产物应保留修改历史。
+Important artifacts should keep a modification history.
 
-至少需要能够追踪：
+At minimum, the following must be traceable:
 
-- 当前 Spec 版本。
-- Ticket 是否基于当前 Spec。
-- 哪些 Tickets 因 Spec 修改而需要重新审核。
-- 哪些需求已经得到用户确认。
+- The current Spec version.
+- Whether a Ticket is based on the current Spec.
+- Which Tickets need re-review because the Spec changed.
+- Which requirements have been confirmed by the user.
 
 ---
 
 # 8. Artifact Structure
 
-建议的项目目录：
+Suggested project directory:
 
 ```text
 project/
@@ -810,24 +810,24 @@ project/
                 └── dependencies.yaml
 ```
 
-目录结构为产品建议，最终技术设计阶段可以调整。
+The directory structure is a product suggestion and may be adjusted during the final technical design stage.
 
 ## Artifact Responsibilities
 
 | Artifact | Responsibility |
 |---|---|
-| requirement.md | 保存原始需求和确认记录 |
-| code-plan.md | 保存整体开发计划 |
-| spec.md | 定义单个 Feature 的完整行为 |
-| ticket.md | 定义可执行开发任务 |
-| status.yaml | 记录流程状态 |
-| dependencies.yaml | 记录 Feature / Ticket 依赖关系 |
+| requirement.md | Stores the original requirement and the confirmation record |
+| code-plan.md | Stores the overall development plan |
+| spec.md | Defines the complete behavior of a single Feature |
+| ticket.md | Defines an executable development task |
+| status.yaml | Records the workflow status |
+| dependencies.yaml | Records Feature / Ticket dependencies |
 
 ---
 
 # 9. Workflow States
 
-建议将任务定义流程分为以下状态：
+The task definition flow is suggested to be divided into the following states:
 
 ```text
 Draft
@@ -860,71 +860,71 @@ Approved
 Development Ready
 ```
 
-状态说明：
+State descriptions:
 
 | State | Description |
 |---|---|
-| Draft | 收到原始需求 |
-| Understanding | 正在分析需求 |
-| Clarification | 等待用户补充信息 |
-| Requirement Confirmed | 需求已确认 |
-| Planning | 正在生成 Code Plan |
-| Spec Generated | Feature Specs 已生成 |
-| Tickets Generated | Tickets 已生成 |
-| Review | 等待用户审核 |
-| Approved | 用户已批准 |
-| Development Ready | 可以进入开发执行 |
+| Draft | Raw requirement received |
+| Understanding | Analyzing the requirement |
+| Clarification | Waiting for the user to supply more information |
+| Requirement Confirmed | Requirement confirmed |
+| Planning | Generating the Code Plan |
+| Spec Generated | Feature Specs generated |
+| Tickets Generated | Tickets generated |
+| Review | Waiting for user review |
+| Approved | Approved by the user |
+| Development Ready | Ready to enter development execution |
 
-如果 Spec 发生重大变更，受影响的 Tickets 应重新进入 Review。
+If a Spec undergoes a major change, the affected Tickets must re-enter Review.
 
 ---
 
 # 10. Integration with SEK Engineering Knowledge
 
-Task Definition Workflow 不应该脱离 SEK 的 Shared Engineering Knowledge。
+The Task Definition Workflow must not be separated from SEK's Shared Engineering Knowledge.
 
-Agent 在整理需求和生成计划时，应能够使用：
+When organizing requirements and generating plans, the Agent should be able to use:
 
 ## Team Rules
 
-例如：
+For example:
 
-- 工程架构原则。
-- 命名约定。
-- Git 规范。
-- 测试规范。
-- 安全规范。
-- 代码质量要求。
+- Engineering architecture principles.
+- Naming conventions.
+- Git conventions.
+- Testing standards.
+- Security standards.
+- Code quality requirements.
 
 ## Tech Stack Rules
 
-例如：
+For example:
 
-- Go Engineering Rules。
-- Rust Engineering Rules。
-- Flutter Engineering Rules。
-- React Engineering Rules。
+- Go Engineering Rules.
+- Rust Engineering Rules.
+- Flutter Engineering Rules.
+- React Engineering Rules.
 
 ## Project Context
 
-例如：
+For example:
 
-- 当前项目架构。
-- 技术栈。
-- 现有模块。
-- API 约定。
-- 数据模型。
-- 已有技术决策。
+- The current project architecture.
+- The tech stack.
+- Existing modules.
+- API conventions.
+- Data models.
+- Existing technical decisions.
 
-这些信息用于帮助 Agent 生成符合项目实际情况的计划。
+This information helps the Agent generate plans that match the actual state of the project.
 
-重要原则：
+Important principle:
 
-**业务需求由用户和产品文档定义，工程约束由 SEK Rules 和项目上下文提供。**
+**Business requirements are defined by the user and product documents. Engineering constraints are provided by SEK Rules and the project context.**
 
-工程 Rules 不应擅自改变用户的业务需求。
+Engineering Rules must not change the user's business requirements on their own.
 
-当业务需求与工程规则冲突时，应明确报告冲突，而不是自行选择并隐藏冲突。
+When a business requirement conflicts with an engineering rule, the conflict must be reported explicitly, not resolved silently by choosing one side and hiding the conflict.
 
 ---
 
@@ -932,39 +932,39 @@ Agent 在整理需求和生成计划时，应能够使用：
 
 ## 11.1 Conversational Interaction
 
-整个需求整理过程应支持自然语言交互。
+The whole requirement-gathering process should support natural language interaction.
 
-Agent 应：
+The Agent should:
 
-- 一次聚焦最重要的问题。
-- 使用用户容易理解的表达。
-- 显示已经确认的信息。
-- 明确区分事实、推测和待确认事项。
-- 不要为了填满模板而询问不必要的问题。
+- Focus on the most important question at a time.
+- Use expressions the user can easily understand.
+- Show the information already confirmed.
+- Clearly distinguish facts, assumptions, and items pending confirmation.
+- Not ask unnecessary questions just to fill a template.
 
 ## 11.2 Document-based Interaction
 
-用户提供 PRD 后，Agent 应优先利用已有信息。
+After the user provides a PRD, the Agent should make use of the existing information first.
 
-不应要求用户重复已经明确写在文档里的内容。
+It should not ask the user to repeat content that is already clearly written in the document.
 
 ## 11.3 Incremental Generation
 
-Agent 可以分阶段生成产物。
+The Agent can generate artifacts in stages.
 
-例如：
+For example:
 
-1. 先生成 Code Plan。
-2. 用户确认 Feature 划分。
-3. 再生成各 Feature Spec。
-4. 用户审核 Spec。
-5. 最后生成 Tickets。
+1. Generate the Code Plan first.
+2. The user confirms the Feature split.
+3. Then generate each Feature Spec.
+4. The user reviews the Specs.
+5. Finally generate the Tickets.
 
-不要求一次性生成所有内容。
+It is not required to generate everything at once.
 
 ## 11.4 Traceability
 
-重要的开发任务应能够追溯到：
+Important development tasks should be traceable back to:
 
 ```text
 Original Requirement
@@ -986,136 +986,136 @@ Acceptance Criteria
 
 # 12. Acceptance Criteria
 
-Task Definition Workflow 的 MVP 必须满足以下条件。
+The MVP of the Task Definition Workflow must meet the following conditions.
 
 ## AC1: Natural Language Input
 
-- 用户可以通过一句自然语言提出需求。
-- Agent 能够识别目标和不明确的信息。
-- Agent 能够与用户沟通。
-- Agent 能够生成结构化 Requirement。
+- The user can state a requirement in one natural language sentence.
+- The Agent can identify the goal and the unclear information.
+- The Agent can communicate with the user.
+- The Agent can generate a structured Requirement.
 
 ## AC2: Document Input
 
-- Agent 能够读取用户提供的 PRD / Markdown。
-- 能够提取需求和约束。
-- 能够识别文档中的歧义和冲突。
-- 能够与用户确认关键问题。
+- The Agent can read the PRD / Markdown the user provides.
+- It can extract the requirements and constraints.
+- It can identify ambiguities and conflicts in the document.
+- It can confirm key questions with the user.
 
 ## AC3: Code Plan
 
-- 能够生成 Code Plan。
-- Code Plan 能够包含 Feature 列表。
-- 能够描述 Feature 依赖。
-- 能够记录技术方向和全局约束。
+- It can generate a Code Plan.
+- The Code Plan can contain a Feature list.
+- It can describe Feature dependencies.
+- It can record the technical direction and global constraints.
 
 ## AC4: Feature Spec
 
-- 一个 Feature 对应一个 Spec。
-- Spec 包含目标、范围、业务规则和验收标准。
-- Spec 能够追溯到原始需求。
-- 不同 Feature 的 Spec 不应存在未解决的冲突。
+- One Feature corresponds to one Spec.
+- The Spec contains the goal, scope, business rules, and acceptance criteria.
+- The Spec can be traced back to the original requirement.
+- The Specs of different Features must not have unresolved conflicts.
 
 ## AC5: Ticket Decomposition
 
-- 一个 Spec 能够拆分成 N 个 Tickets。
-- 每个 Ticket 都有明确目标和验收标准。
-- 每个 Ticket 都关联 Parent Feature。
-- Ticket 能够描述必要依赖。
-- Ticket 不应超出 Parent Spec 的范围。
+- One Spec can be split into N Tickets.
+- Each Ticket has a clear goal and acceptance criteria.
+- Each Ticket is linked to its Parent Feature.
+- The Ticket can describe its necessary dependencies.
+- A Ticket must not go beyond the scope of its Parent Spec.
 
 ## AC6: TDD Support
 
-- Agent 能够为适合的 Ticket 提出测试策略。
-- 能够根据验收标准识别测试场景。
-- 能够给出 RED / GREEN / REFACTOR 建议。
-- 不强制所有 Ticket 使用相同的 TDD 模板。
+- The Agent can propose a test strategy for suitable Tickets.
+- It can identify test scenarios from the acceptance criteria.
+- It can give RED / GREEN / REFACTOR suggestions.
+- It does not force all Tickets to use the same TDD template.
 
 ## AC7: Consistency
 
-- 能够检查 Requirement 与 Code Plan 的覆盖关系。
-- 能够检查 Code Plan 与 Feature Specs 的一致性。
-- 能够检查 Feature Specs 与 Tickets 的一致性。
-- 能够识别遗漏、冲突和越界任务。
+- It can check the coverage between the Requirement and the Code Plan.
+- It can check the consistency between the Code Plan and the Feature Specs.
+- It can check the consistency between the Feature Specs and the Tickets.
+- It can identify omissions, conflicts, and out-of-scope tasks.
 
 ## AC8: Human Approval
 
-- 用户能够审核和修改生成结果。
-- 用户批准前，不应将计划标记为 Development Ready。
-- 已批准的 Spec 不应被 Agent 静默修改。
-- Spec 发生变化时，应识别受影响的 Tickets。
+- The user can review and modify the generated results.
+- Before user approval, the plan must not be marked as Development Ready.
+- An approved Spec must not be modified silently by the Agent.
+- When a Spec changes, the affected Tickets must be identified.
 
 ---
 
 # 13. MVP Scope
 
-第一阶段只实现最核心的 Task Definition 能力。
+The first phase implements only the most core Task Definition capabilities.
 
 ### Must Have
 
-- 自然语言需求输入。
-- PRD / Markdown 输入。
-- Requirement Understanding。
-- Requirement Clarification。
-- Code Plan Generation。
-- Feature Decomposition。
-- One Feature = One Spec。
-- One Spec = N Tickets。
-- Ticket Dependencies。
-- TDD-oriented guidance。
-- 基础 Consistency Check。
-- Human Approval。
-- Markdown 文件产物。
+- Natural language requirement input.
+- PRD / Markdown input.
+- Requirement Understanding.
+- Requirement Clarification.
+- Code Plan Generation.
+- Feature Decomposition.
+- One Feature = One Spec.
+- One Spec = N Tickets.
+- Ticket Dependencies.
+- TDD-oriented guidance.
+- Basic Consistency Check.
+- Human Approval.
+- Markdown file artifacts.
 
 ### Should Have
 
-- Spec 版本管理。
-- Ticket 状态管理。
-- Feature 之间的依赖关系可视化。
-- 需求与 Ticket 的双向追溯。
-- Change Proposal。
+- Spec version management.
+- Ticket status management.
+- Visualization of dependencies between Features.
+- Bidirectional traceability between requirements and Tickets.
+- Change Proposal.
 
 ### Not in MVP
 
-- Web UI。
-- 多 Agent 并行执行。
-- 自动创建外部 Issue。
-- 自动执行代码开发。
-- 自动 PR Review。
-- 自动 CI/CD。
-- Benchmark。
+- Web UI.
+- Multi-Agent parallel execution.
+- Automatic creation of external Issues.
+- Automatic code development.
+- Automatic PR Review.
+- Automatic CI/CD.
+- Benchmark.
 
 ---
 
 # 14. Open Questions
 
-以下内容留给后续技术和产品设计讨论。
+The following items are left for later technical and product design discussion.
 
-1. Task Definition Workflow 应该完全由一个 Agent 执行，还是采用多个专职 Agent？
-2. Requirement Clarification 是否需要独立 Skill？
-3. Code Plan、Feature Spec、Ticket 是否应该各自有独立 Skill？
-4. Feature Spec 的模板是否需要根据项目技术栈动态调整？
-5. Ticket 粒度如何控制？如何判断 Ticket 太大或太小？
-6. Ticket 是否允许跨 Feature 依赖？
-7. Ticket 是否需要支持并行执行？
-8. Spec 与 Ticket 的状态和版本如何关联？
-9. Agent 如何检查 Spec 和 Tickets 的一致性？
-10. 如何避免 Agent 在需求不明确时自行编造业务规则？
-11. 如何将 SEK Rules、Skills 和 Project Context 注入整个 Workflow？
-12. 最终产物如何与后续 Coding Workflow 衔接？
+1. Should the Task Definition Workflow be run entirely by one Agent, or by multiple specialized Agents?
+2. Does Requirement Clarification need its own Skill?
+3. Should the Code Plan, Feature Spec, and Ticket each have their own Skill?
+4. Does the Feature Spec template need to be adjusted dynamically according to the project's tech stack?
+5. How is Ticket granularity controlled? How do we tell when a Ticket is too big or too small?
+6. Are Tickets allowed to depend on Tickets in other Features?
+7. Do Tickets need to support parallel execution?
+8. How are the status and version of a Spec linked to those of its Tickets?
+9. How does the Agent check the consistency of Specs and Tickets?
+10. How do we keep the Agent from inventing business rules when the requirement is unclear?
+11. How are SEK Rules, Skills, and Project Context injected into the whole Workflow?
+12. How do the final artifacts connect to the subsequent Coding Workflow?
 
 ---
 
 # 15. Final Product Definition
 
-SEK Task Definition Workflow 是一个由 Agent 驱动的需求分析与开发计划生成流程。
+SEK Task Definition Workflow is an Agent-driven flow for requirement analysis and development plan generation.
 
-它支持两种输入：
+It supports two inputs:
 
-- 用户通过自然语言提出需求。
-- 用户提供已有 PRD / Markdown。
+- The user states the requirement in natural language.
+- The user provides an existing PRD / Markdown.
 
-通过与用户沟通、分析项目上下文和使用 SEK Engineering Knowledge，将需求转化为：
+By communicating with the user, analyzing the project context, and using SEK Engineering Knowledge, it turns the requirement into:
 
 ```text
 Requirement
@@ -1145,6 +1145,6 @@ N Features
            +-- N Tickets
 ```
 
-最终形成一个结构化、可追溯、可审核、可执行的开发计划。
+The end result is a structured, traceable, reviewable, and executable development plan.
 
-**SEK 的目标不是让 Agent 更快地开始写代码，而是让 Agent 在开始写代码之前，先知道应该做什么、为什么做、做到什么程度，以及如何验证完成。**
+**The goal of SEK is not to make the Agent start writing code faster. It is to make sure that, before the Agent starts writing code, it knows what to do, why it is doing it, how complete it must be, and how to verify that it is done.**

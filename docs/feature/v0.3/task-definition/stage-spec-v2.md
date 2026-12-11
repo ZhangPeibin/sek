@@ -1,4 +1,4 @@
-# SEK Workflow — Stage Boundary Specification
+# SEK Workflow: Stage Boundary Specification
 
 **Version:** 2.0
 **Status:** Proposed
@@ -6,18 +6,18 @@
 **Supersedes:** `stage-spec.md` (v1.0)
 **Decisions:** `discussion.md`
 
-v1.0 定义了三个 Stage，同时把 Code Plan 当作 Stage 2 的输入，却没有 Stage 产出它。v2.0 按已经确认的五阶段模型重写，并把已经定下的决策写进契约。
+v1.0 defined three Stages. It treated the Code Plan as the input to Stage 2, but no Stage produced it. v2.0 rewrites the spec around the confirmed five-stage model and writes the decisions already made into the contract.
 
 ---
 
-## 1. 模型
+## 1. Model
 
 ```text
 Requirement
     │  requirement-brief.md
     ▼
 Code Planning
-    │  code-plan.md（Feature DAG + Global Constraints）
+    │  code-plan.md (Feature DAG + Global Constraints)
     ▼
 Spec Definition
     │  specs/F001.md, specs/F002.md ...
@@ -31,17 +31,17 @@ Consistency Check
 Development Ready
 ```
 
-- 前四段纵向构建：每一段消费上一段的产物，产出下一段需要的内容。
-- 第五段横向验证：读取全部产物，检查链条是否闭环，不再向下拆解。
-- 因此 Consistency Check 是独立 Stage，不是 Ticket Breakdown 的收尾。
+- The first four Stages build vertically: each Stage consumes the output of the previous one and produces what the next one needs.
+- The fifth Stage verifies horizontally: it reads all artifacts, checks that the chain closes, and does not decompose further.
+- So Consistency Check is an independent Stage, not the tail end of Ticket Breakdown.
 
-Feature DAG 在 Code Planning 产生，Ticket DAG 在 Ticket Breakdown 产生。Spec 是 Feature 的详细行为契约。
+The Feature DAG is produced in Code Planning. The Ticket DAG is produced in Ticket Breakdown. A Spec is the detailed behavior contract for a Feature.
 
 ---
 
-## 2. 工作区
+## 2. Workspace
 
-一个需求一个工作区。
+One requirement, one workspace.
 
 ```text
 .sek/planning/<requirement-slug>/
@@ -59,66 +59,66 @@ Feature DAG 在 Code Planning 产生，Ticket DAG 在 Ticket Breakdown 产生。
     └── workflow.yaml
 ```
 
-- `<requirement-slug>` 由需求名生成，kebab-case，创建时声明。
-- Feature 和 Ticket 编号在工作区内从 `F001`、`T001` 开始，不跨工作区。
-- 第二个需求创建第二个目录，不覆盖第一个。
+- `<requirement-slug>` is generated from the requirement name in kebab-case and declared at creation.
+- Feature and Ticket numbers start at `F001` and `T001` within each workspace. They do not carry across workspaces.
+- A second requirement creates a second directory. It does not overwrite the first.
 
 ---
 
-## 3. Stage 契约字段
+## 3. Stage Contract Fields
 
-每个 Stage 必须给出以下字段。
+Each Stage must define the following fields.
 
 | Field | Description |
 |---|---|
-| ID | Stage 唯一标识 |
-| Goal | 阶段需要解决什么问题 |
-| Input Contract | 接受什么标准化输入 |
-| Execution Scope | 负责什么工作 |
-| Constraints | 职责边界和禁止事项 |
-| Skills | 可以使用哪些 Skill |
-| Output Contract | 必须交付什么产物 |
-| Quality Criteria | 如何判断产物质量 |
-| Handoff Criteria | 满足什么条件才能交给下一段 |
-| Human Gate | 用户在哪一步批准 |
+| ID | Unique identifier of the Stage |
+| Goal | The problem the Stage must solve |
+| Input Contract | The standardized input it accepts |
+| Execution Scope | The work it is responsible for |
+| Constraints | Responsibility boundaries and prohibited actions |
+| Skills | The Skills it may use |
+| Output Contract | The artifacts it must deliver |
+| Quality Criteria | How to judge the quality of the artifacts |
+| Handoff Criteria | The conditions that must be met before handing off to the next Stage |
+| Human Gate | The step where the user approves |
 
-Stage 定义契约，Skill 定义执行方法，Workflow 定义流转，Artifact 定义交接内容。四者职责不重叠。
+The Stage defines the contract, the Skill defines the execution method, the Workflow defines the flow, and the Artifact defines the handoff content. The four responsibilities do not overlap.
 
 ---
 
-## 4. Stage 1 — Requirement
+## 4. Stage 1: Requirement
 
 ### 4.1 Goal
 
 **What & Why**
 
-理解用户真正想解决的问题，把模糊输入变成结构化、可确认的 Requirement Brief。
+Understand the problem the user actually wants to solve. Turn vague input into a structured Requirement Brief that the user can confirm.
 
 ### 4.2 Input Contract
 
-- 用户自然语言描述。
-- PRD / Markdown / 已有需求文档。
-- 相关项目背景。
+- A natural-language description from the user.
+- A PRD, Markdown file, or existing requirement document.
+- Relevant project background.
 
 ### 4.3 Execution Scope
 
-1. 理解业务目标。
-2. 识别要解决的问题。
-3. 提取 Functional Requirements。
-4. 识别 Business Constraints。
-5. 识别 Actors 和 Desired Outcomes。
-6. 记录已经确认的业务决定。
-7. 发现歧义和冲突。
-8. 向用户提出必要的澄清问题。
-9. 记录尚未解决的问题。
+1. Understand the business goal.
+2. Identify the problem to solve.
+3. Extract Functional Requirements.
+4. Identify Business Constraints.
+5. Identify Actors and Desired Outcomes.
+6. Record the business decisions already confirmed.
+7. Find ambiguities and conflicts.
+8. Ask the user the necessary clarifying questions.
+9. Record the open questions that remain unresolved.
 
-访谈规则沿用 `requirements-analysis`：一次只问一个决策，先给建议和理由，能从仓库读到的事实不要问用户。
+The interview rules follow `requirements-analysis`: ask one decision at a time, give a recommendation with its reasoning first, and do not ask the user for facts that can be read from the repository.
 
 ### 4.4 Constraints
 
-不负责设计系统行为，不负责状态机、API、数据库、并发方案。这些属于后续阶段。
+Do not design system behavior. Do not design the state machine, API, database, or concurrency approach. Those belong to later Stages.
 
-不得把假设写成已确认需求。
+Do not write assumptions as confirmed requirements.
 
 ### 4.5 Output Contract
 
@@ -146,69 +146,69 @@ Stage 定义契约，Skill 定义执行方法，Workflow 定义流转，Artifact
 ## Acceptance Expectations
 ```
 
-- `Confirmed Decisions`：用户明确确认过的决定。
-- `Assumptions`：Agent 推导出来、尚未确认的内容，必须留在这里，不能混进 Known Requirements。
-- `Acceptance Expectations`：业务层面的预期结果，供 Stage 3 展开成验收标准。
+- `Confirmed Decisions`: decisions the user explicitly confirmed.
+- `Assumptions`: content the agent inferred that the user has not confirmed. It must stay here and must not be mixed into Known Requirements.
+- `Acceptance Expectations`: business-level expected outcomes. Stage 3 expands them into acceptance criteria.
 
 ### 4.6 Quality Criteria
 
-- 覆盖用户原始需求。
-- 业务目标准确。
-- 重要业务约束已记录。
-- 事实和假设分开。
-- 关键歧义已识别。
-- 没有未经确认的业务决定被写成事实。
+- Covers the user's original requirement.
+- The business goal is accurate.
+- Important business constraints are recorded.
+- Facts and assumptions are kept separate.
+- Key ambiguities are identified.
+- No unconfirmed business decision is written as a fact.
 
 ### 4.7 Handoff Criteria
 
-1. 核心业务目标明确。
-2. 关键需求已提取。
-3. 重要业务约束已记录。
-4. 关键歧义已解决，或被明确标为 Open Question。
-5. Requirement Brief 结构完整。
-6. 满足当前模式的审核要求。
+1. The core business goal is clear.
+2. Key requirements have been extracted.
+3. Important business constraints are recorded.
+4. Key ambiguities are resolved, or explicitly marked as Open Questions.
+5. The Requirement Brief structure is complete.
+6. The review requirements for the current mode are met.
 
-未解决的问题可以交接，但必须留在 `Open Questions`，由 Stage 2 判断是否影响 Feature 划分。
+Unresolved questions may be handed off, but they must stay in `Open Questions`. Stage 2 decides whether they affect how Features are split.
 
 ### 4.8 Human Gate
 
-- **Strict**：Requirement Brief 必须经用户批准。
-- **Adaptive**：目标明确后可以继续；涉及业务行为的未确认决策必须问；最终仍需在 Stage 5 批准。
+- **Strict**: the user must approve the Requirement Brief.
+- **Adaptive**: work may continue once the goal is clear. Unconfirmed decisions that affect business behavior must be asked about. Final approval still happens in Stage 5.
 
 ---
 
-## 5. Stage 2 — Code Planning
+## 5. Stage 2: Code Planning
 
 ### 5.1 Goal
 
 **How to Split**
 
-把需求拆成 Feature 级的任务图。相当于人做开发时的第一步：产品说完需求，开发画出要做哪几块、先后顺序。
+Split the requirement into a Feature-level task graph. This matches the first step a developer takes after a product owner describes a requirement: decide which parts to build and in what order.
 
 ### 5.2 Input Contract
 
-- `requirement-brief.md`。
-- 项目结构、技术栈、现有模块。
-- `team/` 和 `tech/` 的 Engineering Rules。
-- 已有架构文档和 ADR。
+- `requirement-brief.md`.
+- Project structure, tech stack, and existing modules.
+- Engineering Rules from `team/` and `tech/`.
+- Existing architecture documents and ADRs.
 
 ### 5.3 Execution Scope
 
-1. 把需求拆成 Feature。
-2. 为每个 Feature 写一句话边界。
-3. 识别 Feature 之间的依赖，形成 DAG。
-4. 确定建议实施顺序。
-5. 记录跨 Feature 的全局约束（来自 Rules 和现有架构）。
-6. 记录拆分过程中发现的未决问题。
+1. Split the requirement into Features.
+2. Write a one-sentence boundary for each Feature.
+3. Identify dependencies between Features and form a DAG.
+4. Determine the suggested implementation order.
+5. Record global constraints that span Features (from Rules and the existing architecture).
+6. Record open questions found during the split.
 
 ### 5.4 Constraints
 
-- 按业务能力拆分，不按文件、表、技术层或投递渠道机械拆分。
-- 同一 actor、同一 outcome、不同投递渠道，是一个 Feature；凭证、规则、错误或安全处理不同，才是不同 Feature。
-- 一个简单需求允许只有一个 Feature。
-- 不写 Feature 内部行为，那是 Stage 3。
-- 不拆 Ticket，那是 Stage 4。
-- 不写代码，不做具体技术选型。
+- Split by business capability. Do not split mechanically by file, table, technical layer, or delivery channel.
+- The same actor, the same outcome, and different delivery channels make one Feature. Different credentials, rules, errors, or security handling make different Features.
+- A simple requirement may have only one Feature.
+- Do not write the internal behavior of a Feature. That belongs to Stage 3.
+- Do not split Tickets. That belongs to Stage 4.
+- Do not write code or make specific technology choices.
 
 ### 5.5 Output Contract
 
@@ -223,13 +223,13 @@ Stage 定义契约，Skill 定义执行方法，Workflow 定义流转，Artifact
 
 | ID | Feature | Boundary | Independent Value |
 |---|---|---|---|
-| F001 | 手机号登录 | 只用手机号 + 验证码登录 | 用户可完成手机号登录 |
-| F002 | 邮箱登录 | 只用邮箱 + 密码登录 | 用户可完成邮箱登录 |
+| F001 | Phone number login | Phone number + verification code login only | Users can complete phone number login |
+| F002 | Email login | Email + password login only | Users can complete email login |
 
 ## Split Rationale
 
-- **F001**：和 F002 分开，因为凭证、错误路径和安全规则不同。
-- **F002**：和 F001 共用会话，但输入、错误和限流不同。
+- **F001**: separate from F002 because the credentials, error paths, and security rules differ.
+- **F002**: shares the session with F001, but input, errors, and rate limiting differ.
 
 ## Feature Dependencies
 
@@ -243,72 +243,72 @@ F002 ──> F003
 ## Open Questions
 ```
 
-- `Boundary` 一句话说明这个 Feature 管什么、不管什么，防止后面 Spec 重叠。
-- `Split Rationale` 每个 Feature 一行，写清它和邻居差在 actor、outcome 还是行为契约。
-- `Feature Dependencies` 必须是 DAG；有环时停在 Stage 2，不进入下一段。
-- `Global Constraints` 只写跨 Feature 的工程约束，例如必须复用现有会话模块。具体实现留给 Spec 和 Ticket。
+- `Boundary` states in one sentence what the Feature covers and what it does not, to keep later Specs from overlapping.
+- `Split Rationale` has one line per Feature. It states how the Feature differs from its neighbors: actor, outcome, or behavior contract.
+- `Feature Dependencies` must be a DAG. If there is a cycle, stop at Stage 2 and do not move to the next Stage.
+- `Global Constraints` lists only engineering constraints that span Features, for example "must reuse the existing session module." Concrete implementation is left to Specs and Tickets.
 
 ### 5.6 Quality Criteria
 
-- 每条 Known Requirement 都落到至少一个 Feature。
-- 没有找不到来源需求的 Feature。
-- 每个 Feature 有一行拆分理由。
-- Feature 边界互不重叠。
-- 依赖关系完整且无环。
-- 实施顺序与依赖一致。
-- 全局约束都能指出来源（哪条 Rule 或哪个现有模块）。
+- Every Known Requirement maps to at least one Feature.
+- No Feature lacks a source requirement.
+- Each Feature has a line of split rationale.
+- Feature boundaries do not overlap.
+- Dependencies are complete and contain no cycles.
+- The implementation order is consistent with the dependencies.
+- Every global constraint can point to its source (which Rule or which existing module).
 
 ### 5.7 Handoff Criteria
 
-1. Feature 列表完整。
-2. 每个 Feature 有一句话边界。
-3. 依赖构成 DAG，没有环。
-4. 实施顺序给出。
-5. 全局约束已记录。
-6. 与 Requirement Brief 无冲突。
+1. The Feature list is complete.
+2. Each Feature has a one-sentence boundary.
+3. Dependencies form a DAG with no cycles.
+4. The implementation order is given.
+5. Global constraints are recorded.
+6. There is no conflict with the Requirement Brief.
 
 ### 5.8 Human Gate
 
-- **Strict**：用户确认 Feature 划分和依赖图。
-- **Adaptive**：单 Feature 需求可以把本阶段并入 Stage 1；出现第二个 Feature 时必须停下来让用户确认，或升级为 Strict。
+- **Strict**: the user confirms the Feature split and the dependency graph.
+- **Adaptive**: a single-Feature requirement may merge this Stage into Stage 1. When a second Feature appears, stop and have the user confirm, or upgrade to Strict.
 
 ---
 
-## 6. Stage 3 — Spec Definition
+## 6. Stage 3: Spec Definition
 
 ### 6.1 Goal
 
 **What Exactly**
 
-为 Code Plan 中的每个 Feature 写一份 Spec，定义系统应该表现出什么行为。
+Write one Spec for each Feature in the Code Plan. Define what behavior the system should exhibit.
 
-**One Feature = One Spec。**
+**One Feature = One Spec.**
 
 ### 6.2 Input Contract
 
-- `code-plan.md` 中的 Feature 列表和边界。
-- `requirement-brief.md`。
-- 项目上下文、相关 Rules、领域词汇、ADR。
+- The Feature list and boundaries from `code-plan.md`.
+- `requirement-brief.md`.
+- Project context, relevant Rules, domain vocabulary, and ADRs.
 
 ### 6.3 Execution Scope
 
-1. 写 Feature 的目标和范围。
-2. 定义 Functional Behavior。
-3. 定义 Business Rules。
-4. 定义 State Transitions（适用时）。
-5. 定义 Error Handling。
-6. 分析 Edge Cases。
-7. 定义可验证的 Acceptance Criteria。
-8. 画出测试接缝，与用户确认后记录（沿用 `to-spec` 的 Testing Decisions）。
-9. 标注与其他 Feature 的依赖。
-10. 记录未决问题。
+1. Write the Feature's goal and scope.
+2. Define Functional Behavior.
+3. Define Business Rules.
+4. Define State Transitions (where applicable).
+5. Define Error Handling.
+6. Analyze Edge Cases.
+7. Define verifiable Acceptance Criteria.
+8. Draw the test seams, confirm them with the user, and record them (following the Testing Decisions from `to-spec`).
+9. Mark dependencies on other Features.
+10. Record open questions.
 
 ### 6.4 Constraints
 
-- 行为不明确的业务决策必须问，不能自行选择。
-- 不写具体文件路径和代码片段，很容易过期。例外：原型里已经确定的状态机、schema、类型定义，可以内联片段并注明来源。
-- 不做数据库实现、API 技术设计、Ticket 拆分、TDD 执行。
-- 不引入 Code Plan 之外的 Feature。
+- Ask about business decisions whose behavior is unclear. Do not choose on your own.
+- Do not write concrete file paths or code snippets, since they go stale quickly. Exception: state machines, schemas, and type definitions already fixed in a prototype may be inlined, with a note of their source.
+- Do not do database implementation, API technical design, Ticket breakdown, or TDD execution.
+- Do not introduce Features beyond the Code Plan.
 
 ### 6.5 Output Contract
 
@@ -346,93 +346,93 @@ F002 ──> F003
 ## Open Questions
 ```
 
-- `Acceptance Criteria` 写可观察的结果，不写"新增了哪个组件"。
-- 验收标准必须编号（AC-01、AC-02），供 Ticket 追溯和一致性检查引用。
-- `Testing Decisions` 记录与用户确认过的测试接缝，供 Stage 4 和后续实现复用。
-- `Dependencies` 指 Feature 级依赖，来自 Code Plan。
+- `Acceptance Criteria` describe observable results. Do not write "which component was added."
+- Acceptance criteria must be numbered (AC-01, AC-02) so that Tickets and the consistency check can reference them.
+- `Testing Decisions` records the test seams confirmed with the user, for reuse in Stage 4 and later implementation.
+- `Dependencies` refers to Feature-level dependencies from the Code Plan.
 
 ### 6.6 Quality Criteria
 
-- 覆盖对应 Feature 的全部需求。
-- 用户故事和验收标准可验证。
-- 业务规则都已经确认。
-- 状态转换完整（适用时）。
-- 异常和边界有定义。
-- Scope 和 Out of Scope 明确。
-- 没有互相矛盾的行为。
-- 没有文件路径和代码片段。
-- 没有超出 Code Plan 的 Feature 范围。
+- Covers all requirements of the corresponding Feature.
+- User stories and acceptance criteria are verifiable.
+- All business rules are confirmed.
+- State transitions are complete (where applicable).
+- Exceptions and boundaries are defined.
+- Scope and Out of Scope are explicit.
+- No behaviors contradict each other.
+- No file paths or code snippets.
+- No Feature beyond the scope of the Code Plan.
 
 ### 6.7 Handoff Criteria
 
-1. Feature 边界明确。
-2. 行为定义完整。
-3. 重要业务规则已确认。
-4. Acceptance Criteria 可验证。
-5. 关键冲突已解决，或被标为 Open Question。
-6. 与 Requirement Brief 和 Code Plan 一致。
-7. 满足当前模式的审核要求。
+1. Feature boundaries are clear.
+2. Behavior definitions are complete.
+3. Important business rules are confirmed.
+4. Acceptance Criteria are verifiable.
+5. Key conflicts are resolved, or marked as Open Questions.
+6. The Spec is consistent with the Requirement Brief and the Code Plan.
+7. The review requirements for the current mode are met.
 
 ### 6.8 Human Gate
 
-- **Strict**：每份 Spec 单独批准，改一份不重批其他份。
-- **Adaptive**：可以连续写多份；涉及业务行为或业务规则的未确认决策必须问；最终仍需通过 Stage 5。
+- **Strict**: each Spec is approved separately. Changing one Spec does not require re-approving the others.
+- **Adaptive**: several Specs may be written in a row. Unconfirmed decisions that affect business behavior or business rules must be asked about. Final approval still goes through Stage 5.
 
 ---
 
-## 7. Stage 4 — Ticket Breakdown
+## 7. Stage 4: Ticket Breakdown
 
 ### 7.1 Goal
 
 **How to Build**
 
-把每份已批准的 Spec 拆成可独立执行、可演示、可验证的开发任务。
+Split each approved Spec into development tasks that can be executed independently, demonstrated, and verified.
 
 ### 7.2 Input Contract
 
-- 已批准的 Specs。
-- `code-plan.md`。
-- 项目上下文和现有代码。
-- Engineering Rules。
-- 技术约束。
+- Approved Specs.
+- `code-plan.md`.
+- Project context and existing code.
+- Engineering Rules.
+- Technical constraints.
 
 ### 7.3 Execution Scope
 
-1. 为每份 Spec 拆 Ticket。
-2. 每个 Ticket 是一条纵向切片，穿过所有需要的层。
-3. 定义 Blocked by 依赖。
-4. 确定执行顺序。
-5. 把每条 User Story 和 Acceptance Criterion 映射到 Ticket，未覆盖的当场标出。
-6. 提出实现指导和测试策略。
-7. 需要时先做 prefactor。
+1. Split each Spec into Tickets.
+2. Each Ticket is a vertical slice that cuts through all the layers it needs.
+3. Define Blocked by dependencies.
+4. Determine the execution order.
+5. Map each User Story and Acceptance Criterion to a Ticket. Flag any uncovered item immediately.
+6. Propose implementation guidance and a testing strategy.
+7. Do a prefactor first when needed.
 
 ### 7.4 Constraints
 
-- 不能通过 Ticket 改变已批准的业务行为。发现 Spec 不可实现或遗漏，提 Change Proposal 回 Stage 3。
-- Ticket 是最小可独立验证的交付单位，不是最小代码单位；它可以跨文件、模块或层。
-- 不写具体文件路径和代码片段，规则同 Stage 3。
-- 依赖只写 Blocked by，不区分 Required / Optional。不挡人的关系不是依赖。
-- 宽范围重构（一次机械改动波及全仓库）不硬塞成纵向切片，按 expand-contract 拆成一组 Ticket。
+- Do not change approved business behavior through a Ticket. If a Spec turns out to be unimplementable or incomplete, raise a Change Proposal and return to Stage 3.
+- A Ticket is the smallest unit of delivery that can be verified independently, not the smallest unit of code. It may span files, modules, or layers.
+- Do not write concrete file paths or code snippets. The same rule as Stage 3 applies.
+- Dependencies are recorded only as Blocked by. Do not distinguish Required from Optional. A relationship that does not block anyone is not a dependency.
+- Do not force a wide-scope refactor (one mechanical change that touches the whole repository) into a vertical slice. Split it into a group of Tickets using expand-contract.
 
-写票之前先过合并测试：
+Before writing Tickets, run them through these merge tests:
 
-- 两张票不能各自独立验证，合并。
-- 两张票总是一起改，合并。
-- 一张只改这层、另一张只改另一层，它们是一个纵向切片。
-- prefactor 票只有在它阻塞一条已命名的 AC、且合并会混入两个关注点时才单独存在；票里写出那条 AC。
+- If two Tickets cannot each be verified independently, merge them.
+- If two Tickets always change together, merge them.
+- If one Ticket changes only one layer and another changes only a different layer, they are one vertical slice.
+- A prefactor Ticket stands alone only when it blocks a named AC and merging it would mix two concerns. The Ticket must name that AC.
 
-还有三条：
+Three more rules:
 
-- 测试跟行为票一起交付。单独的 testing 票只用于跨切面验证、契约矩阵或 legacy 覆盖，并写明它验证哪些 AC。
-- 复用项目已有的可运行系统。只有新系统或新的可部署组件才建 walking skeleton；存量系统里的新 Feature 从 tracer bullet 开始。
-- 一条 AC 跨多张票时，指定一张票或一项集成检查负责端到端验证它。没有验证归属的覆盖不算覆盖。
+- Tests ship with the behavior Ticket. A standalone testing Ticket is used only for cross-cutting verification, a contract matrix, or legacy coverage, and it must state which ACs it verifies.
+- Reuse the project's existing runnable system. Build a walking skeleton only for a new system or a new deployable component. A new Feature in an existing system starts with a tracer bullet.
+- When one AC spans several Tickets, assign one Ticket or one integration check to own its end-to-end verification. Coverage without a verification owner does not count as coverage.
 
 ### 7.5 Output Contract
 
 **Artifact:** `tickets/T00N-<slug>.md`
 
 ```markdown
-# T001 — <title>
+# T001: <title>
 
 ## Parent Feature
 
@@ -442,11 +442,11 @@ F001 - <name>
 
 ## What to Build
 
-端到端行为，从用户视角描述这张票做完之后能做什么。
+End-to-end behavior. Describe, from the user's perspective, what can be done once this Ticket is complete.
 
 ## Why This Is a Separate Ticket
 
-一句话：它交付了什么，邻居票吞不掉，否则会混入两个关注点或失去独立验证。
+One sentence: what it delivers, why a neighboring Ticket cannot absorb it, and otherwise it would mix two concerns or lose independent verification.
 
 ## Scope
 
@@ -454,11 +454,11 @@ F001 - <name>
 
 ## Requirements
 
-引用的 Spec 条目和 Acceptance Criteria 编号。
+Referenced Spec items and Acceptance Criteria numbers.
 
 ## Blocked by
 
-- T000 / 无，可立即开始
+- T000 / None, can start immediately
 
 ## Implementation Guidance
 
@@ -469,92 +469,92 @@ F001 - <name>
 ## Completion Criteria
 ```
 
-#### 纵向切片的判断标准
+#### Criteria for a Vertical Slice
 
-- 穿过这条路径需要的所有层，不是只改一层。
-- 做完可以单独演示或验证。
-- 一个干净的上下文窗口能做完。
-- prefactor 先做。
+- It cuts through all the layers this path needs, not just one layer.
+- It can be demonstrated or verified on its own once complete.
+- It can be finished within one clean context window.
+- Prefactor comes first.
 
-#### 合并测试
+#### Merge Tests
 
-- 不能各自独立验证，合并。
-- 总是一起改，合并。
-- 各改一层，合成一个纵向切片。
-- prefactor 只在阻塞已命名 AC 且合并会混入两个关注点时单独存在。
+- If it cannot be verified independently, merge.
+- If it always changes together with another, merge.
+- If each changes one layer, combine them into one vertical slice.
+- A prefactor stands alone only when it blocks a named AC and merging it would mix two concerns.
 
-例：手机号登录。
+Example: phone number login.
 
-- 按层拆（不采用）：T001 发码接口、T002 校验逻辑、T003 登录接口。每张单独都跑不起来。
-- 纵向切片（采用）：T001 打通手机号 + 验证码登录整条路径，包含发码、校验、登录和测试。做完可以真的登录一次。
+- Split by layer (rejected): T001 send-code API, T002 validation logic, T003 login API. Each one cannot run on its own.
+- Vertical slice (adopted): T001 delivers the full phone number + verification code login path, including sending the code, validating it, logging in, and tests. Once complete, a user can actually log in.
 
 ### 7.6 Quality Criteria
 
-- 每条 User Story 和 Acceptance Criterion 都有 Ticket 覆盖，或有明确的不做说明。
-- 每张票有票型，并有一行“为什么必须单独存在”。
-- 没有违反合并测试的票：不能独立验证、总是一起改、各改一层。
-- prefactor 票写明它阻塞哪条 AC。
-- 单独的 testing、migration 或 foundation 票写明为什么不能和行为票一起交付。
-- 每张票是纵向切片，可演示，规模可控。
-- Blocked by 完整且正确。
-- 没有循环依赖。
-- Ticket 不超出父 Spec 范围。
-- Ticket 的 Acceptance Criteria 与 Spec 一致。
-- 测试策略能验证对应行为。
+- Every User Story and Acceptance Criterion is covered by a Ticket, or has an explicit note that it is not being done.
+- Each Ticket has a type and a line explaining "why it must exist separately."
+- No Ticket violates the merge tests: it cannot be verified independently, it always changes with another Ticket, or it changes only one layer.
+- A prefactor Ticket states which AC it blocks.
+- Standalone testing, migration, or foundation Tickets state why they cannot ship with a behavior Ticket.
+- Each Ticket is a vertical slice, can be demonstrated, and is a manageable size.
+- Blocked by is complete and correct.
+- There are no circular dependencies.
+- No Ticket exceeds the scope of its parent Spec.
+- Each Ticket's Acceptance Criteria match the Spec.
+- The testing strategy can verify the corresponding behavior.
 
 ### 7.7 Handoff Criteria
 
-1. 所有 Feature 都有 Ticket。
-2. Spec 的重要要求都有对应 Ticket 或明确处理方式。
-3. 依赖构成 DAG，没有环。
-4. Acceptance Criteria 与 Spec 一致。
-5. 没有未经批准的业务变更。
-6. 一致性检查无阻断项。
-7. 用户最终批准。
+1. Every Feature has Tickets.
+2. Important requirements in the Spec have a corresponding Ticket or a clear treatment.
+3. Dependencies form a DAG with no cycles.
+4. Acceptance Criteria match the Spec.
+5. No unapproved business changes.
+6. The consistency check has no blocking findings.
+7. The user gives final approval.
 
 ### 7.8 Human Gate
 
-- **Strict**：拆完后用户确认粒度、Blocked by 和执行边界；Stage 5 后再次批准。
-- **Adaptive**：可以连续拆；影响范围、依赖或业务行为的问题必须问；最终仍需批准。
+- **Strict**: after the split, the user confirms the granularity, Blocked by relationships, and execution boundaries. The user approves again after Stage 5.
+- **Adaptive**: Tickets may be split in a row. Questions that affect scope, dependencies, or business behavior must be asked. Final approval is still required.
 
 ---
 
-## 8. Stage 5 — Consistency Check
+## 8. Stage 5: Consistency Check
 
 ### 8.1 Goal
 
 **Does It Close**
 
-横向验证整条设计链，确认没有遗漏、冲突、重复和越界。
+Verify the whole design chain horizontally. Confirm there are no omissions, conflicts, duplicates, or out-of-scope items.
 
 ### 8.2 Input Contract
 
-`requirement-brief.md`、`code-plan.md`、全部 `specs/`、全部 `tickets/`。
+`requirement-brief.md`, `code-plan.md`, all of `specs/`, and all of `tickets/`.
 
 ### 8.3 Execution Scope
 
-检查：
+Check:
 
-1. Requirement 是否被 Code Plan 完整覆盖。
-2. Code Plan 是否引入未经确认的需求。
-3. 每个 Feature 是否都有 Spec。
-4. Spec 是否覆盖 Feature 的需求。
-5. Ticket 是否完整实现 Spec。
-6. Ticket 是否超出 Spec 范围。
-7. 依赖关系是否完整。
-8. 是否存在循环依赖。
-9. 是否存在未解决的关键问题。
-10. 验收标准是否前后一致。
+1. Whether the Code Plan fully covers the Requirement.
+2. Whether the Code Plan introduces unconfirmed requirements.
+3. Whether every Feature has a Spec.
+4. Whether each Spec covers its Feature's requirements.
+5. Whether the Tickets fully implement each Spec.
+6. Whether any Ticket exceeds its Spec's scope.
+7. Whether the dependencies are complete.
+8. Whether there are circular dependencies.
+9. Whether any key open questions remain unresolved.
+10. Whether the acceptance criteria are consistent from end to end.
 
-**执行方式：对抗式评审。**
+**Execution method: adversarial review.**
 
-- 2-3 个独立 reviewer，各自只读产物，不读其他 reviewer 的结论。
-- 每个 reviewer 一个攻击角度：覆盖（Requirement → Plan → Spec → Ticket）、矛盾（Spec 之间、AC 与 Ticket 之间）、越界（Ticket 超出 Spec、约束不可行）。
-- 独立性来自干净的上下文，不来自并发。host 不支持子 Agent 时，顺序跑多遍，每遍重新读取产物。
-- 一个 synthesizer 角色合并、去重、按规则定级，并写报告。
-- 只有 Stage 5 可以起多个 reviewer。前四段仍然是一个 Agent。
+- 2 to 3 independent reviewers, each reading only the artifacts and not the conclusions of the other reviewers.
+- Each reviewer takes one attack angle: coverage (Requirement → Plan → Spec → Ticket), contradiction (between Specs, and between ACs and Tickets), or overreach (Tickets beyond their Spec, infeasible constraints).
+- Independence comes from a clean context, not from concurrency. If the host does not support sub-agents, run several passes in sequence, re-reading the artifacts on each pass.
+- One synthesizer role merges, de-duplicates, grades according to the rules, and writes the report.
+- Only Stage 5 may use multiple reviewers. The first four Stages remain a single Agent.
 
-完整的角色、独立性规则、两轮评审、finding 结构、报告格式和 host 降级方式，见 [`consistency-review-workflow.md`](consistency-review-workflow.md)。
+For the full roles, independence rules, two review rounds, finding structure, report format, and host fallback, see [`consistency-review-workflow.md`](consistency-review-workflow.md).
 
 ### 8.4 Output Contract
 
@@ -586,38 +586,38 @@ F001 - <name>
 ## Result
 ```
 
-每条 finding 必须带位置和证据，不给总分。
+Every finding must include a location and evidence. Do not give an overall score.
 
 ### 8.5 Severity
 
-- **blocking**：结构问题。缺 Feature、缺 Spec、缺 Ticket、断链、循环依赖、Ticket 越界、Requirement 未被覆盖。
-- **advisory**：判断问题。措辞不清、边界待定、非功能细节缺失。
+- **blocking**: structural problems. Missing Feature, missing Spec, missing Ticket, broken links, circular dependencies, Ticket overreach, Requirement not covered.
+- **advisory**: judgment problems. Unclear wording, undecided boundaries, missing non-functional details.
 
-级别由检查规则决定，不由 Agent 自行判断。
+The check rules determine the severity. The Agent does not decide it on its own.
 
-阻断项必须修完并重检，才能进入 Development Ready。advisory 项可以带着批准，但必须在报告里记为 known open，并写清由谁在什么时候处理。
+Blocking items must be fixed and re-checked before entering Development Ready. Advisory items may be approved as they are, but the report must record them as known open items, with a note of who will handle them and when.
 
 ### 8.6 Handoff Criteria
 
-1. 没有 blocking finding。
-2. 所有 advisory finding 都有用户决定记录。
-3. 报告已由用户批准。
+1. There are no blocking findings.
+2. Every advisory finding has a recorded user decision.
+3. The user has approved the report.
 
 ### 8.7 Human Gate
 
-用户批准报告后才进入 Development Ready。
+Development Ready is entered only after the user approves the report.
 
 ---
 
-## 9. 批准记录
+## 9. Approval Records
 
-批准在对话中完成，用户不执行命令。
+Approvals are completed in the conversation. The user does not run commands.
 
-批准写入 `metadata/workflow.yaml`，由三部分组成：
+Approvals are written to `metadata/workflow.yaml`, which has three parts:
 
-- `approvals`：批准条目。每条有 `id`、`stage`、`status`、`artifacts`（路径 + sha256）、`approved_at`、`said`。
-- `stages`：每个阶段的摘要，指向当前有效的条目。一个用 `approval_id`，多个用 `approval_ids`。
-- `invalidated_by`：失效原因，写在 `status: invalidated` 的条目上。
+- `approvals`: approval entries. Each has `id`, `stage`, `status`, `artifacts` (path + sha256), `approved_at`, and `said`.
+- `stages`: a summary for each Stage, pointing to the currently valid entries. Use `approval_id` for one entry and `approval_ids` for several.
+- `invalidated_by`: the reason for invalidation, written on entries with `status: invalidated`.
 
 ```yaml
 stages:
@@ -638,101 +638,101 @@ approvals:
       - artifact: requirement-brief.md
         sha256: 201b12...
     approved_at: 2026-12-10T09:05:00+08:00
-    said: "需求没问题，可以继续。"
+    said: "The requirements look fine, go ahead."
 ```
 
-规则：
+Rules:
 
-- 一次用户确认产生一条批准条目，即使它覆盖多个文件。
-- Adaptive 的 Requirement + Code Plan 合并批准是一条条目，带两个 artifact。
-- 文件之后被改动，摘要对不上，条目改为 `status: invalidated`，`invalidated_by` 写明原因，对应 Stage 回到待批准。
-- 失效条目保留在历史里，不删除。
-- 这保证"批准的是哪一版"和"批准后没被改"。
-- 它不保证"批准确实是用户本人做的"。要更强保证，改用用户自己提交的 commit（B2）。
+- One user confirmation produces one approval entry, even if it covers several files.
+- A combined Requirement + Code Plan approval under Adaptive is one entry with two artifacts.
+- If a file is changed later and its digest no longer matches, the entry is changed to `status: invalidated`, `invalidated_by` states the reason, and the corresponding Stage returns to pending approval.
+- Invalidated entries stay in the history. They are not deleted.
+- This guarantees both "which version was approved" and "it was not changed after approval."
+- It does not guarantee that the approval was actually made by the user in person. For a stronger guarantee, use a commit the user submits themselves (B2).
 
 ---
 
-## 10. Strict 与 Adaptive
+## 10. Strict and Adaptive
 
-两种模式共享同一套 Stage 契约，差别只在执行和审核策略。
+Both modes share the same Stage contract. They differ only in execution and review policy.
 
 | Capability | Strict | Adaptive |
 |---|---|---|
-| Stage 定义 | 共享 | 共享 |
-| Input / Output / Quality | 必须满足 | 必须满足 |
-| Stage 顺序 | 固定 | 可调整 |
-| 阶段合并 | 不允许 | 有明确条件时允许 |
-| 人工审核 | 每阶段 | 关键决策 + 最终批准 |
-| 产物一致性 | 必须 | 必须 |
+| Stage definition | Shared | Shared |
+| Input / Output / Quality | Must be met | Must be met |
+| Stage order | Fixed | Adjustable |
+| Stage merging | Not allowed | Allowed under explicit conditions |
+| Human review | Every Stage | Key decisions + final approval |
+| Artifact consistency | Required | Required |
 
-Adaptive 的合并与跳过条件：
+Merge and skip conditions for Adaptive:
 
-- 单 Feature 需求：Stage 2 可并入 Stage 1，Code Plan 退化成一行 Feature。
-- Stage 1、Stage 3 的 Spec、Stage 5 的批准不可跳过。
-- Stage 4 不可跳过，最少产出 1 张 Ticket。
-- 拆分时发现第二个 Feature，停下来确认，或升级为 Strict。
+- Single-Feature requirement: Stage 2 may merge into Stage 1, and the Code Plan reduces to one Feature line.
+- Stage 1, the Spec in Stage 3, and the approval in Stage 5 cannot be skipped.
+- Stage 4 cannot be skipped. It produces at least one Ticket.
+- If a second Feature is found during the split, stop and confirm, or upgrade to Strict.
 
-两种模式都不能降低产物质量。
-
----
-
-## 11. 变更与局部重跑
-
-已批准的产物不得被静默修改。
-
-发现以下情况时提出 Change Proposal：需求不全、业务规则冲突、方案不可行、出现新边界、验收标准不合理。
-
-Change Proposal 说明：
-
-1. 修改原因。
-2. 修改内容。
-3. 影响的 Requirement、Feature、Spec、Ticket。
-4. 依赖关系是否变化。
-5. 哪些批准因此失效。
-
-用户确认后，只重跑受影响的 Stage，不要求全部从头执行。批准记录按摘要自动失效，可以准确判断哪些产物需要重新确认。
+Neither mode may lower artifact quality.
 
 ---
 
-## 12. 决策权
+## 11. Changes and Partial Re-runs
+
+Approved artifacts must not be changed silently.
+
+Raise a Change Proposal when you find any of the following: incomplete requirements, conflicting business rules, an infeasible approach, a new boundary, or an unreasonable acceptance criterion.
+
+A Change Proposal states:
+
+1. The reason for the change.
+2. The content of the change.
+3. The affected Requirement, Features, Specs, and Tickets.
+4. Whether the dependencies change.
+5. Which approvals become invalid as a result.
+
+After the user confirms, re-run only the affected Stages. A full run from the beginning is not required. Approval records are invalidated automatically by digest, so it is clear which artifacts need to be confirmed again.
+
+---
+
+## 12. Decision Rights
 
 | Type | Description | Agent Behavior |
 |---|---|---|
-| Confirmed Facts | 用户或权威文档已确认 | 直接使用 |
-| Derived Information | 从已有信息推导 | 可以提出，必须标注依据 |
-| Unconfirmed Decisions | 尚未确认的业务决策 | 必须问用户，不得自行决定 |
+| Confirmed Facts | Confirmed by the user or an authoritative document | Use directly |
+| Derived Information | Inferred from existing information | May propose, must state its basis |
+| Unconfirmed Decisions | Business decisions not yet confirmed | Must ask the user, must not decide on its own |
 
-Agent 不得：
+The Agent must not:
 
-- 把假设写成已确认需求。
-- 把技术偏好当成业务规则。
-- 擅自改变已批准的行为。
-- 为了推进流程隐藏未决问题。
-- 在 Ticket 里引入未经批准的新业务需求。
+- Write assumptions as confirmed requirements.
+- Treat technical preferences as business rules.
+- Change approved behavior on its own.
+- Hide open questions to keep the process moving.
+- Introduce new, unapproved business requirements in a Ticket.
 
 ---
 
 ## 13. Development Ready
 
-满足全部条件才算：
+It counts as Development Ready only when all of the following are met:
 
-1. 五个 Stage 都已完成。
-2. 每份 Spec 都有批准记录，且摘要未失效。
-3. 一致性报告没有 blocking finding。
-4. advisory finding 都有记录和决定。
-5. 用户批准一致性报告。
+1. All five Stages are complete.
+2. Each Spec has an approval record, and its digest has not been invalidated.
+3. The consistency report has no blocking findings.
+4. Every advisory finding is recorded and has a decision.
+5. The user approves the consistency report.
 
-之后交给 Coding Workflow 执行。交接内容：`code-plan.md`、Specs、Tickets 和它们的 Blocked by 关系。全部是项目内的 Markdown 文件，不依赖任何外部系统。
+After that, hand off to the Coding Workflow for execution. The handoff contains `code-plan.md`, the Specs, the Tickets, and their Blocked by relationships. All of these are Markdown files inside the project and do not depend on any external system.
 
-更细的交接格式，等 v0.4 的 Coding Workflow 定义后再对齐。
+The more detailed handoff format will be aligned after the v0.4 Coding Workflow is defined.
 
 ---
 
-## 14. 待定项
+## 14. Open Items
 
-以下内容本次没有定，不阻塞 Stage 定义的评审：
+The following items were not decided in this version. They do not block the review of the Stage definitions:
 
-- 每个 reviewer 内部如何执行检查：确定性检查、模型判断，还是两者结合。
-- `metadata/workflow.yaml` 的具体 schema。已定的是每个产物一行状态加批准摘要，字段格式待定。
-- 与 v0.4 Coding Workflow 的交接细节。
-- 本仓库是否自己使用这套流程（dogfooding）。
+- How each reviewer runs its checks internally: deterministic checks, model judgment, or a combination of both.
+- The concrete schema of `metadata/workflow.yaml`. What has been decided is one status line per artifact plus an approval digest. The field format is still open.
+- Handoff details to the v0.4 Coding Workflow.
+- Whether this repository uses this workflow on itself (dogfooding).
