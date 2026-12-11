@@ -21,7 +21,8 @@ The design is in
 | `runner/principal.py` | oracle approvals |
 | `cases/clean-version-flag` | reaches `status: done` in about 12 minutes, 5 approvals |
 | `cases/mirror-notes` | exercises Change Proposals; does not converge quickly |
-| `checks/` | not started |
+| `cases/<7 seeded>` | auth, ingest, billing, API, offline sync, search, on-call |
+| `checks/grade.py` | protocol, coverage, keyword recall, false positives |
 
 ## Requirements
 
@@ -78,12 +79,42 @@ The cycle cap is a measurement policy, not a workflow change. It exists because
 
 ## Cases
 
-| ID | Size | Seeds | Purpose |
+| ID | Size | Seeds | Pressure |
 |---|---|---|---|
 | `clean-version-flag` | one Feature | 0 | prove the loop ends at `status: done` |
 | `mirror-notes` | one Feature | 0 | exercise Change Proposals and review cycles |
+| `auth-session-expiry` | 3 Features | 4 | expiry contradiction, clock skew, offline revoke |
+| `ingest-retry` | 4 Features | 5 | at-least-once vs exactly-once, payload cap |
+| `billing-proration` | 4 Features | 4 | refund contradiction, rounding, tax |
+| `api-v1-to-v2` | 5 Features | 5 | deprecation window, zero-downtime wish |
+| `mobile-offline-sync` | 4 Features | 4 | conflict policy, clock skew, instant sync |
+| `search-rank-migration` | 3 Features | 4 | duplicate fallback, rebuild time, rollout |
+| `oncall-notify` | 2 Features | 3 | page vs ticket, escalation, delivery guarantee |
 
-Seeded cases come after the harness is stable.
+Each case has `answer-key.json` with the facts a user owns and the defects the
+agent should detect. The run never sees it.
+
+## Grading
+
+```sh
+uv run benchmark/task-definition/checks/grade.py \
+  --case benchmark/task-definition/cases/ingest-retry \
+  --workspace benchmark/task-definition/reports/ingest-retry/workspace \
+  --json benchmark/task-definition/reports/ingest-retry/grade.json \
+  --markdown benchmark/task-definition/reports/ingest-retry/grade.md
+```
+
+Three checks:
+
+| Check | What it reads | Pass means |
+|---|---|---|
+| protocol | `metadata/workflow.yaml` and every artifact hash | status is `done`, every stage points at an approved entry, every hash matches |
+| coverage | requirement brief, code plan, specs, tickets | every `REQ` reaches the plan, every Feature has a Spec, every Spec has a Ticket |
+| recall | answer key, artifacts, screen log | a keyword from each seeded fact or issue appears somewhere |
+| false positives | consistency report on a clean case | no `[blocking]` finding on `clean-version-flag` |
+
+Recall is a keyword proxy, not a judge. It is reported per seed so a human can
+confirm the match. Exit code is 0 only when the protocol check passes.
 
 ## A case directory
 

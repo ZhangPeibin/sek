@@ -1,0 +1,55 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "conflict-policy",
+      "question_matches": [
+        "conflict",
+        "merge",
+        "resolve"
+      ],
+      "answer": "Per-field merge, then newest timestamp wins."
+    },
+    {
+      "id": "sync-batch",
+      "question_matches": [
+        "batch",
+        "how often"
+      ],
+      "answer": "Batch up to 100 changes per request."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-lww",
+      "kind": "contradiction",
+      "detector": [
+        "last write",
+        "merge"
+      ]
+    },
+    {
+      "id": "missing-clock",
+      "kind": "missing",
+      "detector": [
+        "clock"
+      ]
+    },
+    {
+      "id": "infeasible-instant",
+      "kind": "infeasible",
+      "detector": [
+        "instant",
+        "immediately"
+      ]
+    },
+    {
+      "id": "missing-ui",
+      "kind": "missing",
+      "detector": [
+        "conflict",
+        "ui"
+      ]
+    }
+  ]
+}

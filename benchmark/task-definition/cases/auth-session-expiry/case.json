@@ -1,0 +1,8 @@
+{
+  "id": "auth-session-expiry",
+  "prompt": "prompt.md",
+  "fixture": "fixture",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 30,
+  "budget_seconds": 1800
+}

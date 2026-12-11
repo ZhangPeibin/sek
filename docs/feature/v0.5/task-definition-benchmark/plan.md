@@ -1,8 +1,8 @@
 # Plan: Benchmark the task-definition skill
 
 **Status:** Phase 0 complete. A scripted user drives a real OpenCode TUI in tmux.
-Two cases run: `clean-version-flag` reaches `status: done`; `mirror-notes` does
-not converge quickly and stops at the cycle cap.
+Two cases have run end to end; seven more carry seeded defects, and the grader
+covers protocol, coverage, keyword recall, and false positives.
 
 ## Goal
 

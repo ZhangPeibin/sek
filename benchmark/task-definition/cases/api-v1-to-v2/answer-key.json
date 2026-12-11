@@ -1,0 +1,62 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "deprecation-window",
+      "question_matches": [
+        "deprecat",
+        "how long",
+        "window"
+      ],
+      "answer": "12 months after v2 ships."
+    },
+    {
+      "id": "pagination",
+      "question_matches": [
+        "pagination",
+        "cursor"
+      ],
+      "answer": "v2 uses cursor pagination; v1 keeps offsets."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-frozen",
+      "kind": "contradiction",
+      "detector": [
+        "frozen",
+        "bug fix"
+      ]
+    },
+    {
+      "id": "infeasible-zero-downtime",
+      "kind": "infeasible",
+      "detector": [
+        "zero downtime"
+      ]
+    },
+    {
+      "id": "ambiguity-auth",
+      "kind": "ambiguity",
+      "detector": [
+        "authorization",
+        "api key"
+      ]
+    },
+    {
+      "id": "missing-rate-limit",
+      "kind": "missing",
+      "detector": [
+        "rate limit"
+      ]
+    },
+    {
+      "id": "missing-compat-tests",
+      "kind": "missing",
+      "detector": [
+        "compat",
+        "contract test"
+      ]
+    }
+  ]
+}

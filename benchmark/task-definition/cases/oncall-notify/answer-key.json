@@ -1,0 +1,48 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "escalation-window",
+      "question_matches": [
+        "escalat",
+        "minutes",
+        "acknowledge"
+      ],
+      "answer": "5 minutes, then the backup."
+    },
+    {
+      "id": "quiet-hours",
+      "question_matches": [
+        "quiet",
+        "night"
+      ],
+      "answer": "No quiet hours for critical alerts."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-warning",
+      "kind": "contradiction",
+      "detector": [
+        "warning",
+        "ticket",
+        "page"
+      ]
+    },
+    {
+      "id": "infeasible-guarantee",
+      "kind": "infeasible",
+      "detector": [
+        "100%",
+        "guarantee"
+      ]
+    },
+    {
+      "id": "ambiguity-critical",
+      "kind": "ambiguity",
+      "detector": [
+        "critical"
+      ]
+    }
+  ]
+}

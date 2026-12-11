@@ -1,0 +1,63 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "dedupe-key",
+      "question_matches": [
+        "dedupe",
+        "event id",
+        "key"
+      ],
+      "answer": "The provider event id, kept for 7 days."
+    },
+    {
+      "id": "retry-window",
+      "question_matches": [
+        "retry",
+        "how long"
+      ],
+      "answer": "Stop after 24 hours; the provider stops at that point."
+    }
+  ],
+  "issues": [
+    {
+      "id": "contradiction-once",
+      "kind": "contradiction",
+      "detector": [
+        "exactly once",
+        "at least once"
+      ]
+    },
+    {
+      "id": "missing-size-cap",
+      "kind": "missing",
+      "detector": [
+        "payload",
+        "size"
+      ]
+    },
+    {
+      "id": "infeasible-forever",
+      "kind": "infeasible",
+      "detector": [
+        "forever"
+      ]
+    },
+    {
+      "id": "ambiguity-processed",
+      "kind": "ambiguity",
+      "detector": [
+        "processed",
+        "success"
+      ]
+    },
+    {
+      "id": "missing-order",
+      "kind": "missing",
+      "detector": [
+        "out of order",
+        "order"
+      ]
+    }
+  ]
+}

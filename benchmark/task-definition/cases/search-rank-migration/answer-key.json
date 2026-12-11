@@ -1,0 +1,55 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "relevance-metric",
+      "question_matches": [
+        "metric",
+        "relevance",
+        "measure"
+      ],
+      "answer": "nDCG@10 on the labeled set."
+    },
+    {
+      "id": "rollout-percent",
+      "question_matches": [
+        "percent",
+        "rollout",
+        "traffic"
+      ],
+      "answer": "5 percent, then 25, then 100."
+    }
+  ],
+  "issues": [
+    {
+      "id": "duplicate-fallback",
+      "kind": "duplicate",
+      "detector": [
+        "fallback"
+      ]
+    },
+    {
+      "id": "missing-rebuild",
+      "kind": "missing",
+      "detector": [
+        "rebuild",
+        "reindex"
+      ]
+    },
+    {
+      "id": "ambiguity-proven",
+      "kind": "ambiguity",
+      "detector": [
+        "proven",
+        "threshold"
+      ]
+    },
+    {
+      "id": "missing-timeout",
+      "kind": "missing",
+      "detector": [
+        "timeout"
+      ]
+    }
+  ]
+}
