@@ -19,6 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `sek skills reinstall`: removes the skills and links SEK recorded, then installs every cached skill again. `--force` also replaces a path at a skill name that SEK did not install, such as a hand-made symlink.
 - `skills/verify-log-hygiene/`: checks that error logs include the request ID and never carry the request body, headers, or user-supplied payload.
 - `sek publish github`: mirrors specs and tickets as GitHub issues, with marker-based updates, blocked-by issue links, and issue numbers in `metadata/github.json`. Files remain the source of truth.
 - `sek skills uninstall`: removes the canonical skill, every recorded agent link, and `~/.sek/skills.json`. A changed copy or link is refused with exit code 3.

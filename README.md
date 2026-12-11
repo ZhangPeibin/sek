@@ -170,6 +170,8 @@ sek skills install --agent claude-code,opencode
 sek skills install --agent all              # all four host directories
 sek skills install --copy                   # copy instead of symlink
 sek skills list
+sek skills reinstall                        # remove what sek installed, then install again
+sek skills reinstall --force                # also replace paths sek did not install
 sek skills uninstall                        # remove the copy, links, and state
 ```
 
@@ -187,6 +189,8 @@ Links go into the host directories that exist:
 State is in `~/.sek/skills.json`. A second install with the same inputs produces no diff. An existing directory that SEK did not create is refused with exit code 3; pass `--copy` when symlinks are not usable.
 
 `sek skills uninstall` removes the canonical copy, every recorded link, and the state file. It refuses with exit code 3 when a copy or a link was changed by hand, so unmanaged edits are never deleted silently.
+
+`sek skills reinstall` runs the same removal, then installs every skill in the cache again. `--force` also replaces a path at a skill name that SEK did not install, such as a hand-made symlink, and removes locally modified copies.
 
 ### Publish to GitHub
 
