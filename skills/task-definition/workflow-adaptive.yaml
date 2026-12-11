@@ -1,0 +1,51 @@
+# Adaptive workflow for the task-definition skill.
+# SKILL.md loads this file when the user chose Adaptive mode. Use it for one-Feature work only.
+id: task-definition-adaptive
+mode: adaptive
+description: Small single-Feature work. Requirement and Code Planning merge into one stage. Every artifact and check stays.
+
+workspace:
+  root: .sek/planning
+  layout:
+    requirement: requirement-brief.md
+    code_plan: code-plan.md
+    specs: specs/{feature_id}-{slug}.md
+    tickets: tickets/{ticket_id}-{slug}.md
+    report: reports/consistency-report.md
+    state: metadata/workflow.yaml
+
+stages:
+  - id: requirement
+    name: Requirement (with Code Planning)
+    reference: [references/stage-1-requirement.md, references/stage-2-code-planning.md]
+    input: user request or supplied document
+    output: [requirement-brief.md, code-plan.md]
+    approval: required
+  - id: spec-definition
+    name: Spec Definition
+    reference: references/stage-3-spec-definition.md
+    input: [code-plan.md, requirement-brief.md]
+    output: specs/
+    approval: per-spec
+  - id: ticket-breakdown
+    name: Ticket Breakdown
+    reference: references/stage-4-ticket-breakdown.md
+    input: [code-plan.md, specs/]
+    output: tickets/
+    approval: required
+  - id: consistency-check
+    name: Consistency Check
+    reference: references/stage-5-consistency-check.md
+    input: [requirement-brief.md, code-plan.md, specs/, tickets/]
+    output: reports/consistency-report.md
+    approval: required
+
+stop_conditions:
+  - a second Feature appears
+  - work spans several existing Features
+  - an unconfirmed business decision changes scope
+  - a cross-cutting refactor is needed
+
+upgrade:
+  to: workflow-strict.yaml
+  guide: references/adaptive-mode.md

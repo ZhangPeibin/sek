@@ -1,11 +1,8 @@
-# Workflow definition for the task-definition skill.
-id: task-definition
-version: 1
-description: Turn a requirement into an approved, traceable development plan through five stages.
-
-entry:
-  command: /sek-task-definition
-  instruction: The project's AGENTS.md may also start this workflow when the user asks for a feature, change, or fix that needs a plan before code.
+# Strict workflow for the task-definition skill.
+# SKILL.md loads this file when the user chose Strict mode. Every stage ends with user approval.
+id: task-definition-strict
+mode: strict
+description: Five stages. The user approves each stage before the next one starts.
 
 workspace:
   root: .sek/planning
@@ -21,6 +18,7 @@ stages:
   - id: requirement
     name: Requirement
     reference: references/stage-1-requirement.md
+    input: user request or supplied document
     output: requirement-brief.md
     approval: required
   - id: code-planning
@@ -38,7 +36,7 @@ stages:
   - id: ticket-breakdown
     name: Ticket Breakdown
     reference: references/stage-4-ticket-breakdown.md
-    input: specs/
+    input: [code-plan.md, specs/]
     output: tickets/
     approval: required
   - id: consistency-check
@@ -47,18 +45,3 @@ stages:
     input: [requirement-brief.md, code-plan.md, specs/, tickets/]
     output: reports/consistency-report.md
     approval: required
-
-modes:
-  strict:
-    order: [requirement, code-planning, spec-definition, ticket-breakdown, consistency-check]
-    approval: every-stage
-  adaptive:
-    order: [requirement, spec-definition, ticket-breakdown, consistency-check]
-    merge:
-      code-planning:
-        into: requirement
-        when: single-feature
-    approval: key-decisions-and-final
-    stop_conditions:
-      - a second feature appears
-      - an unconfirmed business decision blocks progress

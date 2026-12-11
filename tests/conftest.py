@@ -47,7 +47,8 @@ def remote(tmp_path: Path) -> Path:
     write(source, "rules/tech/flutter/state-management.md")
     write(source, "rules/tech/react/component-design.md")
     write(source, "rules/tech/react/hooks.md")
-    write(source, "skills/task-definition/workflow.yaml", "id: task-definition\n")
+    write(source, "skills/task-definition/workflow-strict.yaml", "id: task-definition-strict\n")
+    write(source, "skills/task-definition/workflow-adaptive.yaml", "id: task-definition-adaptive\n")
     write(
         source,
         "skills/task-definition/SKILL.md",

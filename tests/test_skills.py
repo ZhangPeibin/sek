@@ -19,7 +19,8 @@ def test_install_links_detected_agent(cli: Runner, remote: Path) -> None:
 
     skill = cli.home / ".agents" / "skills" / "task-definition" / "SKILL.md"
     assert skill.is_file()
-    assert (skill.parent / "workflow.yaml").is_file()
+    assert (skill.parent / "workflow-strict.yaml").is_file()
+    assert (skill.parent / "workflow-adaptive.yaml").is_file()
 
     link = cli.home / ".opencode" / "skills" / "task-definition"
     assert link.is_symlink()

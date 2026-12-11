@@ -165,7 +165,7 @@ sek skills list
 sek skills uninstall                        # remove the copy, links, and state
 ```
 
-The canonical copy is `~/.agents/skills/task-definition/`. It includes `SKILL.md`, `workflow.yaml`, `references/`, and `assets/`, so the skill works without a project import.
+The canonical copy is `~/.agents/skills/task-definition/`. It includes `SKILL.md`, `workflow-strict.yaml`, `workflow-adaptive.yaml`, `references/`, and `assets/`, so the skill works without a project import.
 
 Links go into the host directories that exist:
 
@@ -260,7 +260,8 @@ sek/
 ├── skills/
 │   └── task-definition/
 │       ├── SKILL.md
-│       ├── workflow.yaml
+│       ├── workflow-strict.yaml
+│       ├── workflow-adaptive.yaml
 │       ├── assets/
 │       └── references/
 ├── tools/

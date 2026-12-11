@@ -19,7 +19,7 @@ Do not start it for a one-line typo fix, a question, or a change the user asks y
 1. The project's `AGENTS.md`.
 2. `.sek/rules/team/ai-engineering-rules.md` and the general team rules.
 3. `.sek/rules/tech/<stack>/` for the stack in use.
-4. `workflow.yaml` next to this file.
+4. The workflow file for the chosen mode, next to this file: `workflow-strict.yaml` or `workflow-adaptive.yaml`. Load only that one.
 5. The current stage's reference only.
 
 Do not load every stage reference up front.
@@ -33,7 +33,7 @@ Strict: approve every stage.
 Adaptive: merge small work into one stage; same artifacts and checks.
 ```
 
-For Adaptive, read `references/adaptive-mode.md` first. Record the mode in `metadata/workflow.yaml`.
+Strict loads `workflow-strict.yaml`. Adaptive loads `workflow-adaptive.yaml` and reads `references/adaptive-mode.md` first. Record the mode in `metadata/workflow.yaml`. If an Adaptive run upgrades to Strict, switch to `workflow-strict.yaml` (see `references/adaptive-mode.md`).
 
 ## Workspace
 
@@ -41,7 +41,7 @@ Derive a kebab-case slug from the requirement name and create `.sek/planning/<re
 
 ## Stage loop
 
-For each stage in the mode's order:
+For each stage in the loaded workflow file, in order:
 
 1. Read the stage reference.
 2. Check that the input artifact exists and its approval is still valid (`references/approval-record.md`).
