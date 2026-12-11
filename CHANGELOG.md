@@ -43,6 +43,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 ### Fixed
 
 - The task-definition workflow now has an explicit end: `status: done` in `metadata/workflow.yaml`, a closing step after the last stage, and a rule against filler output. A finished workspace is not reopened without a Change Proposal.
+- `sek skills install` linked OpenCode skills into `~/.opencode/skills/`, which OpenCode does not read. The link now goes to `~/.config/opencode/skills/`; run `sek skills reinstall` once to move an existing link.
+- The installer's closing hint told users to run the removed `sek import` command; it now prints `sek setup`.
 - The imported `AGENTS.md` block told agents to run the removed `sek import`; it now points at `sek rules install`.
 
 ### Changed

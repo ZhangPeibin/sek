@@ -11,13 +11,13 @@ def prepare(cli: Runner, remote: Path) -> None:
 
 
 def test_setup_installs_skills_and_rules(cli: Runner, remote: Path) -> None:
-    (cli.home / ".opencode").mkdir()
+    (cli.home / ".config" / "opencode").mkdir(parents=True)
     (cli.project / "go.mod").write_text("module example\n", encoding="utf-8")
     prepare(cli, remote)
 
     assert cli.run("setup") == 0
     assert (cli.home / ".agents" / "skills" / "task-definition" / "SKILL.md").is_file()
-    assert (cli.home / ".opencode" / "skills" / "task-definition").is_symlink()
+    assert (cli.home / ".config" / "opencode" / "skills" / "task-definition").is_symlink()
     assert (cli.project / ".sek" / "rules" / "tech" / "go" / "architecture.md").is_file()
     assert ".sek/rules/team/security.md" in (cli.project / "AGENTS.md").read_text()
 
