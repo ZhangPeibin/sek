@@ -330,7 +330,10 @@ sek/
 ├── skills/
 │   ├── task-definition/
 │   ├── code-review/
-│   └── verify-log-hygiene/
+│   ├── verify-log-hygiene/
+│   ├── verify-timeouts/
+│   ├── verify-retry-safety/
+│   └── verify-resource-cleanup/
 ├── rules/
 │   ├── team/
 │   └── tech/{go,flutter,python,react,rust}/
@@ -367,6 +370,12 @@ There is no `projects/` directory. Project rules live with the project.
   parallel reviewers and validated findings.
 - `verify-log-hygiene` checks that error logs carry the request ID and never
   carry the request body.
+- `verify-timeouts` checks that every outbound call in the diff has a finite
+  deadline.
+- `verify-retry-safety` checks that retries are bounded, backed off, and safe to
+  repeat.
+- `verify-resource-cleanup` checks that files, connections, locks, and processes
+  are released on every path.
 
 Each skill's `SKILL.md` says when to use it. Planning is a separate path: when a
 change needs an approved plan before code, the `task-definition` skill writes its
