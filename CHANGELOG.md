@@ -42,6 +42,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - React testing rules: `tech/react/testing.md`.
 - Code style rules: `team/code-style.md`.
 - `tools/lint/check_rules.py` and `.github/workflows/rules-lint.yml`: an objective check for file names, headings, required sections, relative links, and the mandatory-file reference, run on every pull request.
+- `tools/lint/check_rules.py` fails when a `skills/*/` directory is not named in `README.md`, so a skill cannot ship undocumented.
 
 ### Fixed
 

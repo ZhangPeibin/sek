@@ -129,6 +129,21 @@ def check_readme() -> list[str]:
     return []
 
 
+def check_skill_coverage(root: Path = ROOT) -> list[str]:
+    readme = root / "README.md"
+    skills = root / "skills"
+    if not readme.is_file() or not skills.is_dir():
+        return []
+    text = readme.read_text(encoding="utf-8")
+    problems: list[str] = []
+    for skill in sorted(skills.iterdir()):
+        if not skill.is_dir() or skill.name.startswith("."):
+            continue
+        if f"`{skill.name}`" not in text:
+            problems.append(f"README.md: does not mention the `{skill.name}` skill")
+    return problems
+
+
 def check_frontmatter(path: Path) -> list[str]:
     relative = path.relative_to(ROOT)
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -255,6 +270,7 @@ def main() -> int:
     for skill in skills:
         problems.extend(check_skill(skill))
     problems.extend(check_readme())
+    problems.extend(check_skill_coverage())
 
     if problems:
         for problem in problems:
