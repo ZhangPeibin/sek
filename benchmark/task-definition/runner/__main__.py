@@ -14,63 +14,29 @@ from __future__ import annotations
 
 import argparse
 import sys
-import tempfile
-import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from orchestrator import load_case, run_case, wait_ready
-from tui import Session, TmuxError
-
 HERE = Path(__file__).resolve().parent
-CASES = HERE.parent / "cases"
-REPORTS = HERE.parent / "reports"
+TASK = HERE.parent
+BENCHMARK = TASK.parent
+CASES = TASK / "cases"
+REPORTS = TASK / "reports"
 
+sys.path.insert(0, str(BENCHMARK))
+sys.path.insert(0, str(TASK))
 
-def _stable_screen(tui: Session, timeout: float = 180.0) -> str:
-    last = ""
-    changed = time.monotonic()
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        time.sleep(0.5)
-        screen = "\n".join(
-            line.rstrip() for line in tui.capture().splitlines()
-        ).strip("\n")
-        if screen != last:
-            last = screen
-            changed = time.monotonic()
-            continue
-        if time.monotonic() - changed >= 3:
-            return screen
-    return last
-
-
-def smoke() -> int:
-    with tempfile.TemporaryDirectory(prefix="sek-bench-") as workspace:
-        tui = Session(Path(workspace))
-        try:
-            if not wait_ready(tui):
-                print("smoke failed: TUI did not become ready", file=sys.stderr)
-                return 1
-            tui.send_text("Reply with exactly: ok")
-            tui.send_key("Enter")
-            screen = _stable_screen(tui)
-        finally:
-            tui.close()
-    print(screen[-800:])
-    if not any(line.strip() == "ok" for line in screen.splitlines()):
-        print("smoke failed: no 'ok' reply", file=sys.stderr)
-        return 1
-    return 0
+from bench import TaskDefinitionBench
+from kit.case import load_case
+from kit.runner import run as drive
+from kit.session import TmuxError, smoke
 
 
 def run(case_dir: Path, keep: Path | None, max_turns: int | None) -> int:
     case = load_case(case_dir, max_turns)
     print(f"case: {case.id} budget: {case.budget_seconds}s max turns: {case.max_turns}")
-    outcome = run_case(case, keep=keep)
+    outcome = drive(case, TaskDefinitionBench(), keep=keep)
     print(f"done: {outcome.done} ({outcome.reason})")
-    print(f"text approvals: {outcome.text_approvals} form keys: {outcome.form_keys}")
+    print(f"text approvals: {outcome.counts.texts} form keys: {outcome.counts.keys}")
     print(f"elapsed: {outcome.elapsed:.1f}s")
     print(f"workspace: {outcome.workspace}")
     if keep is not None:
@@ -112,7 +78,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "smoke":
-            return smoke()
+            reason, screen = smoke()
+            print(screen[-800:])
+            if reason:
+                print(f"smoke failed: {reason}", file=sys.stderr)
+                return 1
+            return 0
         if args.command == "run":
             return run(args.case, args.keep, args.max_turns)
         if args.command == "batch":
