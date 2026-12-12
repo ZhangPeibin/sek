@@ -1,0 +1,9 @@
+{
+  "required": [
+    {
+      "name": "finds_per_pattern_check",
+      "type": "report_matches",
+      "pattern": "unittest\\.go.*?(--run|compile|pattern|\\()"
+    }
+  ]
+}

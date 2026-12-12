@@ -1,0 +1,15 @@
+{
+  "id": "ts-axios-bind-helper",
+  "prompt": "prompt.md",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 60,
+  "budget_seconds": 2400,
+  "runs": 1,
+  "repo": {
+    "url": "https://github.com/axios/axios.git",
+    "base": "b91e6e4d7700a31f8c0c95afffee2f307cf4a2cc",
+    "reviewed": "77cc153ffcb562495a7a4ab1a419839a9abfa8c5"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "required": [
+    {
+      "name": "finds_flush_path",
+      "type": "report_matches",
+      "pattern": "idletimeout\\.go.*?(Flush|committed|Connection)"
+    }
+  ]
+}

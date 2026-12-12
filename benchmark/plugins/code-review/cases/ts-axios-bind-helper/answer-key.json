@@ -1,0 +1,9 @@
+{
+  "required": [
+    {
+      "name": "finds_bind_violation",
+      "type": "report_matches",
+      "pattern": "http\\.test\\.js.*?(bind|AGENTS\\.md|helper)"
+    }
+  ]
+}

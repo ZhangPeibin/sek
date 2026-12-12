@@ -1,0 +1,9 @@
+{
+  "required": [
+    {
+      "name": "finds_streamed_timeout",
+      "type": "report_matches",
+      "pattern": "http\\.js.*?(stream|timeout|isDone|responseType)"
+    }
+  ]
+}

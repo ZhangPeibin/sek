@@ -1,0 +1,15 @@
+{
+  "id": "go-caddy-flush",
+  "prompt": "prompt.md",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 60,
+  "budget_seconds": 2400,
+  "runs": 1,
+  "repo": {
+    "url": "https://github.com/caddyserver/caddy.git",
+    "base": "f458aa0081f55445b09fae9799d40ed98ed4b3b7",
+    "reviewed": "7b9c0c0b63e51151a3d70af4c61194f9b4a19035"
+  }
+}

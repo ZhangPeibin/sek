@@ -1,0 +1,9 @@
+{
+  "required": [
+    {
+      "name": "finds_test_gap",
+      "type": "report_matches",
+      "pattern": "test_helpers\\.py.*?(async|coroutine|issue|test)"
+    }
+  ]
+}
