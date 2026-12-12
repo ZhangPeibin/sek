@@ -16,10 +16,10 @@ The design is in
 
 | Piece | State |
 |---|---|
-| `runner/tui.py` | drives a tmux session with `capture-pane` and `send-keys` |
-| `runner/orchestrator.py` | runs one case and stops on done, budget, or cycle cap |
-| `runner/principal.py` | oracle approvals |
-| `cases/clean-version-flag` | reaches `status: done` in about 12 minutes, 5 approvals |
+| `kit/session.py` | drives a tmux session with `capture-pane` and `send-keys` |
+| `kit/runner.py` | runs one case: budget, quiet detection, recording |
+| `bench.py` | task-definition policy: done marker, questions, approvals |
+| `cases/clean-version-flag` | reaches `status: done` in about 5 to 12 minutes, a handful of approvals |
 | `cases/mirror-notes` | exercises Change Proposals; does not converge quickly |
 | `cases/<7 seeded>` | auth, ingest, billing, API, offline sync, search, on-call |
 | `checks/grade.py` | protocol, coverage, keyword recall, false positives |
@@ -37,6 +37,22 @@ Three seeded cases, run on 2026-12-12:
 Approvals arrived as Enter on the workflow's approval form, not as typed text.
 The harness counts the two separately. Two of three cases hit the cycle cap
 before `done`, which is the workflow's review cost, not a harness failure.
+
+### After scaling the consistency check
+
+| Case | Outcome | Time | Recall | Protocol |
+|---|---|---|---|---|
+| `auth-session-expiry` | `done` | 20.1 min | 1.00 | fail: stage pointed at missing `A015` |
+| `ingest-retry` | `done` | 21.7 min | 0.71 | fail: stage pointed at missing `A014` |
+| `oncall-notify` | `done` | 28.2 min | 0.80 | pass, 22 approvals, 73 form keys |
+
+All three converged. The scaling change did not cut total time, because the
+earlier runs stopped early at the cycle cap. It did remove the loops.
+
+Two runs exposed a real defect: the stage summary named an approval id that was
+never appended to the `approvals` list. `approval-record.md` now requires
+reading the file back after writing, and completion verifies every stage id and
+hash.
 
 ## Requirements
 
@@ -75,6 +91,12 @@ Reports land in `benchmark/task-definition/reports/`, which is gitignored.
    - if the screen has been quiet for 3 seconds, send the approval text;
    - stop when `metadata/workflow.yaml` says `status: done`.
 5. Copy the workspace, the screen log, and a summary into the report directory.
+
+The drive loop lives in `benchmark/kit/`. It knows about tmux, budgets, quiet
+screens, and recording, and nothing about this workflow. Everything that names
+the workflow (the done marker, the `# Questions` format, the approval text, the
+Change Proposal cap) lives in `bench.py`. A later benchmark reuses
+`kit.Session` and `kit.run` and supplies its own policy.
 
 ## Termination
 

@@ -77,9 +77,10 @@ Development Ready requires all three:
 
 When all three hold, close the workspace:
 
-1. Set `status: done` in `metadata/workflow.yaml`.
-2. Show the workspace path, the artifact counts, and the report path.
-3. Name implementation as the next step, then stop. Do not start it.
+1. Verify every stage's approval id resolves to an approved entry and every recorded hash matches. A missing id or a mismatch means the workspace is not done.
+2. Set `status: done` in `metadata/workflow.yaml`.
+3. Show the workspace path, the artifact counts, and the report path.
+4. Name implementation as the next step, then stop. Do not start it.
 
 When a condition fails, say which one and what would close it. The workflow is not done.
 

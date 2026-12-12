@@ -55,7 +55,8 @@ approvals:
 1. Compute each artifact's digest: `shasum -a 256 <artifact>` (`sha256sum` on Linux).
 2. Append an entry with the next free `A-NNN` id, the stage, `status: approved`, the artifacts with digests, the time, and the user's exact words.
 3. Point the stage summary at the new entry. Keep the old entry as history.
-4. Quote the user's words exactly. Do not strengthen them.
+4. Read the file back and confirm the id in the stage summary exists in the `approvals` list. A stage must never name an id that has no entry.
+5. Quote the user's words exactly. Do not strengthen them.
 
 One user confirmation produces one entry, even when it covers several artifacts.
 
@@ -81,9 +82,10 @@ Never delete an entry.
 
 A workspace is done when the consistency report is approved and no blocking finding is open. Record it in the same state file:
 
-1. Set the top-level `status: done`.
-2. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
-3. On resume, `status: done` means the workflow is finished. Report that and do not reopen a stage without a Change Proposal.
+1. Verify every stage's `approval_id` or `approval_ids` resolves to an approved entry, and every recorded hash matches the artifact on disk. A missing id or a mismatch blocks completion.
+2. Set the top-level `status: done`.
+3. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
+4. On resume, `status: done` means the workflow is finished. Report that and do not reopen a stage without a Change Proposal.
 
 ## Limit
 
