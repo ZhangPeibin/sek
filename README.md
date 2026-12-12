@@ -345,8 +345,9 @@ sek/
 ├── examples/task-definition/login/   # a complete planning workspace
 ├── docs/
 │   ├── cli-plan.md
+│   ├── skill-evaluation.md    # how to measure a skill
 │   ├── agents/
-│   └── feature/{v0.2,v0.3,v0.4,v0.5}/
+│   └── feature/{v0.2,v0.3,v0.4,v0.5,v0.6,v0.7}/
 └── .github/workflows/rules-lint.yml
 ```
 
@@ -357,6 +358,9 @@ sek/
 - `benchmark/` measures a skill against fixed cases. It is not a rule and not
   part of the CLI.
 - `src/sek/` holds the CLI. `docs/cli-plan.md` is its specification.
+- `docs/skill-evaluation.md` collects how Anthropic and OpenAI measure a skill:
+  baseline arms, graders, repeated runs, and the scorecard this repository's
+  benchmark aims for.
 - `tools/` holds maintenance tooling for this repository, not rules for
   projects.
 

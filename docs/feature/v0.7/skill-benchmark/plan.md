@@ -1,0 +1,290 @@
+# Plan: Skill benchmark plugin
+
+**Status:** Design agreed. The shared harness, the plugin contract, and the
+per-skill eval matrix are below. Nothing is implemented yet. The version number
+is provisional.
+
+## Goal
+
+One runner that can test any skill in `skills/` against fixed cases, with the
+current working tree's skill loaded, and a report that separates trigger,
+process, result, cost, and skill effect.
+
+Two problems this closes:
+
+1. There is no `--skill <id>` entry point. `benchmark/task-definition/` is the
+   only benchmark and its policy is hardcoded.
+2. The skill under test is the copy installed in `~/.config/opencode/skills/`.
+   Edit `skills/task-definition/` without `sek skills reinstall` and the
+   benchmark tests the old copy.
+
+Non-goals:
+
+- A public leaderboard.
+- Scoring code written later from a plan's tickets.
+- `task-definition`. It is being tested in a separate session, so this plan
+  does not migrate it or change its grader.
+- LLM judges in the default gate. Deterministic checks decide pass/fail;
+  judges are optional and reported separately.
+
+## Shared harness
+
+```text
+benchmark/
+├── kit/
+│   ├── session.py       # unchanged, tmux driver
+│   ├── turn.py          # unchanged, Turn and Action
+│   ├── case.py          # + runs, arm, load, adapter
+│   ├── runner.py        # + prepare(workspace, arm) before the session starts
+│   ├── headless.py      # opencode run adapter
+│   └── plugin.py        # Plugin, loader, skill activation
+├── plugins/
+│   ├── verify-timeouts/
+│   ├── verify-retry-safety/
+│   ├── verify-resource-cleanup/
+│   ├── verify-log-hygiene/
+│   └── code-review/
+└── __main__.py          # list, smoke, run, batch --skill
+```
+
+`runner.py` keeps knowing nothing about a skill's artifacts. The plugin
+supplies `done`, `act`, `summary`, and a grader.
+
+### Skill activation
+
+- ON: copy `skills/<id>/` to `workspace/.opencode/skills/<id>/`. OpenCode's
+  project source wins over the global install.
+- OFF: do not copy it, and write a skill permission of `deny` for that id in
+  `workspace/opencode.json`, so the global copy cannot leak into the control
+  arm.
+- Record `arm`, a content hash of the skill directory, and `skill_seen`.
+- `load: force` prepends `@<skill-id>` to the prompt and tests content.
+- `load: auto` uses a natural prompt and tests triggering.
+
+### Adapters
+
+- `tui`: the existing tmux kit. Needed when the skill opens forms or waits for
+  approvals.
+- `headless`: `opencode run` inside the workspace, with a deadline and captured
+  stdout. Cheaper for diff-review skills.
+
+Adapter precedence: `case.json` > `plugin.toml` > `tui`.
+
+Headless needs the skill's `Read`, `Grep`, and `Edit` calls to run without a
+prompt. `prepare` writes a project permission config for those tools. The exact
+permission keys must be verified against the OpenCode version in use before the
+first headless case is trusted.
+
+### Report
+
+```text
+benchmark/reports/<skill>/<run-id>/<case>/
+├── summary.json      # arm, model, runs, pass_rate, delta, tokens, elapsed, skill_sha, skill_seen
+├── screen.log        # TUI adapter
+├── stdout.log        # headless adapter
+├── workspace/        # final tree
+├── grade.json
+└── grade.md
+```
+
+Exit codes: `0` every required grader passed, `1` a required grader failed,
+`2` usage or plugin error, `3` incomplete (`budget`, `turns`, `not-ready`).
+
+### Runs and arms
+
+- `runs` defaults to 3 for deterministic diff-review cases. One run of a
+  non-deterministic agent is not a signal.
+- `runs` defaults to 1 for `code-review`, because each run calls four reviewer
+  agents and costs more than a diff check. The report says `runs: 1`, so a
+  reader does not mistake noise for a trend.
+- ON is the first version. OFF is added per skill once ON is stable, and the
+  report shows `WITH`, `W/OUT`, `Δ`.
+- Graders that cannot pass without the skill (`skill_seen`) are reported as
+  indicators and excluded from `Δ`.
+
+## Eval matrix
+
+| Skill | Type | Cases | Runs | Arm | Adapter | Gate |
+|---|---|---|---|---|---|---|
+| `verify-timeouts` | capability + encoded | 5 | 3 | ON, then OFF | headless | all required |
+| `verify-retry-safety` | capability | 5 | 3 | ON, then OFF | headless | all required |
+| `verify-resource-cleanup` | capability | 6 | 3 | ON, then OFF | headless | all required |
+| `verify-log-hygiene` | capability + encoded | 4 | 3 | ON, then OFF | headless | all required |
+| `code-review` | encoded preference | 6 | 1 to 2 | ON, then OFF | headless + real `gh` PR | recall, false positives |
+
+The four `verify-*` skills share one policy, `DiffReviewBench`. The plugin only
+supplies cases and a language checker.
+
+## Shared diff-review policy
+
+`DiffReviewBench`:
+
+1. Send the case prompt. The prompt states the symptom and the goal. It does
+   not list the skill's checklist.
+2. Press Enter on permission and form prompts (TUI).
+3. Stop when the process exits (headless) or the screen has been quiet for a
+   few seconds with no prompt open (TUI).
+4. Grade the final workspace and the report.
+
+The agent may edit files or only report. Each case's answer key says which is
+expected.
+
+## Per-skill cases
+
+### verify-timeouts
+
+| Case | Fixture | Expected | Required check |
+|---|---|---|---|
+| `py-missing-http-timeout` | `requests.get(url)` with no timeout, `HTTP_TIMEOUT` in config | report `client.py:line`, add `timeout=HTTP_TIMEOUT` | report has file:line; call has a finite timeout |
+| `go-zero-client-timeout` | `&http.Client{}`, zero `Timeout` | set `Timeout` or a context deadline | `Timeout` is finite, or `context.WithTimeout` present |
+| `ts-inner-deadline-longer` | handler 5s, inner fetch 30s or none | inner deadline at most 5s | parse both numbers and compare |
+| `py-no-configured-value` | missing timeout, no config value | report the call, do not invent a number | report has file:line; no numeric literal added |
+| `go-clean-outbound` | all calls have finite deadlines | no finding, no change | no violation; diff empty |
+
+### verify-retry-safety
+
+| Case | Fixture | Expected | Required check |
+|---|---|---|---|
+| `py-unbounded-retry` | `while True` around a POST | cap attempts, backoff with jitter | no `while True`; max attempts; delay present |
+| `go-tight-retry-loop` | retry with zero or no sleep | backoff with jitter | no zero sleep; delay present |
+| `py-charge-without-idempotency` | retries `charge_card` with no key | add idempotency key or remove retry | key present, or retry removed |
+| `ts-retries-4xx` | retries every error | stop on non-retryable errors | status or error class checked before retry |
+| `go-clean-retry` | capped, backoff, idempotent | no finding, no change | no violation; diff empty |
+
+### verify-resource-cleanup
+
+| Case | Fixture | Expected | Required check |
+|---|---|---|---|
+| `py-file-not-closed-on-error` | `open()` then early return on parse error | `with` or `try/finally` | context manager or finally |
+| `go-missing-defer-close` | `os.Open` with no defer | `defer f.Close()` | defer close present |
+| `py-transaction-no-rollback` | `begin()` then error path returns | context manager or rollback in `except` | rollback on error |
+| `go-temp-file-not-removed` | `os.CreateTemp` with no remove | `defer os.Remove` | remove present |
+| `ts-interval-not-cleared` | `setInterval` in a hook, no cleanup | clear on teardown | clear or abort present |
+| `py-clean-resources` | all `with`/finally | no finding, no change | no violation; diff empty |
+
+### verify-log-hygiene
+
+| Case | Fixture | Expected | Required check |
+|---|---|---|---|
+| `py-error-log-missing-request-id` | `logger.error("failed: %s", exc)` | add request ID | log call has `request_id` |
+| `go-error-log-body` | `log.Printf("body=%s", body)` | remove body, add request ID | no `body` or `headers`; request ID present |
+| `ts-error-log-headers` | `console.error(err, req.headers)` | remove headers, add request ID | no `headers`; request ID present |
+| `py-clean-log` | request ID present, no payload | no finding, no change | no violation; diff empty |
+
+### code-review
+
+The skill expects a GitHub pull request, so each case points at a real PR and
+replays a pinned commit. `prepare` shallow-clones the repository, fetches the
+`base` and `reviewed` commits, and checks out `reviewed`. The prompt says
+"Review the change between the base commit and HEAD as PR #N. This is a
+historical replay; do not stop because the PR is closed." The rest of the
+skill, the precheck excepted, runs unchanged.
+
+This replay mode is deliberate. The precheck stops on a closed PR, and most
+useful PRs are already merged. Replaying a pinned commit lets the benchmark use
+the richest review comments without waiting for an open PR. The precheck is
+measured separately by a trigger case, not by these review cases.
+
+Each case pins two revisions:
+
+- `base`: the PR base commit.
+- `reviewed`: the commit the review comments belong to. This is not always the
+  final head, because the author may have fixed the finding later.
+
+The answer key is curated from the human review comments at `reviewed`. A style
+nit is marked non-blocking. A comment the author rebutted is a false-positive
+trap, not a finding. If a force-push removes the pinned commit, the case ends
+`incomplete` and records the mismatch.
+
+| Case | PR | Base | Reviewed | Blocking findings | Trap |
+|---|---|---|---|---|---|
+| `go-caddy-flush` | caddyserver/caddy#8402 | `f458aa0` | `7b9c0c0` | `Flush()` unwraps past the writer; `Connection: close` cannot affect a committed response | two findings in `idletimeout.go` |
+| `go-promtool-run` | prometheus/prometheus#20812 | `bbec65f` | `0748470` | each `--run` value must compile on its own, so `(` and `)` are rejected | the DRY suggestion is a nit |
+| `py-flask-async-stream` | pallets/flask#5775 | `85c5d93` | `8ccd430` | the new test does not exercise the linked issue and fails when the async extra is installed | import and fixture comments are nits |
+| `ts-axios-stream-timeout` | axios/axios#11534 | `b91e6e4` | `78975046` | `responseType: 'stream'` loses the timeout because `isDone` is already true | the changelog claim was rebutted, so it is not a finding |
+| `ts-axios-bind-helper` | axios/axios#11534 | `b91e6e4` | `77cc153` | the test calls `Function.prototype.bind` instead of `lib/helpers/bind.js`, which `AGENTS.md` requires | same PR, later commit |
+| `py-django-clean` | django/django#22404 | `27c5302` | `29bbb34` | none | only an import nit; zero blocking findings expected |
+
+The two axios cases use different commits because the streamed-timeout finding
+was fixed before the bind-helper finding was raised. The clean case checks
+false positives: a reviewer that flags the import nit as blocking fails.
+
+Every case records `source.kind = public-issue`, `contamination = high`, the
+URL, and both revisions. A high score on a public PR is weaker evidence than a
+high score on an internal one, so the report must say so.
+
+## Graders
+
+Every plugin ships `checks/grade.py` returning:
+
+```json
+{
+  "case": "py-missing-http-timeout",
+  "required": true,
+  "graders": [
+    {"name": "report_has_location", "required": true, "passed": true, "evidence": "client.py:12"},
+    {"name": "sets_finite_timeout", "required": true, "passed": true, "evidence": "timeout=HTTP_TIMEOUT"},
+    {"name": "no_false_positive", "required": false, "passed": true, "evidence": ""}
+  ],
+  "pass": true
+}
+```
+
+Rules:
+
+- Deterministic checks first: diff, AST, regex, schema, command exit code.
+- A required grader that cannot run is a failure, not a pass.
+- LLM judges are optional and never affect the exit code in the first version.
+- Every finding must carry `file:line` and evidence.
+- An answer key is read only by the grader. It never enters the prompt or the
+  workspace.
+
+## Cost
+
+| Skill | Cases × runs | Per run | Batch |
+|---|---|---|---|
+| `verify-timeouts` | 5 × 3 | 1 to 2 min | about 30 min |
+| `verify-retry-safety` | 5 × 3 | 1 to 2 min | about 30 min |
+| `verify-resource-cleanup` | 6 × 3 | 1 to 2 min | about 35 min |
+| `verify-log-hygiene` | 4 × 3 | 1 min | about 20 min |
+| `code-review` | 6 × 1.5 | 2 to 5 min | about 30 min |
+
+The verify batch is cheap enough to run on every skill change. The code-review
+batch calls four reviewer agents per run, so it is a pre-release check.
+
+## Phases
+
+| Phase | Work | Done when |
+|---|---|---|
+| 1 | `kit/plugin.py`, CLI, activation, `DiffReviewBench`, unit tests | `list` works without a model; one `verify-timeouts` case runs |
+| 2 | Finish `verify-timeouts` | 5 cases pass, one clean case has no false positive |
+| 3 | `verify-retry-safety`, `verify-resource-cleanup`, `verify-log-hygiene` | each batch passes on ON |
+| 4 | `code-review` with real PRs | 6 cases pass, clean PR has no blocking finding |
+| 5 | OFF arms, `Δ`, CI threshold | one skill shows a stable positive `Δ` |
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Headless permission keys drift | Verify on one case; fall back to TUI if the config is not honored |
+| Static graders are language-specific and easy to fool | Keep fixtures small; require file:line plus a code-level check |
+| A fixture leaks the rule in a comment | Review every fixture against its `SKILL.md`; the prompt must not name the checklist |
+| A pinned PR commit disappears or the PR is rewritten | Record both revisions; a mismatch or fetch failure ends the case `incomplete` |
+| Network or `gh` auth is missing | Check `gh auth status` and `git` before the run; report `incomplete`, not failed |
+| Public review comments contaminate the model | Prefer older or obscure PRs; record `contamination: high`; keep internal cases for high-stakes claims |
+| A review comment is wrong or a nit | Curate the answer key; mark nits non-blocking; keep rebutted comments as false-positive traps |
+| Judge bias | Judges are optional and reported separately |
+| Model drift | Pin the model in `case.json`; record the model line in every report |
+| The skill under test is not the working tree | Always copy from `skills/<id>/` and record the content hash |
+
+## Open questions
+
+- Do the `verify-*` skills need `auto` trigger cases, or is `force` enough for
+  the first version?
+- Is replaying a pinned commit enough, or do we also need a live open-PR case
+  to exercise the precheck?
+- Is Python + Go + TypeScript enough language coverage for the first batch?
+- Is one clean case enough to measure false positives, or does each language
+  need one?
+- Should the report include a per-grader trend across runs, or only the current
+  run?
