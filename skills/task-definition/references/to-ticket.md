@@ -27,8 +27,8 @@ For each approved Spec:
 7. Order the work by following the graph from the unblocked frontier.
 8. Propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
 9. Before writing files, ask the user: is the granularity right, are the edges right, should anything merge or split?
-10. Write the tickets from `assets/ticket.md`.
-11. From the skill directory, run `python3 scripts/check_plan.py <workspace>` and fix every failure. It checks coverage of every criterion, parent Features, and blocking edges.
+10. Write the tickets from `assets/ticket.md`. After each one, run `python3 scripts/check_plan.py --ticket TNNN <workspace>` from the skill directory and fix it before writing the next.
+11. After the set is written, run `python3 scripts/check_plan.py <workspace>` for criterion coverage, blocking edges, and cycles.
 12. Run the Gate, show the ticket set with the check output, get approval, and record it.
 
 ### Wide refactor exception
