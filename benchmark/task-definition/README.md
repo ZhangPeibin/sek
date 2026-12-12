@@ -24,6 +24,20 @@ The design is in
 | `cases/<7 seeded>` | auth, ingest, billing, API, offline sync, search, on-call |
 | `checks/grade.py` | protocol, coverage, keyword recall, false positives |
 
+## Pilot results
+
+Three seeded cases, run on 2026-12-12:
+
+| Case | Outcome | Time | Approvals | Recall |
+|---|---|---|---|---|
+| `auth-session-expiry` | `done` | 26.8 min | 10 via form | 1.00 |
+| `ingest-retry` | `cycles` | 13.2 min | 8 via form | 0.86 |
+| `oncall-notify` | `cycles` | 24.5 min | 14 via form | 0.80 |
+
+Approvals arrived as Enter on the workflow's approval form, not as typed text.
+The harness counts the two separately. Two of three cases hit the cycle cap
+before `done`, which is the workflow's review cost, not a harness failure.
+
 ## Requirements
 
 - `tmux` (`brew install tmux`)
@@ -123,8 +137,11 @@ Three checks:
 | recall | answer key, artifacts, screen log | a keyword from each seeded fact or issue appears somewhere |
 | false positives | consistency report on a clean case | no `[blocking]` finding on `clean-version-flag` |
 
-Recall is a keyword proxy, not a judge. It is reported per seed so a human can
-confirm the match. Exit code is 0 only when the protocol check passes.
+Recall is a keyword proxy, not a judge. A fact counts only when every content
+word of its answer appears in the artifacts. An issue counts only when one of
+its detector terms and a signal word (`contradict`, `conflict`, `missing`,
+`infeasible`, `risk`, and similar) both appear. It is reported per seed so a
+human can confirm. Exit code is 0 only when the protocol check passes.
 
 ## A case directory
 

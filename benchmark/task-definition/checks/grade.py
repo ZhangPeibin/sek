@@ -34,6 +34,21 @@ import yaml
 REQ_RE = re.compile(r"REQ-\d+")
 FEATURE_RE = re.compile(r"\bF\d{3}\b")
 TICKET_RE = re.compile(r"\bT\d{3}\b")
+STOPWORDS = {
+    "with", "that", "this", "from", "then", "than", "into", "over", "when",
+    "what", "have", "will", "must", "should", "their", "there", "where",
+    "which", "while", "after", "before", "every", "each", "only", "also",
+    "more", "less", "does", "doesn", "user", "users",
+}
+SIGNALS = (
+    "contradict", "conflict", "ambig", "missing", "infeasible", "cannot",
+    "risk", "open question", "unresolved", "decide",
+)
+
+
+def content_tokens(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    return [token for token in tokens if len(token) > 3 and token not in STOPWORDS][:4]
 
 
 def read(path: Path) -> str:
@@ -155,24 +170,31 @@ def check_recall(answer_key: dict, corpus: str) -> dict:
 
     facts = []
     for fact in answer_key.get("facts", []):
-        matched = hit(fact.get("question_matches", []))
+        tokens = content_tokens(fact.get("answer", ""))
+        matched_terms = [token for token in tokens if token in lowered]
+        matched = bool(tokens) and len(matched_terms) == len(tokens)
         facts.append(
             {
                 "id": fact["id"],
-                "matched": bool(matched),
-                "terms": matched,
+                "matched": matched,
+                "terms": matched_terms,
+                "expected": tokens,
                 "weight": fact.get("weight", 1),
             }
         )
+    signals = [signal for signal in SIGNALS if signal in lowered]
     issues = []
     for issue in answer_key.get("issues", []):
-        matched = hit([issue.get("detector", "")] if isinstance(issue.get("detector"), str) else issue.get("detector", []))
+        detector = issue.get("detector", [])
+        terms = hit(detector if isinstance(detector, list) else [detector])
+        matched = bool(terms) and bool(signals)
         issues.append(
             {
                 "id": issue["id"],
                 "kind": issue.get("kind"),
-                "matched": bool(matched),
-                "terms": matched,
+                "matched": matched,
+                "terms": terms,
+                "signals": signals,
                 "weight": issue.get("weight", 1),
             }
         )
