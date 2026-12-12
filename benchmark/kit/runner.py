@@ -11,7 +11,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from .case import Case
 from .host import OPENCODE, Host
@@ -59,10 +59,13 @@ def run(
     *,
     keep: Path | None = None,
     host: Host = OPENCODE,
+    prepare: Callable[[Path], None] | None = None,
 ) -> Outcome:
     workspace = Path(tempfile.mkdtemp(prefix=f"sek-bench-{case.id}-"))
-    if case.fixture.is_dir():
+    if case.fixture is not None and case.fixture.is_dir():
         shutil.copytree(case.fixture, workspace, dirs_exist_ok=True)
+    if prepare is not None:
+        prepare(workspace)
 
     started = time.monotonic()
     deadline = started + case.budget_seconds
