@@ -83,7 +83,7 @@ Never delete an entry.
 
 A workspace is done when the consistency report is approved and no blocking finding is open. Record it in the same state file:
 
-1. Verify every stage's `approval_id` or `approval_ids` resolves to an approved entry, and every recorded hash matches the artifact on disk. A missing id or a mismatch blocks completion.
+1. From the skill directory, run `python3 scripts/check_state.py <workspace>`. It verifies every stage id, every hash, and strict-mode entry sharing. If it fails, fix the state; a missing id or a mismatch blocks completion.
 2. Set the top-level `status: done`.
 3. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
 4. On resume, `status: done` means the workflow is finished. Report that and do not reopen a stage without a Change Proposal.

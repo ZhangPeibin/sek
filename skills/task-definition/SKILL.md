@@ -63,7 +63,7 @@ When the mode's order is exhausted, close the workspace: set `status: done` in `
 - In Strict mode every stage has its own approval entry. One entry covers several stages only when Adaptive merged them.
 - A blocking consistency finding stops Development Ready.
 - On resume, the files are the state. Trust them over conversation history.
-- A finished workspace carries `status: done`. Do not reopen a stage without a Change Proposal.
+- A finished workspace carries `status: done`, and only after `scripts/check_state.py` passes. Do not reopen a stage without a Change Proposal.
 - Never repeat a sentence or a status line to fill a turn. When nothing is left to do, say so and stop.
 - Never edit an approved artifact silently. Write a Change Proposal first (`references/change-proposal.md`).
 

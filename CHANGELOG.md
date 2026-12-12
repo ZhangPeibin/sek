@@ -56,6 +56,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- `skills/task-definition/scripts/check_state.py` verifies every stage approval, every recorded hash, and strict-mode entry sharing before `status: done`. The skill refuses to close a workspace unless it passes.
 - Spec and Ticket gates now run `skills/task-definition/scripts/check_plan.py`: every acceptance criterion names the surface that demonstrates it, every criterion is covered by a ticket or an explicit exclusion, every blocking edge resolves, and every requirement reaches the plan or a spec. A ticket can be checked on its own with `--ticket TNNN` before the next one is written, and the approval request shows the check output.
 - The task-definition skill requires a separate approval entry per stage in Strict mode and refuses to close a workspace while a stage is pending.
 - The consistency check scales with the plan: one reviewer for a single-spec plan, validation only for blocking candidates, and a Change Proposal only for a confirmed blocking finding. A change re-checks only the artifacts it touched.
