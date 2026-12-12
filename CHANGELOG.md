@@ -56,6 +56,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- Spec and Ticket gates now run `skills/task-definition/scripts/check_plan.py`: every acceptance criterion names the surface that demonstrates it, every criterion is covered by a ticket or an explicit exclusion, every blocking edge resolves, and every requirement reaches the plan or a spec. The approval request shows the check output.
 - The task-definition skill requires a separate approval entry per stage in Strict mode and refuses to close a workspace while a stage is pending.
 - The consistency check scales with the plan: one reviewer for a single-spec plan, validation only for blocking candidates, and a Change Proposal only for a confirmed blocking finding. A change re-checks only the artifacts it touched.
 - `skills/code-review/` now runs the multi-agent pipeline from Anthropic's review command: precheck, instruction discovery, four parallel reviewers, per-issue validation, then a filtered report. Model roles map to `deepseek-v4.1-flash` and `deepseek-v4-pro`, with a sequential fallback for hosts without subagents.
