@@ -49,6 +49,11 @@ before `done`, which is the workflow's review cost, not a harness failure.
 All three converged. The scaling change did not cut total time, because the
 earlier runs stopped early at the cycle cap. It did remove the loops.
 
+The single-Spec case improved directly: `clean-version-flag` dropped from 715
+seconds to 326 seconds (5.4 minutes), with the protocol check passing and five
+approvals. The remaining 20 to 28 minutes on the larger cases is two Change
+Proposal rounds each, every one opened by a confirmed blocking finding.
+
 Two runs exposed a real defect: the stage summary named an approval id that was
 never appended to the `approvals` list. `approval-record.md` now requires
 reading the file back after writing, and completion verifies every stage id and
