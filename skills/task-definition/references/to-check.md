@@ -1,6 +1,6 @@
 # Consistency Check
 
-**Goal:** Does it close? Verify the whole chain across all four artifact sets with independent reviewers, then produce a report the user approves.
+**Goal:** Does it close? Verify the whole chain across all four artifact sets, then produce a report the user approves.
 
 This stage does not decompose and does not fix anything. It reads, checks, and reports.
 
@@ -16,17 +16,32 @@ Never give reviewers the conversation history or another reviewer's findings. Th
 
 List every Feature, Spec, and Ticket, and compare them with the Code Plan. A missing artifact is a blocking finding, not a reason to skip the check. If no artifacts exist, the result is `CANNOT REVIEW`, never PASS.
 
-### 1. Choose the independence mode
+### 1. Precheck: freshness and scale
+
+Answer two questions before a reviewer runs.
+
+**Freshness.** If every stage approval is still valid and `reports/consistency-report.md` already covers the current artifact hashes, reuse that report. Do not review again.
+
+**Scale.** Count the Specs and Tickets.
+
+| Plan | Review |
+|---|---|
+| at most 1 Spec and at most 3 Tickets | one reviewer applies all three angles |
+| anything larger | the three reviewers below, in parallel when the host allows subagents |
+
+Record the scale and the independence mode in the report.
+
+Independence modes:
 
 - `subagents`: the host can run independent contexts.
 - `sequential`: run the reviewers one after another, each re-reading the artifacts from scratch.
 - `degraded`: only one context is available. Mark the review `degraded`. It may not claim independence.
 
-Record the mode in the report.
-
 ### 2. Run the reviewers
 
-Run three passes: coverage, contradiction, and scope. Each reads only the artifacts and its own section of `references/reviewers.md`. A subagent receives only its section.
+A large plan runs three passes: coverage, contradiction, and scope. Each reads only its own artifact slice and its own section of `references/reviewers.md`. A subagent receives only its section.
+
+A small plan runs one pass that applies all three angles.
 
 Each pass returns findings and a filled checklist. An empty checklist means the pass did not finish.
 
@@ -37,16 +52,16 @@ Follow `references/synthesizer.md`:
 - merge findings by location and claim, not by wording,
 - assign stable `C-NNN` ids,
 - assign severity from the table,
-- assign a challenger to every blocking candidate,
-- write the report.
+- select the blocking candidates for validation.
 
-### 4. Challenge
+### 4. Validate findings
 
 Send each blocking candidate to a reviewer that did not raise it. That reviewer reads the artifact and the finding only, then answers `confirm`, `refute`, or `dispute`.
 
 - A refuted finding leaves the findings list and goes to the report's Refuted table.
 - A disputed finding becomes advisory.
-- Advisory findings are not challenged.
+- Advisory findings are not validated and never trigger rework.
+- A small plan may validate with the same reviewer that ran the single pass, since no second angle exists.
 
 ### 5. Write and approve the report
 
@@ -74,6 +89,9 @@ When a condition fails, say which one and what would close it. The workflow is n
 - Judgment findings are advisory: vague wording, an undecided edge, a missing non-functional detail.
 - Severity comes from the table, not from a reviewer's tone or confidence.
 - A reviewer that times out, returns no checklist, or returns only "no problems found" means the review is incomplete, never passed.
+- Only a confirmed blocking finding may open a Change Proposal. An advisory is recorded with a decision and left alone.
+- After a Change Proposal, re-run the checks that cover the changed artifacts only. Do not repeat the full review.
+- A plan with one Spec does not need three reviewers.
 - Do not edit any artifact in this stage.
 
 ## Output

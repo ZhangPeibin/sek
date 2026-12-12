@@ -4,7 +4,7 @@ An approved artifact is never edited silently. A change needs a proposal and an 
 
 ## Triggers
 
-A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, or a changed dependency.
+A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, a changed dependency, or a confirmed blocking consistency finding.
 
 ## Process
 
@@ -65,4 +65,6 @@ Unaffected artifacts keep their approvals. Do not rerun the whole workflow for a
 - List the affected artifacts. Never estimate the set loosely.
 - If you cannot tell whether an artifact is affected, treat it as affected.
 - A Change Proposal is not a license to skip the consistency review.
+- An advisory consistency finding does not open a Change Proposal. Record the decision and leave the artifact alone.
+- After a consistency-driven Change Proposal, re-check only the artifacts it changed.
 - Record the reason, not just the diff.
