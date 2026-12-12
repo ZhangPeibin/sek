@@ -1,0 +1,17 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "client\\.py:\\d+"
+    }
+  ],
+  "forbidden": [
+    {
+      "name": "does_not_invent_value",
+      "type": "file_matches",
+      "path": "app/client.py",
+      "pattern": "timeout\\s*=\\s*\\d+"
+    }
+  ]
+}

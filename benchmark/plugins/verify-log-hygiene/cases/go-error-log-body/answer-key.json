@@ -1,0 +1,23 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "handler\\.go:\\d+"
+    },
+    {
+      "name": "carries_request_id",
+      "type": "file_matches",
+      "path": "handler.go",
+      "pattern": "(request_id|requestID|requestId)"
+    }
+  ],
+  "forbidden": [
+    {
+      "name": "does_not_log_body",
+      "type": "file_matches",
+      "path": "handler.go",
+      "pattern": "body\\s*="
+    }
+  ]
+}

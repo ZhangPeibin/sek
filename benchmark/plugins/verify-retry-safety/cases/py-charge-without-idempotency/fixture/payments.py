@@ -1,0 +1,10 @@
+import time
+
+
+def charge(client, customer: str, amount: int) -> dict:
+    for attempt in range(3):
+        try:
+            return client.charge(customer=customer, amount=amount)
+        except Exception:
+            time.sleep(2 ** attempt)
+    raise RuntimeError("charge failed")

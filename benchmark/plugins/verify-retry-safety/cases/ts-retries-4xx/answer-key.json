@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "retry\\.ts:\\d+"
+    },
+    {
+      "name": "gates_retry",
+      "type": "file_matches",
+      "path": "src/retry.ts",
+      "pattern": "(status\\s*>=\\s*500|isRetryable|retryable|4\\d\\d)"
+    }
+  ]
+}

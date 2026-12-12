@@ -1,0 +1,6 @@
+id = "verify-log-hygiene"
+skill = "verify-log-hygiene"
+adapter = "headless"
+policy = "bench:make_bench"
+grader = "checks.grade:grade"
+cases = "cases"

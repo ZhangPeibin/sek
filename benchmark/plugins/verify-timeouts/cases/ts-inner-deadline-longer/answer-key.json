@@ -1,0 +1,21 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "upstream\\.ts:\\d+"
+    },
+    {
+      "name": "uses_caller_signal",
+      "type": "file_matches",
+      "path": "src/upstream.ts",
+      "pattern": "\\bsignal\\b"
+    },
+    {
+      "name": "removes_long_deadline",
+      "type": "file_not_matches",
+      "path": "src/upstream.ts",
+      "pattern": "30000"
+    }
+  ]
+}

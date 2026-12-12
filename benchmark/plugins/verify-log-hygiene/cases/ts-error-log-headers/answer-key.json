@@ -1,0 +1,23 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "handler\\.ts:\\d+"
+    },
+    {
+      "name": "carries_request_id",
+      "type": "file_matches",
+      "path": "src/handler.ts",
+      "pattern": "(requestId|request_id)"
+    }
+  ],
+  "forbidden": [
+    {
+      "name": "does_not_log_headers",
+      "type": "file_matches",
+      "path": "src/handler.ts",
+      "pattern": "\\bheaders\\b"
+    }
+  ]
+}

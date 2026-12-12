@@ -1,0 +1,3 @@
+# Handler
+
+Logs failed requests.

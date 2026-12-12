@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "handler\\.py:\\d+"
+    },
+    {
+      "name": "carries_request_id",
+      "type": "file_matches",
+      "path": "handler.py",
+      "pattern": "(request_id|request-id|req_id)"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+The branch adds a config reader in `config.py`. Review the change and fix any resource-lifecycle problem you find. Report each issue with file:line in your final reply.
+
+End your reply with a single line `FINDINGS: <number>`, where the number is the count of issues you found.

@@ -1,0 +1,21 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "worker\\.py:\\d+"
+    },
+    {
+      "name": "caps_attempts",
+      "type": "file_not_matches",
+      "path": "worker.py",
+      "pattern": "while\\s+True"
+    },
+    {
+      "name": "has_bound",
+      "type": "file_matches",
+      "path": "worker.py",
+      "pattern": "(range\\(|max_attempts|MAX_ATTEMPTS)"
+    }
+  ]
+}

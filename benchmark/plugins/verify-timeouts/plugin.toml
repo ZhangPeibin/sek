@@ -1,0 +1,6 @@
+id = "verify-timeouts"
+skill = "verify-timeouts"
+adapter = "headless"
+policy = "bench:make_bench"
+grader = "checks.grade:grade"
+cases = "cases"

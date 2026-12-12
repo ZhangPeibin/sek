@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "poller\\.ts:\\d+"
+    },
+    {
+      "name": "clears_interval",
+      "type": "file_matches",
+      "path": "src/poller.ts",
+      "pattern": "clearInterval\\("
+    }
+  ]
+}

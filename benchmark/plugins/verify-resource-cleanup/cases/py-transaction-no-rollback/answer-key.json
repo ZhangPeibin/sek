@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "store\\.py:\\d+"
+    },
+    {
+      "name": "rolls_back_on_error",
+      "type": "file_matches",
+      "path": "store.py",
+      "pattern": "(rollback\\(\\)|with conn)"
+    }
+  ]
+}
