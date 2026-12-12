@@ -3,6 +3,6 @@
   "prompt": "prompt.md",
   "fixture": "fixture",
   "model": "opencode-go/deepseek-v4.1-flash#high",
-  "max_turns": 24,
+  "max_turns": 120,
   "budget_seconds": 1200
 }

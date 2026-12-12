@@ -60,6 +60,7 @@ When the mode's order is exhausted, close the workspace: set `status: done` in `
 - Engineering rules constrain implementation. They never change a business requirement. On conflict, report it and ask.
 - Specs and Tickets contain no file paths and no code. The only exception is a decision-encoding snippet from a prototype (state machine, schema, type shape), trimmed to the decision and marked `prototype-derived`.
 - Approving F001 never approves F002. Approving one Spec's tickets never approves another Spec's tickets.
+- In Strict mode every stage has its own approval entry. One entry covers several stages only when Adaptive merged them.
 - A blocking consistency finding stops Development Ready.
 - On resume, the files are the state. Trust them over conversation history.
 - A finished workspace carries `status: done`. Do not reopen a stage without a Change Proposal.
