@@ -78,7 +78,7 @@ Development Ready requires all three:
 When all three hold, close the workspace:
 
 1. Re-read the stages. If any stage is still `pending`, the workspace is not done; stop and say which stage is open.
-2. Verify every stage's approval id resolves to an approved entry and every recorded hash matches. A missing id or a mismatch means the workspace is not done.
+2. From the skill directory, run `python3 scripts/check_state.py <workspace>`. It checks that every stage is approved, every approval id resolves, and every hash matches. If it fails, fix the state; do not write done.
 3. Set `status: done` in `metadata/workflow.yaml`.
 4. Show the workspace path, the artifact counts, and the report path.
 5. Name implementation as the next step, then stop. Do not start it.
