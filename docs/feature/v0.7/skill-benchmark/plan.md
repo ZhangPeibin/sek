@@ -1,8 +1,9 @@
 # Plan: Skill benchmark plugin
 
-**Status:** Design agreed. The shared harness, the plugin contract, and the
-per-skill eval matrix are below. Nothing is implemented yet. The version number
-is provisional.
+**Status:** Implemented. `benchmark/__main__.py`, `benchmark/kit/`, and the five
+plugins are in place. The four `verify-*` batches and the six code-review cases
+passed one ON run each. See [`benchmark/README.md`](../../../../benchmark/README.md).
+`task-definition` is out of scope for this plan.
 
 ## Goal
 
@@ -174,11 +175,15 @@ expected.
 ### code-review
 
 The skill expects a GitHub pull request, so each case points at a real PR and
-replays a pinned commit. `prepare` shallow-clones the repository, fetches the
-`base` and `reviewed` commits, and checks out `reviewed`. The prompt says
-"Review the change between the base commit and HEAD as PR #N. This is a
-historical replay; do not stop because the PR is closed." The rest of the
+replays a pinned commit. `prepare` creates a fresh repository, shallow-fetches
+only the `base` and `reviewed` commits, and checks out `reviewed`. Fetching the
+whole history would expose the later fix and turn the review into a lookup. The
+prompt says "Review the change between the base commit and HEAD as PR #N. This
+is a historical replay; do not stop because the PR is closed." The rest of the
 skill, the precheck excepted, runs unchanged.
+
+Every reply ends with `FINDINGS: <number>`. The grader uses that count for the
+clean case and for the defect cases, then checks the report for the finding.
 
 This replay mode is deliberate. The precheck stops on a closed PR, and most
 useful PRs are already merged. Replaying a pinned commit lets the benchmark use
@@ -247,10 +252,11 @@ Rules:
 | `verify-retry-safety` | 5 × 3 | 1 to 2 min | about 30 min |
 | `verify-resource-cleanup` | 6 × 3 | 1 to 2 min | about 35 min |
 | `verify-log-hygiene` | 4 × 3 | 1 min | about 20 min |
-| `code-review` | 6 × 1.5 | 2 to 5 min | about 30 min |
+| `code-review` | 6 × 1 | 2 to 23 min | about 45 to 60 min |
 
 The verify batch is cheap enough to run on every skill change. The code-review
-batch calls four reviewer agents per run, so it is a pre-release check.
+batch calls four reviewer agents per run, and the caddy case took 23 minutes,
+so it is a pre-release check.
 
 ## Phases
 
@@ -261,6 +267,25 @@ batch calls four reviewer agents per run, so it is a pre-release check.
 | 3 | `verify-retry-safety`, `verify-resource-cleanup`, `verify-log-hygiene` | each batch passes on ON |
 | 4 | `code-review` with real PRs | 6 cases pass, clean PR has no blocking finding |
 | 5 | OFF arms, `Δ`, CI threshold | one skill shows a stable positive `Δ` |
+
+Phases 1 to 4 are implemented. Phase 5 is not.
+
+## First run
+
+One ON run per case on 2026-12-13, used as a smoke check:
+
+| Plugin | Cases | Passing |
+|---|---|---|
+| `verify-timeouts` | 5 | 5 |
+| `verify-retry-safety` | 5 | 5 |
+| `verify-resource-cleanup` | 6 | 6 |
+| `verify-log-hygiene` | 4 | 4 |
+| `code-review` | 6 | 6 |
+
+One run is not a measurement. The default for the diff-review cases is three
+runs. Two cases changed after the first run: `go-zero-client-timeout` needed a
+config value in the fixture, and the clean cases needed the `FINDINGS: 0`
+output contract so that a cited `file:line` is not mistaken for a violation.
 
 ## Risks
 

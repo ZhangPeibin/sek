@@ -337,7 +337,11 @@ sek/
 ├── rules/
 │   ├── team/
 │   └── tech/{go,flutter,python,react,rust}/
-├── benchmark/task-definition/ # measures the planning skill against fixed cases
+├── benchmark/
+│   ├── kit/                   # tmux and headless harness
+│   ├── plugins/               # one benchmark per skill
+│   ├── __main__.py            # list, run, batch, smoke
+│   └── task-definition/       # the planning benchmark, separate effort
 ├── tools/
 │   ├── metrics/               # rule token counts for this repository
 │   ├── lint/                  # rule and skill file checks
@@ -355,8 +359,9 @@ sek/
   a change to every project that imports it.
 - `skills/` holds workflows an agent loads when the task calls for one. They
   install once per user because they do not vary by project.
-- `benchmark/` measures a skill against fixed cases. It is not a rule and not
-  part of the CLI.
+- `benchmark/` measures a skill against fixed cases. `benchmark/plugins/` holds
+  one plugin per skill, and `benchmark/__main__.py` runs them. It is not a rule
+  and not part of the CLI.
 - `src/sek/` holds the CLI. `docs/cli-plan.md` is its specification.
 - `docs/skill-evaluation.md` collects how Anthropic and OpenAI measure a skill:
   baseline arms, graders, repeated runs, and the scorecard this repository's

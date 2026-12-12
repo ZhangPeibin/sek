@@ -19,6 +19,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `benchmark/plugins/` and `benchmark/__main__.py`: one plugin per skill, with headless and TUI adapters, ON/OFF skill activation, repeated runs, and deterministic graders. Five plugins ship: `verify-timeouts`, `verify-retry-safety`, `verify-resource-cleanup`, `verify-log-hygiene`, and `code-review`. The code-review cases replay real GitHub PRs at pinned commits. The design is in `docs/feature/v0.7/skill-benchmark/plan.md`.
+- `docs/skill-evaluation.md`: how Anthropic and OpenAI measure a skill, a scorecard, common mistakes, and source links.
 - `benchmark/kit/`: the shared harness for benchmarks that drive an interactive agent. It starts the agent in tmux, returns each turn as a structured `Turn`, applies policy actions, and records the screen log, summary, and workspace. The task-definition benchmark now supplies only its policy, cases, CLI, and grader.
 - `benchmark/task-definition/ batch --jobs N` runs cases concurrently. The default stays serial because parallel runs share the provider and skew timing. `max_turns` is now enforced and reports the reason `turns`.
 - `benchmark/task-definition/`: a scripted user drives a real OpenCode TUI in tmux, approving and answering what the screen shows. Nineteen cases ship, seventeen with seeded defects, plus a grader for protocol, coverage, keyword recall, and false positives. `clean-version-flag` reaches `status: done` in about 5 minutes; `mirror-notes` stops at a cycle cap after five Change Proposals. The design is in `docs/feature/v0.5/task-definition-benchmark/plan.md`.
