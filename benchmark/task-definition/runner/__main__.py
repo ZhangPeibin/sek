@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,20 +32,32 @@ from kit.runner import run as drive
 from kit.session import TmuxError, smoke
 
 
-def run(case_dir: Path, keep: Path | None, max_turns: int | None) -> int:
+def run(
+    case_dir: Path,
+    keep: Path | None,
+    max_turns: int | None,
+    quiet: bool = False,
+) -> int:
     case = load_case(case_dir, max_turns)
-    print(f"case: {case.id} budget: {case.budget_seconds}s max turns: {case.max_turns}")
+    if not quiet:
+        print(f"case: {case.id} budget: {case.budget_seconds}s max turns: {case.max_turns}")
     outcome = drive(case, TaskDefinitionBench(), keep=keep)
-    print(f"done: {outcome.done} ({outcome.reason})")
-    print(f"text approvals: {outcome.counts.texts} form keys: {outcome.counts.keys}")
-    print(f"elapsed: {outcome.elapsed:.1f}s")
-    print(f"workspace: {outcome.workspace}")
-    if keep is not None:
-        print(f"report: {keep}")
+    if quiet:
+        print(
+            f"{case.id}: done={outcome.done} reason={outcome.reason} "
+            f"{outcome.elapsed:.0f}s"
+        )
+    else:
+        print(f"done: {outcome.done} ({outcome.reason})")
+        print(f"text approvals: {outcome.counts.texts} form keys: {outcome.counts.keys}")
+        print(f"elapsed: {outcome.elapsed:.1f}s")
+        print(f"workspace: {outcome.workspace}")
+        if keep is not None:
+            print(f"report: {keep}")
     return 0 if outcome.done else 3
 
 
-def batch(max_turns: int | None) -> int:
+def batch(max_turns: int | None, jobs: int = 1) -> int:
     cases = sorted(
         path for path in CASES.iterdir() if (path / "case.json").is_file()
     )
@@ -52,12 +65,27 @@ def batch(max_turns: int | None) -> int:
         print(f"no cases under {CASES}", file=sys.stderr)
         return 1
     failed = 0
-    for case_dir in cases:
-        keep = REPORTS / case_dir.name
-        code = run(case_dir, keep, max_turns)
-        failed += 0 if code == 0 else 1
-        print()
-    print(f"cases: {len(cases)} failed: {failed}")
+    if jobs <= 1:
+        for case_dir in cases:
+            failed += 0 if run(case_dir, REPORTS / case_dir.name, max_turns) == 0 else 1
+            print()
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            futures = {
+                pool.submit(
+                    run, case_dir, REPORTS / case_dir.name, max_turns, True
+                ): case_dir
+                for case_dir in cases
+            }
+            for future in as_completed(futures):
+                case_dir = futures[future]
+                try:
+                    code = future.result()
+                except Exception as exc:  # noqa: BLE001 - report and keep going
+                    print(f"{case_dir.name}: error: {exc}", file=sys.stderr)
+                    code = 1
+                failed += 0 if code == 0 else 1
+    print(f"cases: {len(cases)} failed: {failed} jobs: {jobs}")
     return 0 if failed == 0 else 3
 
 
@@ -72,8 +100,14 @@ def main() -> int:
     run_cmd.add_argument("--max-turns", type=int)
     run_cmd.add_argument("--keep", type=Path)
 
-    batch_cmd = commands.add_parser("batch", help="run every case in order")
+    batch_cmd = commands.add_parser("batch", help="run every case")
     batch_cmd.add_argument("--max-turns", type=int)
+    batch_cmd.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="cases to run at the same time (default 1; parallel runs skew timing)",
+    )
 
     args = parser.parse_args()
     try:
@@ -87,7 +121,7 @@ def main() -> int:
         if args.command == "run":
             return run(args.case, args.keep, args.max_turns)
         if args.command == "batch":
-            return batch(args.max_turns)
+            return batch(args.max_turns, args.jobs)
     except TmuxError as exc:
         print(f"tmux error: {exc}", file=sys.stderr)
         return 2
