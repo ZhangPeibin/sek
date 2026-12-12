@@ -19,6 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `benchmark/kit/`: the shared harness for benchmarks that drive an interactive agent. It starts the agent in tmux, returns each turn as a structured `Turn`, applies policy actions, and records the screen log, summary, and workspace. The task-definition benchmark now supplies only its policy, cases, CLI, and grader.
 - `benchmark/task-definition/`: a scripted user drives a real OpenCode TUI in tmux, approving and answering what the screen shows. Nineteen cases ship, seventeen with seeded defects, plus a grader for protocol, coverage, keyword recall, and false positives. `clean-version-flag` reaches `status: done` in about 12 minutes; `mirror-notes` stops at a cycle cap after five Change Proposals. The design is in `docs/feature/v0.5/task-definition-benchmark/plan.md`.
 - `sek skills reinstall`: removes the skills and links SEK recorded, then installs every cached skill again. `--force` also replaces a path at a skill name that SEK did not install, such as a hand-made symlink.
 - `skills/verify-log-hygiene/`: checks that error logs include the request ID and never carry the request body, headers, or user-supplied payload.
@@ -42,6 +43,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Fixed
 
+- Approval recording now requires reading the state file back: a stage id must resolve to an entry, and completion verifies every stage id and hash. Two pilot runs ended with a stage pointing at an approval that was never written.
 - The task-definition workflow now has an explicit end: `status: done` in `metadata/workflow.yaml`, a closing step after the last stage, and a rule against filler output. A finished workspace is not reopened without a Change Proposal.
 - `sek skills install` linked OpenCode skills into `~/.opencode/skills/`, which OpenCode does not read. The link now goes to `~/.config/opencode/skills/`; run `sek skills reinstall` once to move an existing link.
 - The installer's closing hint told users to run the removed `sek import` command; it now prints `sek setup`.
