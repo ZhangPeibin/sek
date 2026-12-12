@@ -188,6 +188,10 @@ Implementation notes:
   recall 0.80. Two of three did not converge. Approvals came through the
   workflow's approval form, so the harness counts form keys separately from
   typed approvals.
+- After scaling the check, all three reached `done` in 20.1, 21.7, and 28.2
+  minutes. The single-Spec case dropped from 715 to 326 seconds. The remaining
+  time is two Change Proposal rounds per case, each opened by a confirmed
+  blocking finding.
 
 ## Metrics
 
