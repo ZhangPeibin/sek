@@ -47,7 +47,7 @@ For each stage in the mode's order:
 2. Check that the input artifact exists and its approval is still valid (`references/approval-record.md`).
 3. Do the work. Write the artifact from its template in `assets/`.
 4. Run the stage's Gate checklist.
-5. If the mode requires approval, show the artifact and ask. Record it per `references/approval-record.md`.
+5. If the mode requires approval, show the artifact and the gate result, then ask. Never ask on a recommendation alone. Record it per `references/approval-record.md`.
 6. Update `metadata/workflow.yaml`, then move to the next stage.
 
 Spec Definition runs once per Feature and Ticket Breakdown once per Spec. Approval is per artifact.

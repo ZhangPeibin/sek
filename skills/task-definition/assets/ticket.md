@@ -22,7 +22,7 @@ What it must not implement.
 
 ## Requirements
 
-- Spec sections and acceptance criteria this ticket satisfies, for example `AC-01`, `AC-02`.
+- Every acceptance criterion this ticket satisfies, such as `AC-01` and `AC-03`. The check script compares this list against the parent Spec.
 
 ## Blocked by
 

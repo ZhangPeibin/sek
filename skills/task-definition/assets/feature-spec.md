@@ -48,8 +48,11 @@ Omit when the Feature has no meaningful states.
 
 ## Acceptance Criteria
 
-- **AC-01**: <observable, verifiable outcome>
-- **AC-02**: <observable, verifiable outcome>
+Each criterion names the surface that shows it. A criterion with no surface
+is not a criterion.
+
+- **AC-01**: <observable, verifiable outcome> — demonstrated by: <command, endpoint, or screen>
+- **AC-02**: <observable, verifiable outcome> — demonstrated by: <command, endpoint, or screen>
 
 ## Testing Decisions
 

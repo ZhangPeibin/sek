@@ -28,7 +28,8 @@ For each approved Spec:
 8. Propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
 9. Before writing files, ask the user: is the granularity right, are the edges right, should anything merge or split?
 10. Write the tickets from `assets/ticket.md`.
-11. Run the Gate, get approval for the ticket set, and record it.
+11. From the skill directory, run `python3 scripts/check_plan.py <workspace>` and fix every failure. It checks coverage of every criterion, parent Features, and blocking edges.
+12. Run the Gate, show the ticket set with the check output, get approval, and record it.
 
 ### Wide refactor exception
 
@@ -60,7 +61,7 @@ Three more constraints:
 
 ## Gate
 
-- Every user story and acceptance criterion is covered or explicitly excluded.
+- Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes.
 - Every Feature has tickets. Every important Spec requirement has a ticket or a recorded handling decision.
 - Every ticket has a type and a one-line reason it exists separately.
 - No two tickets fail the merge tests. A prefactor names the AC it unblocks. A separate testing, migration, or foundation ticket names why it cannot ship with a behavior ticket.
