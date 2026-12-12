@@ -44,6 +44,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Fixed
 
+- `batch` cases default to 120 interactions; the previous 30 cap stopped nine cases that had not failed.
+- The grader rejects a strict-mode plan whose stages share one approval entry.
 - Approval recording now requires reading the state file back: a stage id must resolve to an entry, and completion verifies every stage id and hash. Two pilot runs ended with a stage pointing at an approval that was never written.
 - The task-definition workflow now has an explicit end: `status: done` in `metadata/workflow.yaml`, a closing step after the last stage, and a rule against filler output. A finished workspace is not reopened without a Change Proposal.
 - `sek skills install` linked OpenCode skills into `~/.opencode/skills/`, which OpenCode does not read. The link now goes to `~/.config/opencode/skills/`; run `sek skills reinstall` once to move an existing link.
@@ -52,6 +54,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- The task-definition skill requires a separate approval entry per stage in Strict mode and refuses to close a workspace while a stage is pending.
 - The consistency check scales with the plan: one reviewer for a single-spec plan, validation only for blocking candidates, and a Change Proposal only for a confirmed blocking finding. A change re-checks only the artifacts it touched.
 - `skills/code-review/` now runs the multi-agent pipeline from Anthropic's review command: precheck, instruction discovery, four parallel reviewers, per-issue validation, then a filtered report. Model roles map to `deepseek-v4.1-flash` and `deepseek-v4-pro`, with a sequential fallback for hosts without subagents.
 - Code review is a skill in `skills/code-review/`, loaded when the user asks for a review, instead of a team rule imported into every project. It adds a PR precheck, a do-not-flag list, and a confirmation step for every finding. `rules/team/code-review.md` is removed, so the always-loaded team rules drop by 665 tokens.

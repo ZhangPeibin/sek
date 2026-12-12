@@ -120,6 +120,22 @@ def check_protocol(planning: Path) -> dict:
                 elif sha256(path) != want:
                     problems.append(f"{approval_id}: hash mismatch for {name_on_disk}")
 
+    if state.get("mode") == "strict":
+        owners: dict[str, str] = {}
+        for name, stage in (stages or {}).items():
+            if not isinstance(stage, dict):
+                continue
+            for approval_id in stage.get("approval_ids") or [stage.get("approval_id")]:
+                if not approval_id:
+                    continue
+                owner = owners.get(approval_id)
+                if owner and owner != name:
+                    problems.append(
+                        f"{approval_id} covers both {owner} and {name} in strict mode"
+                    )
+                else:
+                    owners[approval_id] = name
+
     return {"ok": not problems, "problems": problems, "approvals": len(approvals)}
 
 

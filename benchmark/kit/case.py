@@ -24,6 +24,6 @@ def load_case(case_dir: Path, max_turns: int | None = None) -> Case:
         prompt=(case_dir / data["prompt"]).read_text(encoding="utf-8").strip(),
         fixture=case_dir / data.get("fixture", "fixture"),
         model=data.get("model"),
-        max_turns=max_turns or int(data.get("max_turns", 20)),
+        max_turns=max_turns or int(data.get("max_turns", 120)),
         budget_seconds=int(data.get("budget_seconds", 1800)),
     )

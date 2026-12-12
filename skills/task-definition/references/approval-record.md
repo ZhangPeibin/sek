@@ -56,6 +56,7 @@ approvals:
 2. Append an entry with the next free `A-NNN` id, the stage, `status: approved`, the artifacts with digests, the time, and the user's exact words.
 3. Point the stage summary at the new entry. Keep the old entry as history.
 4. Read the file back and confirm the id in the stage summary exists in the `approvals` list. A stage must never name an id that has no entry.
+   In Strict mode, do not point two stages at one entry. Shared entries exist only for an Adaptive merge.
 5. Quote the user's words exactly. Do not strengthen them.
 
 One user confirmation produces one entry, even when it covers several artifacts.
