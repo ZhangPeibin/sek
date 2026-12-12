@@ -93,6 +93,9 @@ def run(
                     done = stop == "done"
                     reason = stop
                     break
+                if texts + keys >= case.max_turns:
+                    reason = "turns"
+                    break
                 time.sleep(POLL_SECONDS)
                 screen = normalize(tui.capture())
                 now = time.monotonic()

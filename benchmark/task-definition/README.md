@@ -78,8 +78,11 @@ python3 benchmark/task-definition/runner/__main__.py run \
   --case benchmark/task-definition/cases/clean-version-flag \
   --keep benchmark/task-definition/reports/clean-version-flag
 
-# every case, in order
+# every case, serial (clean timing)
 python3 benchmark/task-definition/runner/__main__.py batch
+
+# every case, four at a time (throughput, noisier timing)
+python3 benchmark/task-definition/runner/__main__.py batch --jobs 4
 ```
 
 Reports land in `benchmark/task-definition/reports/`, which is gitignored.
@@ -111,12 +114,17 @@ A run ends for one of these reasons:
 |---|---|
 | `done` | `metadata/workflow.yaml` says `status: done` |
 | `budget` | `budget_seconds` in `case.json` elapsed |
+| `turns` | `max_turns` in `case.json` reached |
 | `cycles` | more than 3 Change Proposals were written |
 | `not-ready` | the TUI never showed its input box |
 
 The cycle cap is a measurement policy, not a workflow change. It exists because
 `mirror-notes` produced five Change Proposals and was still reviewing at the
 40-minute mark.
+
+`batch` runs serially by default. `--jobs N` runs N cases at once; they share the
+model provider and the machine, so use 3 or 4 and do not compare their timings
+with serial runs.
 
 ## Cases
 
