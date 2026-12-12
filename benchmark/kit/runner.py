@@ -1,0 +1,173 @@
+"""Drive one case: start the agent, poll the screen, apply the policy.
+
+The loop knows about budgets, quiet screens, and recording. It does not know
+what a finished workflow looks like; the benchmark's `Bench` decides that.
+"""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from .case import Case
+from .host import OPENCODE, Host
+from .recorder import Recorder
+from .session import POLL_SECONDS, Session, normalize
+from .turn import Action, Turn
+
+
+class RunError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Counts:
+    texts: int
+    keys: int
+
+
+class Bench(Protocol):
+    def done(self, workspace: Path) -> str | None:
+        """Return a stop reason, or None to keep going."""
+
+    def act(self, turn: Turn) -> Action | None:
+        """Return the next action, or None to keep polling."""
+
+    def summary(self, counts: Counts) -> dict[str, object]:
+        """Extra fields for summary.json, such as approval counters."""
+
+
+@dataclass
+class Outcome:
+    case: str
+    done: bool
+    reason: str
+    elapsed: float
+    workspace: Path
+    counts: Counts
+    extra: dict[str, object]
+    log: list[str]
+
+
+def run(
+    case: Case,
+    bench: Bench,
+    *,
+    keep: Path | None = None,
+    host: Host = OPENCODE,
+) -> Outcome:
+    workspace = Path(tempfile.mkdtemp(prefix=f"sek-bench-{case.id}-"))
+    if case.fixture.is_dir():
+        shutil.copytree(case.fixture, workspace, dirs_exist_ok=True)
+
+    started = time.monotonic()
+    deadline = started + case.budget_seconds
+    recorder = Recorder()
+    done = False
+    reason = ""
+    model_line = ""
+    texts = 0
+    keys = 0
+
+    tui = Session(workspace, host)
+    try:
+        if not tui.ready():
+            reason = "not-ready"
+        else:
+            model_line = tui.model_line()
+            tui.send_text(case.prompt)
+            tui.send_key("Enter")
+            recorder.event(0.0, "[user] " + " ".join(case.prompt.split()))
+
+            previous = normalize(tui.capture())
+            changed_at = time.monotonic()
+            last_logged = changed_at
+
+            while time.monotonic() < deadline:
+                stop = bench.done(workspace)
+                if stop:
+                    done = stop == "done"
+                    reason = stop
+                    break
+                time.sleep(POLL_SECONDS)
+                screen = normalize(tui.capture())
+                now = time.monotonic()
+                changed = screen != previous
+                if changed:
+                    changed_at = now
+                action = bench.act(
+                    Turn(
+                        screen=screen,
+                        state=tui.state(screen),
+                        interrupted=tui.interrupted(screen),
+                        changed=changed,
+                        quiet_for=now - changed_at,
+                        elapsed=now - started,
+                    )
+                )
+                if action is not None:
+                    if action.kind == "text":
+                        texts += 1
+                    elif action.kind == "key":
+                        keys += 1
+                    _apply(tui, recorder, action, now - started)
+                if changed and now - last_logged >= 10:
+                    recorder.event(now - started, screen)
+                    last_logged = now
+                previous = screen
+            else:
+                reason = "budget"
+
+            if not done and bench.done(workspace) == "done":
+                done = True
+                reason = "done"
+    finally:
+        tui.close()
+
+    elapsed = time.monotonic() - started
+    counts = Counts(texts=texts, keys=keys)
+    extra = bench.summary(counts)
+    if keep is not None:
+        recorder.write(
+            keep,
+            workspace,
+            {
+                "case": case.id,
+                "model": model_line or case.model,
+                "done": done,
+                "reason": reason,
+                **extra,
+                "elapsed_seconds": round(elapsed, 1),
+            },
+        )
+
+    return Outcome(
+        case=case.id,
+        done=done,
+        reason=reason,
+        elapsed=elapsed,
+        workspace=workspace,
+        counts=counts,
+        extra=extra,
+        log=recorder.entries,
+    )
+
+
+def _apply(
+    tui: Session, recorder: Recorder, action: Action, elapsed: float
+) -> None:
+    if action.kind == "text":
+        tui.send_text(action.value)
+        tui.send_key("Enter")
+        recorder.event(elapsed, f"[user] {action.value}")
+        return
+    if action.kind == "key":
+        tui.send_key(action.value)
+        note = f" ({action.note})" if action.note else ""
+        recorder.event(elapsed, f"[key] {action.value}{note}")
+        return
+    raise RunError(f"unknown action kind: {action.kind}")
