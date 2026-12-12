@@ -70,7 +70,7 @@ def run(case_dir: Path, keep: Path | None, max_turns: int | None) -> int:
     print(f"case: {case.id} budget: {case.budget_seconds}s max turns: {case.max_turns}")
     outcome = run_case(case, keep=keep)
     print(f"done: {outcome.done} ({outcome.reason})")
-    print(f"approvals: {outcome.approvals}")
+    print(f"text approvals: {outcome.text_approvals} form keys: {outcome.form_keys}")
     print(f"elapsed: {outcome.elapsed:.1f}s")
     print(f"workspace: {outcome.workspace}")
     if keep is not None:

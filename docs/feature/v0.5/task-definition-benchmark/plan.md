@@ -182,6 +182,12 @@ Implementation notes:
   consistency stage spawns three reviewers per pass and each pass finds new
   defects. This is the workflow's cost, not a harness failure; the cycle cap
   stops the run and records `cycles`.
+- Pilot on three seeded cases: `auth-session-expiry` reached `done` in 26.8
+  minutes with 10 approvals, `ingest-retry` stopped at `cycles` in 13.2 minutes
+  with recall 0.86, and `oncall-notify` stopped at `cycles` in 24.5 minutes with
+  recall 0.80. Two of three did not converge. Approvals came through the
+  workflow's approval form, so the harness counts form keys separately from
+  typed approvals.
 
 ## Metrics
 

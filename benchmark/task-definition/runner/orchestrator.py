@@ -46,7 +46,8 @@ class Outcome:
     case: str
     done: bool
     reason: str
-    approvals: int
+    text_approvals: int
+    form_keys: int
     elapsed: float
     workspace: Path
     log: list[str]
@@ -102,7 +103,8 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
     started = time.monotonic()
     deadline = started + case.budget_seconds
     log: list[str] = []
-    approvals = 0
+    text_approvals = 0
+    form_keys = 0
     done = False
     reason = ""
     model_line = ""
@@ -152,6 +154,7 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
                     ):
                         question_attempts += 1
                         tui.send_key("Enter")
+                        form_keys += 1
                         log.append(f"=== {now - started:.1f}s ===\n[key] Enter (question)")
                         last_action = now
                     continue
@@ -159,6 +162,7 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
                 if "Permission required" in screen:
                     if now - last_action >= ACTION_COOLDOWN:
                         tui.send_key("Enter")
+                        form_keys += 1
                         log.append(f"=== {now - started:.1f}s ===\n[key] Enter (permission)")
                         last_action = now
                     continue
@@ -166,6 +170,7 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
                 if "enter submit" in screen:
                     if now - last_action >= ACTION_COOLDOWN:
                         tui.send_key("Enter")
+                        form_keys += 1
                         log.append(f"=== {now - started:.1f}s ===\n[key] Enter (form)")
                         last_action = now
                     continue
@@ -182,7 +187,7 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
 
                 tui.send_text(APPROVAL)
                 tui.send_key("Enter")
-                approvals += 1
+                text_approvals += 1
                 last_action = now
                 log.append(f"=== {now - started:.1f}s ===\n[user] {APPROVAL}")
             else:
@@ -209,7 +214,8 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
                     "model": model_line or case.model,
                     "done": done,
                     "reason": reason,
-                    "approvals": approvals,
+                    "text_approvals": text_approvals,
+                    "form_keys": form_keys,
                     "elapsed_seconds": round(elapsed, 1),
                     "finished_at": datetime.now(timezone.utc).isoformat(),
                 },
@@ -223,7 +229,8 @@ def run_case(case: Case, *, keep: Path | None = None) -> Outcome:
         case=case.id,
         done=done,
         reason=reason,
-        approvals=approvals,
+        text_approvals=text_approvals,
+        form_keys=form_keys,
         elapsed=elapsed,
         workspace=workspace,
         log=log,
