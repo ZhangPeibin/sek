@@ -82,12 +82,14 @@ first headless case is trusted.
 
 ```text
 benchmark/reports/<skill>/<run-id>/<case>/
-├── summary.json      # arm, model, runs, pass_rate, delta, tokens, elapsed, skill_sha, skill_seen
-├── screen.log        # TUI adapter
-├── stdout.log        # headless adapter
-├── workspace/        # final tree
-├── grade.json
-└── grade.md
+├── summary.json      # arms, delta, model, runs, source
+├── on/ or off/       # one directory per arm when --arm both
+│   └── run-N/
+│       ├── grade.json  # arm, model, returncode, skill_sha, skill_seen
+│       ├── grade.md
+│       ├── stdout.log
+│       └── workspace/
+└── run-N/            # single-arm layout
 ```
 
 Exit codes: `0` every required grader passed, `1` a required grader failed,
@@ -100,10 +102,10 @@ Exit codes: `0` every required grader passed, `1` a required grader failed,
 - `runs` defaults to 1 for `code-review`, because each run calls four reviewer
   agents and costs more than a diff check. The report says `runs: 1`, so a
   reader does not mistake noise for a trend.
-- ON is the first version. OFF is added per skill once ON is stable, and the
-  report shows `WITH`, `W/OUT`, `Δ`.
+- `--arm both` runs ON and OFF for every case and writes `delta` in
+  `summary.json`. ON is the gate; OFF is reported.
 - Graders that cannot pass without the skill (`skill_seen`) are reported as
-  indicators and excluded from `Δ`.
+  indicators and excluded from `delta`.
 
 ## Eval matrix
 
@@ -264,7 +266,9 @@ so it is a pre-release check.
 | 5 | OFF arms, `Δ`, CI threshold | one skill shows a stable positive `Δ` |
 
 Phases 1 to 3 are implemented and revalidated. Phase 4 is implemented but
-paused pending the diff and isolation fixes. Phase 5 is not started.
+paused pending the diff and isolation fixes. Phase 5 is partly implemented:
+`--arm both` and `delta` work, but the full three-run matrix and the CI
+threshold are not.
 
 ## First run
 
@@ -286,6 +290,21 @@ One run is not a measurement. The default for the diff-review cases is three
 runs. Two cases changed after the first run: `go-zero-client-timeout` needed a
 config value in the fixture, and the clean cases needed the `FINDINGS: 0`
 output contract so that a cited `file:line` is not mistaken for a violation.
+
+A five-case OFF sample on the same day:
+
+| Case | ON | OFF | Δ |
+|---|---|---|---|
+| `py-missing-http-timeout` | 1.0 | 1.0 | 0.0 |
+| `ts-inner-deadline-longer` | 1.0 | 1.0 | 0.0 |
+| `py-charge-without-idempotency` | 1.0 | 1.0 | 0.0 |
+| `py-transaction-no-rollback` | 1.0 | 1.0 | 0.0 |
+| `go-error-log-body` | 1.0 | 0.0 | 1.0 |
+
+Four of five cases pass without the skill. The skill's incremental value is not
+visible on the obvious defects; only the log-body case separated the arms. The
+next step is to run the full matrix and either harden or retire the cases with
+`Δ = 0`.
 
 ## Risks
 

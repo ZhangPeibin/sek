@@ -258,6 +258,6 @@ OpenAI 的 agent workflow 评测要求：先用 trace 找到失败发生在哪�
 
 ## 10. 下一步
 
-1. 四个 `verify-*` 已经用语法和调用点 grader 跑通一轮 ON。下一步是 OFF 臂、`Δ` 和 3 次运行。
+1. 四个 `verify-*` 已经用语法和调用点 grader 跑通 ON/OFF 和 `Δ`。首轮 5 个样本里 4 个 `Δ=0`，下一步是全量 3 次运行并校准 case 难度。
 2. `code-review` 暂缓。先解决 replay diff（fetch merge base 或应用 PR patch）和隔离（移除 origin、禁用 `gh` 和网络），再恢复。
 3. `task-definition` 在另一个 session 单独处理，不纳入这条线。

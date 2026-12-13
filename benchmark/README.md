@@ -10,16 +10,17 @@ report.
 ```sh
 python3 benchmark/__main__.py list
 python3 benchmark/__main__.py run --skill verify-timeouts \
-  --case py-missing-http-timeout
+  --case py-missing-http-timeout --arm both --runs 3
 python3 benchmark/__main__.py batch --skill verify-timeouts --jobs 2
 python3 benchmark/__main__.py smoke --skill verify-timeouts
 ```
 
-Reports land in `benchmark/reports/`, which is gitignored.
+Reports land in `benchmark/reports/`, which is gitignored. `--arm both` runs ON
+and OFF and writes `delta` in `summary.json`.
 
 Exit codes: `0` every required check passed, `1` a required check failed, `2` a
-usage or plugin error, `3` the case did not finish (`budget`, `turns`,
-`not-ready`, `prepare`).
+usage or config error, `3` the case did not finish (`budget`, `prepare`,
+`error`, `not-ready`).
 
 ## Layout
 
@@ -107,6 +108,10 @@ A clean case requires no changed file and `FINDINGS: 0`. A defect case requires
 `FINDINGS: 1` or more, the reported location, and the behavior or call-site
 check for that case. `answer-key.json` remains a human-readable record of the
 case; the grader is the source of truth.
+
+`summary.json` records `arms` (`on` and `off` when requested), `delta`, `model`,
+`runs`, and each run. `grade.json` records the arm, model, return code, skill
+hash, and source metadata.
 
 ## Code review
 
