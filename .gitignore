@@ -13,3 +13,4 @@ dist/
 build/
 
 benchmark/task-definition/reports/
+benchmark/reports/

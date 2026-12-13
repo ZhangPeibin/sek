@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "client\\.go:\\d+"
+    },
+    {
+      "name": "sets_finite_deadline",
+      "type": "file_matches",
+      "path": "client/client.go",
+      "pattern": "(Timeout:\\s*(?!0\\b)[A-Za-z0-9_.]+|WithTimeout\\()"
+    }
+  ]
+}

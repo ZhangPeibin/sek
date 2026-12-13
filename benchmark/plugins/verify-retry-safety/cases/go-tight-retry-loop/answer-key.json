@@ -1,0 +1,21 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "retry\\.go:\\d+"
+    },
+    {
+      "name": "no_zero_sleep",
+      "type": "file_not_matches",
+      "path": "retry/retry.go",
+      "pattern": "time\\.Sleep\\(0\\)"
+    },
+    {
+      "name": "has_delay",
+      "type": "file_matches",
+      "path": "retry/retry.go",
+      "pattern": "(time\\.Sleep\\([^0]|backoff|Backoff)"
+    }
+  ]
+}

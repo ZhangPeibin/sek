@@ -1,0 +1,11 @@
+{
+  "id": "go-tight-retry-loop",
+  "prompt": "prompt.md",
+  "fixture": "fixture",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 30,
+  "budget_seconds": 600,
+  "runs": 3
+}

@@ -1,0 +1,15 @@
+{
+  "id": "py-django-clean",
+  "prompt": "prompt.md",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 60,
+  "budget_seconds": 2400,
+  "runs": 1,
+  "repo": {
+    "url": "https://github.com/django/django.git",
+    "base": "27c5302811c4141416842c28ab675a35681187b4",
+    "reviewed": "29bbb348b802a254071d96ade7da07d312330e68"
+  }
+}

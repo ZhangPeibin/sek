@@ -1,0 +1,15 @@
+{
+  "id": "go-promtool-run",
+  "prompt": "prompt.md",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 60,
+  "budget_seconds": 2400,
+  "runs": 1,
+  "repo": {
+    "url": "https://github.com/prometheus/prometheus.git",
+    "base": "bbec65ff1057604d88d9bcd114cb48f9fa469a42",
+    "reviewed": "0748470909f6c5db324de8a335a26ee87ab313a9"
+  }
+}

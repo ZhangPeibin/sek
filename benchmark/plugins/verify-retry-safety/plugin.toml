@@ -1,0 +1,6 @@
+id = "verify-retry-safety"
+skill = "verify-retry-safety"
+adapter = "headless"
+policy = "bench:make_bench"
+grader = "checks.grade:grade"
+cases = "cases"

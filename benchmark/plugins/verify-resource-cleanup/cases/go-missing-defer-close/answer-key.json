@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "reader\\.go:\\d+"
+    },
+    {
+      "name": "defer_close",
+      "type": "file_matches",
+      "path": "reader/reader.go",
+      "pattern": "defer\\s+f\\.Close\\(\\)"
+    }
+  ]
+}

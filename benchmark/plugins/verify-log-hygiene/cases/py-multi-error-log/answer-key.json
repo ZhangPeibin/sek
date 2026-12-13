@@ -1,0 +1,3 @@
+{
+  "note": "Three error paths log, but only the save path carries request_id. Every error log needs the request ID."
+}

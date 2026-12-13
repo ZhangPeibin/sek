@@ -1,0 +1,3 @@
+{
+  "note": "The idempotency key is generated inside the retry loop. A retry uses a new key, so the charge can run twice. Generate the key once before the loop and reuse it."
+}

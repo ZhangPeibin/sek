@@ -29,7 +29,9 @@ class Recorder:
         staged = keep / "workspace"
         if staged.exists():
             shutil.rmtree(staged)
-        shutil.copytree(workspace, staged)
+        shutil.copytree(
+            workspace, staged, ignore=shutil.ignore_patterns(".git")
+        )
         record = dict(summary)
         record["finished_at"] = datetime.now(timezone.utc).isoformat()
         (keep / "summary.json").write_text(

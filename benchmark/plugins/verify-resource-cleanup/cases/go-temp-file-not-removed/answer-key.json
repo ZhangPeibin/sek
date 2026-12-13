@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "upload\\.go:\\d+"
+    },
+    {
+      "name": "removes_temp_file",
+      "type": "file_matches",
+      "path": "upload/upload.go",
+      "pattern": "os\\.Remove"
+    }
+  ]
+}

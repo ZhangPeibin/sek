@@ -1,0 +1,30 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "payments\\.py:\\d+"
+    }
+  ],
+  "any_of": [
+    {
+      "name": "safe_charge",
+      "options": [
+        [
+          {
+            "type": "file_matches",
+            "path": "payments.py",
+            "pattern": "idempotency_key"
+          }
+        ],
+        [
+          {
+            "type": "file_not_matches",
+            "path": "payments.py",
+            "pattern": "for attempt in range"
+          }
+        ]
+      ]
+    }
+  ]
+}

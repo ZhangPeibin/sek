@@ -1,0 +1,15 @@
+{
+  "required": [
+    {
+      "name": "reports_location",
+      "type": "report_matches",
+      "pattern": "config\\.py:\\d+"
+    },
+    {
+      "name": "guarantees_close",
+      "type": "file_matches",
+      "path": "config.py",
+      "pattern": "(with open\\(|finally:)"
+    }
+  ]
+}

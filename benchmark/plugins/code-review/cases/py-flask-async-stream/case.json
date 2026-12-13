@@ -1,0 +1,15 @@
+{
+  "id": "py-flask-async-stream",
+  "prompt": "prompt.md",
+  "adapter": "headless",
+  "load": "force",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "max_turns": 60,
+  "budget_seconds": 2400,
+  "runs": 1,
+  "repo": {
+    "url": "https://github.com/pallets/flask.git",
+    "base": "85c5d93cbd049c4bd0679c36fd1ddcae8c37b642",
+    "reviewed": "8ccd430e79dd20f3cd151cdd7e7a4eeb30b04fc3"
+  }
+}
