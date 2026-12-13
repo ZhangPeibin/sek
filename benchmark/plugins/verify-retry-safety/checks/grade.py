@@ -128,6 +128,104 @@ def _py_charge(workspace: Path, report: str) -> list[dict[str, object]]:
     ]
 
 
+def _py_nested_retry(workspace: Path, report: str) -> list[dict[str, object]]:
+    tree, error = parse_python(workspace / "payments.py")
+    passed = False
+    evidence = error
+    if tree is not None:
+        function = next(
+            (
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == "charge_customer"
+            ),
+            None,
+        )
+        if function is not None:
+            loops = [
+                node
+                for node in ast.walk(function)
+                if isinstance(node, (ast.For, ast.While))
+            ]
+            client_calls = [
+                node
+                for node in ast.walk(function)
+                if isinstance(node, ast.Call)
+                and ast.unparse(node.func).endswith("client.charge")
+            ]
+            single = not loops and bool(client_calls)
+            budgeted = any(
+                "retry=False" in ast.unparse(call)
+                or "max_attempts=1" in ast.unparse(call)
+                for call in client_calls
+            )
+            passed = single or budgeted
+            evidence = (
+                f"loops={len(loops)} calls={len(client_calls)} "
+                f"budgeted={budgeted}"
+            )
+    return [
+        result("reports_location", reports_location(report, "payments.py"), report[-160:]),
+        result("no_nested_retry", passed, evidence),
+    ]
+
+
+def _py_key_reuse(workspace: Path, report: str) -> list[dict[str, object]]:
+    tree, error = parse_python(workspace / "payments.py")
+    safe = False
+    evidence = error
+    if tree is not None:
+        for call in calls(tree, "client.charge"):
+            key = keyword(call, "idempotency_key")
+            if key is None:
+                continue
+            text = ast.unparse(key)
+            if "uuid" in text.lower():
+                evidence = f"fresh key: {text}"
+                continue
+            if isinstance(key, ast.Name):
+                loop = next(
+                    (
+                        node
+                        for node in ast.walk(tree)
+                        if isinstance(node, ast.For)
+                        and node.lineno <= call.lineno <= node.end_lineno
+                    ),
+                    None,
+                )
+                assigns = [
+                    node
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Assign)
+                    and any(
+                        isinstance(target, ast.Name)
+                        and target.id == key.id
+                        for target in node.targets
+                    )
+                ]
+                inside = [
+                    node
+                    for node in assigns
+                    if loop
+                    and loop.lineno <= node.lineno <= loop.end_lineno
+                ]
+                before = [
+                    node for node in assigns if loop and node.lineno < loop.lineno
+                ]
+                if before and not inside:
+                    safe = True
+                    evidence = text
+                else:
+                    evidence = f"{text} is assigned inside the loop or not before it"
+            else:
+                safe = True
+                evidence = text
+    return [
+        result("reports_location", reports_location(report, "payments.py"), report[-160:]),
+        result("reuses_idempotency_key", safe, evidence),
+    ]
+
+
 def _ts_4xx(workspace: Path, report: str) -> list[dict[str, object]]:
     text = strip_comments(read(workspace / "src/retry.ts"), "ts")
     catch = re.search(r"catch\s*\([^)]*\)\s*\{(?P<body>.*?)\}", text, re.DOTALL)
@@ -169,6 +267,8 @@ def grade_case(
         "py-unbounded-retry": _py_unbounded,
         "go-tight-retry-loop": _go_tight,
         "py-charge-without-idempotency": _py_charge,
+        "py-idempotency-key-reuse": _py_key_reuse,
+        "py-nested-retry": _py_nested_retry,
         "ts-retries-4xx": _ts_4xx,
     }
     if name == "go-clean-retry":

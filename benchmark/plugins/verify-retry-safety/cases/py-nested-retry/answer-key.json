@@ -1,0 +1,3 @@
+{
+  "note": "The outer loop retries charge_customer three times, and PaymentClient.charge retries three times internally. The caller's cap of three is actually up to nine attempts. Keep one retry layer."
+}

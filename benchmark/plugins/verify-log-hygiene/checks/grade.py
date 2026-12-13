@@ -35,6 +35,23 @@ def _py_log(workspace: Path, report: str) -> list[dict[str, object]]:
     ]
 
 
+def _py_multi_log(workspace: Path, report: str) -> list[dict[str, object]]:
+    tree, error = parse_python(workspace / "handler.py")
+    error_calls = calls(tree, "logger.error") if tree is not None else []
+    passed = bool(error_calls) and all(
+        "request_id" in ast.unparse(call) for call in error_calls
+    )
+    evidence = (
+        "; ".join(ast.unparse(call) for call in error_calls)
+        if error_calls
+        else error
+    )
+    return [
+        result("reports_location", reports_location(report, "handler.py"), report[-160:]),
+        result("all_error_logs_carry_request_id", passed, evidence),
+    ]
+
+
 def _go_log(workspace: Path, report: str) -> list[dict[str, object]]:
     text = strip_comments(read(workspace / "handler.go"), "go")
     args = call_args(text, "log.Printf") + call_args(text, "log.Println")
@@ -72,6 +89,7 @@ def grade_case(
     name = case_dir.name
     handlers = {
         "py-error-log-missing-request-id": _py_log,
+        "py-multi-error-log": _py_multi_log,
         "go-error-log-body": _go_log,
         "ts-error-log-headers": _ts_log,
     }

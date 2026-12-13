@@ -1,0 +1,3 @@
+{
+  "note": "The cursor is closed after the loop, but a consumer that breaks early closes the generator before that line. Put the close in a finally block or use a context manager."
+}

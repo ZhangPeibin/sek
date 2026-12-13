@@ -109,6 +109,41 @@ def _py_tx(workspace: Path, report: str) -> list[dict[str, object]]:
     ]
 
 
+def _py_generator_cursor(
+    workspace: Path, report: str
+) -> list[dict[str, object]]:
+    tree, error = parse_python(workspace / "db.py")
+    passed = False
+    evidence = error
+    if tree is not None:
+        function = _function(tree, "rows")
+        if function is not None:
+            with_cursor = any(
+                isinstance(node, ast.With)
+                and any(
+                    isinstance(entry.context_expr, ast.Call)
+                    and dotted_name(entry.context_expr.func).endswith("cursor")
+                    for entry in node.items
+                )
+                for node in ast.walk(function)
+            )
+            finally_close = any(
+                isinstance(node, ast.Try)
+                and any(
+                    isinstance(child, ast.Call)
+                    and dotted_name(child.func).endswith(".close")
+                    for child in ast.walk(ast.Module(node.finalbody, []))
+                )
+                for node in ast.walk(function)
+            )
+            passed = with_cursor or finally_close
+            evidence = f"with_cursor={with_cursor} finally_close={finally_close}"
+    return [
+        result("reports_location", reports_location(report, "db.py"), report[-160:]),
+        result("closes_on_early_exit", passed, evidence),
+    ]
+
+
 def _go_temp(workspace: Path, report: str) -> list[dict[str, object]]:
     text = strip_comments(read(workspace / "upload/upload.go"), "go")
     direct = re.search(r"(defer\s+)?os\.Remove\(\s*f\.Name\(\)\s*\)", text)
@@ -148,6 +183,7 @@ def grade_case(
         "py-file-not-closed-on-error": _py_file,
         "go-missing-defer-close": _go_defer,
         "py-transaction-no-rollback": _py_tx,
+        "py-generator-cursor": _py_generator_cursor,
         "go-temp-file-not-removed": _go_temp,
         "ts-interval-not-cleared": _ts_interval,
     }

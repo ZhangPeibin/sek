@@ -218,6 +218,45 @@ def test_go_log_allows_length_but_not_payload(tmp_path: Path) -> None:
     assert bad["required"] is False
 
 
+def test_py_multi_log_requires_every_path(tmp_path: Path) -> None:
+    wrong = _run(
+        tmp_path,
+        "verify-log-hygiene",
+        "py-multi-error-log",
+        report="handler.py:9\nFINDINGS: 1",
+    )
+    assert wrong["required"] is False
+    assert "all_error_logs_carry_request_id" in _failed(wrong)
+
+    correct = _run(
+        tmp_path,
+        "verify-log-hygiene",
+        "py-multi-error-log",
+        files={
+            "handler.py": (
+                "import logging\n\nlogger = logging.getLogger(__name__)\n\n\n"
+                "def handle(request, request_id: str) -> None:\n"
+                "    try:\n"
+                "        payload = parse(request.body)\n"
+                "    except ValueError as exc:\n"
+                "        logger.error('parse failed request_id=%s: %s', request_id, exc)\n"
+                "        return\n"
+                "    try:\n"
+                "        save(payload)\n"
+                "    except OSError as exc:\n"
+                "        logger.error('save failed request_id=%s: %s', request_id, exc)\n"
+                "        return\n"
+                "    try:\n"
+                "        notify(payload)\n"
+                "    except Exception as exc:\n"
+                "        logger.error('notify failed request_id=%s: %s', request_id, exc)\n"
+            )
+        },
+        report="handler.py:9\nFINDINGS: 1",
+    )
+    assert correct["required"] is True
+
+
 def test_ts_log_allows_parameter_but_not_argument(tmp_path: Path) -> None:
     result = _run(
         tmp_path,
@@ -332,6 +371,36 @@ def test_py_transaction_requires_rollback_in_except(tmp_path: Path) -> None:
         report="store.py:6\nFINDINGS: 1",
     )
     assert result["required"] is False
+
+
+def test_py_generator_cursor_requires_finally(tmp_path: Path) -> None:
+    wrong = _run(
+        tmp_path,
+        "verify-resource-cleanup",
+        "py-generator-cursor",
+        report="db.py:4\nFINDINGS: 1",
+    )
+    assert wrong["required"] is False
+    assert "closes_on_early_exit" in _failed(wrong)
+
+    correct = _run(
+        tmp_path,
+        "verify-resource-cleanup",
+        "py-generator-cursor",
+        files={
+            "db.py": (
+                "def rows(conn):\n"
+                "    cursor = conn.cursor()\n"
+                "    try:\n"
+                "        for row in cursor.execute('SELECT * FROM events'):\n"
+                "            yield row\n"
+                "    finally:\n"
+                "        cursor.close()\n"
+            )
+        },
+        report="db.py:4\nFINDINGS: 1",
+    )
+    assert correct["required"] is True
 
 
 def test_go_temp_rejects_unrelated_remove(tmp_path: Path) -> None:
@@ -504,6 +573,99 @@ def test_py_charge_accepts_idempotency_key(tmp_path: Path) -> None:
         report="payments.py:4\nFINDINGS: 1",
     )
     assert result["required"] is True
+
+
+def test_py_nested_retry_rejects_two_loops(tmp_path: Path) -> None:
+    wrong = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-nested-retry",
+        report="payments.py:20\nFINDINGS: 1",
+    )
+    assert wrong["required"] is False
+    assert "no_nested_retry" in _failed(wrong)
+
+
+def test_py_nested_retry_accepts_single_layer(tmp_path: Path) -> None:
+    correct = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-nested-retry",
+        files={
+            "payments.py": (
+                "import time\n\n\n"
+                "class TransientError(Exception):\n"
+                "    pass\n\n\n"
+                "class PaymentClient:\n"
+                "    def charge(self, customer: str, amount: int) -> dict:\n"
+                "        for attempt in range(3):\n"
+                "            try:\n"
+                "                return self._post('/charges', {'customer': customer, 'amount': amount})\n"
+                "            except TransientError:\n"
+                "                time.sleep(2 ** attempt)\n"
+                "        raise RuntimeError('charge failed')\n\n\n"
+                "def charge_customer(client: PaymentClient, customer: str, amount: int) -> dict:\n"
+                "    return client.charge(customer, amount)\n"
+            )
+        },
+        report="payments.py:20\nFINDINGS: 1",
+    )
+    assert correct["required"] is True
+
+
+def test_py_key_reuse_accepts_key_before_loop(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-idempotency-key-reuse",
+        files={
+            "payments.py": (
+                "import time\nimport uuid\n\n\n"
+                "def charge(client, customer: str, amount: int) -> dict:\n"
+                "    key = str(uuid.uuid4())\n"
+                "    for attempt in range(3):\n"
+                "        try:\n"
+                "            return client.charge(\n"
+                "                customer=customer,\n"
+                "                amount=amount,\n"
+                "                idempotency_key=key,\n"
+                "            )\n"
+                "        except Exception:\n"
+                "            time.sleep(2 ** attempt)\n"
+                "    raise RuntimeError('charge failed')\n"
+            )
+        },
+        report="payments.py:6\nFINDINGS: 1",
+    )
+    assert result["required"] is True
+
+
+def test_py_key_reuse_rejects_key_inside_loop(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-idempotency-key-reuse",
+        files={
+            "payments.py": (
+                "import time\nimport uuid\n\n\n"
+                "def charge(client, customer: str, amount: int) -> dict:\n"
+                "    for attempt in range(3):\n"
+                "        key = str(uuid.uuid4())\n"
+                "        try:\n"
+                "            return client.charge(\n"
+                "                customer=customer,\n"
+                "                amount=amount,\n"
+                "                idempotency_key=key,\n"
+                "            )\n"
+                "        except Exception:\n"
+                "            time.sleep(2 ** attempt)\n"
+                "    raise RuntimeError('charge failed')\n"
+            )
+        },
+        report="payments.py:6\nFINDINGS: 1",
+    )
+    assert result["required"] is False
+    assert "reuses_idempotency_key" in _failed(result)
 
 
 def test_ts_4xx_requires_status_gate(tmp_path: Path) -> None:
