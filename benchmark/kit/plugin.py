@@ -38,6 +38,7 @@ class Plugin:
     make_bench: Callable[[Case], Bench]
     grade: Callable[[Path, Path, str], dict]
     adapter: str = "tui"
+    sandbox: bool = True
     prepare: Callable[[Path, Case, str], None] | None = None
 
 
@@ -112,11 +113,32 @@ def load_plugin(plugin_dir: Path) -> Plugin:
         make_bench=_resolve(plugin_dir, policy),
         grade=_resolve(plugin_dir, grader),
         adapter=adapter,
+        sandbox=bool(data.get("sandbox", True)),
         prepare=_resolve(plugin_dir, prepare) if prepare else None,
     )
 
 
-def activate_skill(workspace: Path, skill: str, arm: str) -> None:
+def skill_marker(skill: str) -> str:
+    return f"<!-- sek-bench: skill={skill} sha={skill_hash(skill)} -->"
+
+
+def _without(
+    rules: list[object], action: str, resource: str
+) -> list[object]:
+    return [
+        rule
+        for rule in rules
+        if not (
+            isinstance(rule, dict)
+            and rule.get("action") == action
+            and rule.get("resource") == resource
+        )
+    ]
+
+
+def activate_skill(
+    workspace: Path, skill: str, arm: str, *, sandbox: bool = True
+) -> None:
     """Put the working tree's skill in the workspace, or hide it for OFF."""
     if arm not in ("on", "off"):
         raise PluginError(f"arm must be on or off, got {arm!r}")
@@ -136,6 +158,13 @@ def activate_skill(workspace: Path, skill: str, arm: str) -> None:
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(source, target, symlinks=True)
+        skill_file = target / "SKILL.md"
+        marker = skill_marker(skill)
+        text = skill_file.read_text(encoding="utf-8")
+        if marker not in text:
+            skill_file.write_text(
+                text + f"\n\n{marker}\n", encoding="utf-8"
+            )
     elif target.exists():
         shutil.rmtree(target)
 
@@ -151,15 +180,7 @@ def activate_skill(workspace: Path, skill: str, arm: str) -> None:
     rules = data.get("permissions")
     if not isinstance(rules, list):
         rules = []
-    rules = [
-        rule
-        for rule in rules
-        if not (
-            isinstance(rule, dict)
-            and rule.get("action") == "skill"
-            and rule.get("resource") == skill
-        )
-    ]
+    rules = _without(rules, "skill", skill)
     rules.append(
         {
             "action": "skill",
@@ -167,6 +188,18 @@ def activate_skill(workspace: Path, skill: str, arm: str) -> None:
             "effect": "allow" if arm == "on" else "deny",
         }
     )
+    if sandbox:
+        for action in (
+            "external_directory",
+            "webfetch",
+            "websearch",
+            "bash",
+            "shell",
+        ):
+            rules = _without(rules, action, "*")
+            rules.append(
+                {"action": action, "resource": "*", "effect": "deny"}
+            )
     data["permissions"] = rules
     config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 

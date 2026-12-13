@@ -52,7 +52,9 @@ def _prepare(plugin: Plugin, case, arm: str):
     def prepare(workspace: Path) -> None:
         if plugin.prepare is not None:
             plugin.prepare(workspace, case, arm)
-        activate_skill(workspace, plugin.skill, arm)
+        activate_skill(
+            workspace, plugin.skill, arm, sandbox=plugin.sandbox
+        )
 
     return prepare
 
@@ -65,15 +67,22 @@ def _execute_once(plugin: Plugin, case_dir: Path, arm: str, keep: Path) -> dict:
     workspace: Path | None = None
     try:
         if adapter == "headless":
-            outcome = run_headless(case, plugin, keep=keep, prepare=prepare)
+            outcome = run_headless(
+                case, plugin, arm=arm, keep=keep, prepare=prepare
+            )
             workspace = outcome.workspace
-            report = outcome.stdout
+            report = outcome.report
             reason = outcome.reason
             elapsed = outcome.elapsed
             returncode = outcome.returncode
+            skill_loaded = outcome.skill_loaded
+            session_id = outcome.session_id
+            skill_calls = outcome.skill_calls
+            tokens = outcome.tokens
+            cost = outcome.cost
         else:
             tui_case = case
-            if case.load == "force":
+            if arm == "on" and case.load == "force":
                 tui_case = replace(
                     case, prompt=f"@{plugin.skill} {case.prompt}"
                 )
@@ -83,6 +92,17 @@ def _execute_once(plugin: Plugin, case_dir: Path, arm: str, keep: Path) -> dict:
             reason = outcome.reason
             elapsed = outcome.elapsed
             returncode = 0
+            skill_loaded = None
+            session_id = None
+            skill_calls = 0
+            tokens = None
+            cost = None
+
+        if skill_loaded is not None:
+            if arm == "on" and not skill_loaded:
+                reason = "skill-not-loaded"
+            elif arm == "off" and skill_loaded:
+                reason = "skill-leak"
 
         graded = plugin.grade(case_dir, workspace, report)
         graded.update(
@@ -92,7 +112,15 @@ def _execute_once(plugin: Plugin, case_dir: Path, arm: str, keep: Path) -> dict:
                 "model": case.model or "",
                 "returncode": returncode,
                 "skill_sha": skill_hash(plugin.skill),
-                "skill_seen": skill_seen(report, plugin.skill),
+                "skill_seen": (
+                    skill_loaded
+                    if skill_loaded is not None
+                    else skill_seen(report, plugin.skill)
+                ),
+                "skill_calls": skill_calls,
+                "session_id": session_id,
+                "tokens": tokens,
+                "cost": cost,
                 "elapsed_seconds": round(elapsed, 1),
                 "reason": reason,
                 "source": case.repo or {},

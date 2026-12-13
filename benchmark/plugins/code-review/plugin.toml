@@ -1,6 +1,7 @@
 id = "code-review"
 skill = "code-review"
 adapter = "headless"
+sandbox = false
 policy = "bench:make_bench"
 grader = "checks.grade:grade"
 prepare = "prepare:prepare"

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,8 @@ from kit.case import Case  # noqa: E402
 from kit.diffreview import DiffReviewBench  # noqa: E402
 from kit.errors import PreparationError  # noqa: E402
 from kit.headless import run as run_headless  # noqa: E402
-from kit.plugin import Plugin  # noqa: E402
+from kit.plugin import Plugin, activate_skill, skill_marker  # noqa: E402
+from kit.scratch import create as create_scratch  # noqa: E402
 
 
 def _fake_opencode(tmp_path: Path, monkeypatch, body: str) -> Path:
@@ -199,6 +202,87 @@ def test_execute_arm_off_uses_off_as_gate(tmp_path, monkeypatch) -> None:
     assert result["required"] is True
     assert result["delta"] is None
     assert set(result["arms"]) == {"off"}
+
+
+def test_activate_skill_marks_and_sandboxes(tmp_path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    activate_skill(workspace, "verify-timeouts", "on")
+    skill_file = (
+        workspace
+        / ".opencode"
+        / "skills"
+        / "verify-timeouts"
+        / "SKILL.md"
+    )
+    assert skill_marker("verify-timeouts") in skill_file.read_text()
+    config = json.loads((workspace / "opencode.json").read_text())
+    actions = {
+        rule["action"]
+        for rule in config["permissions"]
+        if rule.get("effect") == "deny"
+    }
+    assert {"external_directory", "webfetch", "bash"} <= actions
+
+    activate_skill(workspace, "verify-timeouts", "off")
+    assert not skill_file.exists()
+    config = json.loads((workspace / "opencode.json").read_text())
+    assert any(
+        rule.get("action") == "skill"
+        and rule.get("resource") == "verify-timeouts"
+        and rule.get("effect") == "deny"
+        for rule in config["permissions"]
+    )
+
+
+def test_off_prompt_does_not_mention_skill(tmp_path, monkeypatch) -> None:
+    _fake_opencode(
+        tmp_path,
+        monkeypatch,
+        'printf "%s\\n" "$@" > "$PWD/args.txt"\nexit 0',
+    )
+    case = replace(_case(), load="force")
+    plugin = _plugin(tmp_path)
+
+    on = run_headless(case, plugin, arm="on")
+    on_args = (on.workspace / "args.txt").read_text()
+    assert "@verify-timeouts" in on_args
+
+    off = run_headless(case, plugin, arm="off")
+    off_args = (off.workspace / "args.txt").read_text()
+    assert "@verify-timeouts" not in off_args
+
+
+def test_scratch_strips_global_skills(tmp_path, monkeypatch) -> None:
+    real = tmp_path / "real-home"
+    (real / ".config" / "opencode").mkdir(parents=True)
+    (real / ".local" / "share" / "opencode").mkdir(parents=True)
+    (real / ".local" / "state" / "opencode").mkdir(parents=True)
+    (real / ".config" / "opencode" / "opencode.json").write_text(
+        json.dumps(
+            {
+                "provider": {"x": 1},
+                "skills": {"paths": ["/secret/skills"]},
+            }
+        )
+    )
+    (real / ".local" / "share" / "opencode" / "auth.json").write_text("{}")
+    (real / ".local" / "state" / "opencode" / "model.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(real))
+
+    scratch = create_scratch()
+    try:
+        config = json.loads(
+            (scratch.home / ".config" / "opencode" / "opencode.json").read_text()
+        )
+        assert "skills" not in config
+        assert config["provider"] == {"x": 1}
+        assert (
+            scratch.home / ".local" / "share" / "opencode" / "auth.json"
+        ).is_file()
+    finally:
+        shutil.rmtree(scratch.home, ignore_errors=True)
 
 
 def test_execute_bad_case_is_config_error(tmp_path) -> None:
