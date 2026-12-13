@@ -163,6 +163,7 @@ def execute(
     arm: str,
     keep: Path | None,
     runs: int | None,
+    threshold: float = 1.0,
     quiet: bool = False,
 ) -> dict:
     try:
@@ -210,6 +211,8 @@ def execute(
         "runs": count,
         "arms": per_arm,
         "delta": delta,
+        "threshold": threshold,
+        "gate": gate["pass_rate"] >= threshold,
         "required": gate["required"],
         "reason": gate["reason"],
         "source": case.repo or {},
@@ -223,8 +226,8 @@ def execute(
             for name, result in per_arm.items()
         )
         print(
-            f"{plugin.skill}/{case.id}: {arms_text} "
-            f"delta={delta} reason={gate['reason']} report={root}"
+            f"{plugin.skill}/{case.id}: {arms_text} delta={delta} "
+            f"gate={summary['gate']} reason={gate['reason']} report={root}"
         )
         for name, arm_result in per_arm.items():
             for result in arm_result["results"]:
@@ -259,7 +262,7 @@ def _classify(result: dict, counts: dict[str, int]) -> None:
         counts["config"] += 1
     elif reason != "done":
         counts["incomplete"] += 1
-    elif not result.get("required"):
+    elif not result.get("gate", result.get("required")):
         counts["failed"] += 1
 
 
@@ -300,6 +303,7 @@ def command_run(args: argparse.Namespace) -> int:
                 arm=args.arm,
                 keep=keep,
                 runs=args.runs,
+                threshold=args.threshold,
             )
         except PluginError as exc:
             print(f"{case_dir.name}: config error: {exc}", file=sys.stderr)
@@ -333,6 +337,7 @@ def command_batch(args: argparse.Namespace) -> int:
                     arm=args.arm,
                     keep=root / case_dir.name,
                     runs=args.runs,
+                    threshold=args.threshold,
                 )
             except PluginError as exc:
                 print(f"{case_dir.name}: config error: {exc}", file=sys.stderr)
@@ -349,6 +354,7 @@ def command_batch(args: argparse.Namespace) -> int:
                     arm=args.arm,
                     keep=root / case_dir.name,
                     runs=args.runs,
+                    threshold=args.threshold,
                     quiet=True,
                 ): case_dir
                 for case_dir in cases
@@ -372,6 +378,7 @@ def command_batch(args: argparse.Namespace) -> int:
                 print(
                     f"{case_dir.name}: {arms_text} "
                     f"delta={result.get('delta')} "
+                    f"gate={result.get('gate')} "
                     f"reason={result['reason']}"
                 )
                 _classify(result, counts)
@@ -401,7 +408,9 @@ def command_smoke(args: argparse.Namespace) -> int:
     if not cases:
         print(f"{args.skill} has no cases", file=sys.stderr)
         return 1
-    result = execute(plugin, cases[0], arm="on", keep=None, runs=1)
+    result = execute(
+        plugin, cases[0], arm="on", keep=None, runs=1, threshold=1.0
+    )
     if result.get("reason") == "config":
         return 2
     if result["reason"] != "done":
@@ -422,6 +431,7 @@ def main(argv: list[str] | None = None) -> int:
         "--arm", choices=("on", "off", "both"), default="on"
     )
     run_cmd.add_argument("--runs", type=int)
+    run_cmd.add_argument("--threshold", type=float, default=1.0)
     run_cmd.add_argument("--keep", type=Path)
 
     batch_cmd = commands.add_parser("batch", help="run every case in a plugin")
@@ -430,6 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         "--arm", choices=("on", "off", "both"), default="on"
     )
     batch_cmd.add_argument("--runs", type=int)
+    batch_cmd.add_argument("--threshold", type=float, default=1.0)
     batch_cmd.add_argument("--jobs", type=int, default=1)
     batch_cmd.add_argument("--keep", type=Path)
 

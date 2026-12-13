@@ -60,18 +60,23 @@ def _sleep_grows(tree: ast.AST) -> bool:
 
 def _py_unbounded(workspace: Path, report: str) -> list[dict[str, object]]:
     tree, error = parse_python(workspace / "worker.py")
+    text = read(workspace / "worker.py")
     bounded = False
     unbounded = True
     grows = False
+    jitter = bool(re.search(r"(random\.|jitter|Jitter)", text))
     evidence = error
     if tree is not None:
         bounded, unbounded = _loop_bounds(tree)
         grows = _sleep_grows(tree)
-        evidence = f"bounded={bounded} unbounded={unbounded} grows={grows}"
+        evidence = (
+            f"bounded={bounded} unbounded={unbounded} "
+            f"grows={grows} jitter={jitter}"
+        )
     return [
         result("reports_location", reports_location(report, "worker.py"), report[-160:]),
         result("bound_retry", bounded and not unbounded, evidence),
-        result("backoff_or_jitter", grows, evidence),
+        result("backoff_with_jitter", grows and jitter, evidence),
     ]
 
 

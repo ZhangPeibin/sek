@@ -415,7 +415,7 @@ def test_py_unbounded_rejects_fixed_sleep(tmp_path: Path) -> None:
     assert result["required"] is False
 
 
-def test_py_unbounded_accepts_backoff(tmp_path: Path) -> None:
+def test_py_unbounded_rejects_backoff_without_jitter(tmp_path: Path) -> None:
     result = _run(
         tmp_path,
         "verify-retry-safety",
@@ -432,6 +432,28 @@ def test_py_unbounded_accepts_backoff(tmp_path: Path) -> None:
             )
         },
         report="worker.py:6\nFINDINGS: 1",
+    )
+    assert result["required"] is False
+    assert "backoff_with_jitter" in _failed(result)
+
+
+def test_py_unbounded_accepts_backoff_with_jitter(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-unbounded-retry",
+        files={
+            "worker.py": (
+                "import random\nimport time\n\nimport requests\n\n\n"
+                "def send(url: str, payload: dict) -> requests.Response:\n"
+                "    for attempt in range(3):\n"
+                "        try:\n"
+                "            return requests.post(url, json=payload)\n"
+                "        except requests.RequestException:\n"
+                "            time.sleep(2 ** attempt + random.uniform(0, 1))\n"
+            )
+        },
+        report="worker.py:7\nFINDINGS: 1",
     )
     assert result["required"] is True
 

@@ -148,8 +148,43 @@ def test_execute_arm_both_records_delta(tmp_path, monkeypatch) -> None:
 
     assert set(result["arms"]) == {"on", "off"}
     assert result["delta"] == 0.0
+    assert result["gate"] is True
+    assert result["threshold"] == 1.0
     assert (keep / "on" / "run-1" / "grade.json").is_file()
     assert (keep / "off" / "run-1" / "grade.json").is_file()
+
+
+def test_threshold_can_accept_a_partial_pass(tmp_path, monkeypatch) -> None:
+    _fake_opencode(tmp_path, monkeypatch, "echo ok")
+    case_dir = _case_dir(tmp_path)
+    keep = tmp_path / "report"
+    plugin = Plugin(
+        id="verify-timeouts",
+        skill="verify-timeouts",
+        cases=tmp_path,
+        make_bench=lambda case: DiffReviewBench(),
+        grade=lambda case_dir, workspace, report: {
+            "case": "one",
+            "required": False,
+            "graders": [
+                {
+                    "name": "x",
+                    "required": True,
+                    "passed": False,
+                    "evidence": "",
+                }
+            ],
+        },
+        adapter="headless",
+        prepare=None,
+    )
+
+    result = cli.execute(
+        plugin, case_dir, arm="on", keep=keep, runs=1, threshold=0.0
+    )
+
+    assert result["required"] is False
+    assert result["gate"] is True
 
 
 def test_execute_arm_off_uses_off_as_gate(tmp_path, monkeypatch) -> None:
