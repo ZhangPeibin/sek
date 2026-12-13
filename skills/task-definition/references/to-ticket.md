@@ -1,19 +1,19 @@
 # Ticket Breakdown
 
-**Goal:** How to build. Cut each approved Spec into vertical slices with blocking edges.
+**Goal:** How to build. Cut each Spec into vertical slices with blocking edges.
 
 **One Spec, N Tickets.** A Ticket is a development unit, not a TODO. It is the smallest independently verifiable delivery unit, not the smallest coding unit. It may touch several files, modules, or layers when they deliver one coherent capability.
 
 ## Input
 
-- Approved Specs. Verify each approval hash before use.
+- The Specs written in this plan. The plan approval covers them; there is no separate Spec approval.
 - `code-plan.md` for Feature boundaries and order.
 - The existing code and the applicable rules.
 - The test seams recorded in each Spec's Testing Decisions.
 
 ## Process
 
-For each approved Spec:
+For each Spec:
 
 1. Read the Spec and its acceptance criteria.
 2. If prefactoring makes the implementation easier, make it a separate ticket before the behavior tickets.
@@ -26,11 +26,9 @@ For each approved Spec:
 6. Check that the ticket graph is acyclic and every `Blocked by` names a real ticket.
 7. Order the work by following the graph from the unblocked frontier.
 8. Propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
-9. Before writing files, ask the user: is the granularity right, are the edges right, should anything merge or split?
-10. Write the tickets from `assets/ticket.md`. After each one, run `python3 scripts/check_plan.py --ticket TNNN <workspace>` from the skill directory and fix it before writing the next.
-11. After the set is written, run `python3 scripts/check_plan.py <workspace>` for criterion coverage, blocking edges, and cycles.
-12. For each Spec, spawn one subagent with `references/verify-set.md`, that Spec, and its tickets. It must not see this conversation. Write its output to `metadata/verification/FNNN.md`. Fix blocking findings, then rerun `check_plan.py` and the verifier for that Spec.
-13. Run the Gate, show the ticket set with both check outputs, get approval, and record it.
+9. Write the tickets from `assets/ticket.md`. After each one, run `python3 scripts/check_plan.py --ticket TNNN <workspace>` from the skill directory and fix it before writing the next.
+10. After the set is written, run `python3 scripts/check_plan.py <workspace>` for criterion coverage, blocking edges, and cycles.
+11. Run the Gate with the check output.
 
 ### Wide refactor exception
 
@@ -42,7 +40,7 @@ A mechanical change across the codebase cannot land green as one vertical slice.
 
 ## Rules
 
-- Never change approved behavior through a Ticket. If the Spec is infeasible or incomplete, write a Change Proposal and return to Spec Definition.
+- Never change approved behavior through a Ticket. If the Spec is infeasible or incomplete, write a Change Proposal and return to the Spec step of Plan.
 - Dependencies are `Blocked by` only. An edge that does not gate the work is not a dependency.
 - A ticket that cannot be demoed alone is too coarse. Split it.
 - Splitting one small change into several tickets to look thorough is also wrong.
@@ -63,7 +61,6 @@ Three more constraints:
 ## Gate
 
 - Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes.
-- Every Spec has `metadata/verification/FNNN.md` with `verdict: pass` and no blocking finding.
 - Every Feature has tickets. Every important Spec requirement has a ticket or a recorded handling decision.
 - Every ticket has a type and a one-line reason it exists separately.
 - No two tickets fail the merge tests. A prefactor names the AC it unblocks. A separate testing, migration, or foundation ticket names why it cannot ship with a behavior ticket.
@@ -71,9 +68,7 @@ Three more constraints:
 - Blocked-by edges are complete and correct. The graph has no cycle.
 - No ticket sits outside its parent Spec. Ticket acceptance criteria agree with the Spec.
 - The testing strategy can verify the behavior.
-- In Strict mode, the user approved the ticket set.
 
 ## Output
 
 - `tickets/TNNN-<slug>.md` from `assets/ticket.md`.
-- `metadata/verification/FNNN.md` per Spec, from the set verifier.

@@ -52,13 +52,13 @@ If the user declines, record the proposal and the refusal. Continue with the ori
 
 | Change | Rerun |
 |---|---|
-| A confirmed requirement changes | Requirement, Code Plan, affected Specs, their Tickets, Consistency Check |
-| A Feature boundary moves | Code Plan, every affected Spec, their Tickets, Consistency Check |
-| One Spec's behavior changes | That Spec, its Tickets, Consistency Check |
-| One Ticket's scope changes | That Ticket, Consistency Check |
-| A dependency edge changes | Code Plan or Ticket graph, Consistency Check |
+| A confirmed requirement changes | Plan, then Review |
+| A Feature boundary moves | Plan, then Review |
+| One Spec's behavior changes | Plan with that Spec and its tickets, then Review |
+| One Ticket's scope changes | Plan with that ticket, then Review |
+| A dependency edge changes | Plan with the Feature or Ticket graph, then Review |
 
-Unaffected artifacts keep their approvals. Do not rerun the whole workflow for a local change.
+The plan approval is one entry, so a change re-records it. Artifacts the change does not touch are not rewritten; the review still reruns.
 
 ## Rules
 

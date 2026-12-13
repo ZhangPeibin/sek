@@ -4,7 +4,7 @@
 
 ## Input
 
-- The approved `requirement-brief.md`.
+- The `requirement-brief.md` written in this plan.
 - The project structure, stack, and existing modules.
 - The applicable `rules/team/` and `rules/tech/` rules, and any ADRs.
 
@@ -19,13 +19,13 @@
 7. Derive the implementation order from the DAG.
 8. Record global constraints, each with its source (a rule, an ADR, or an existing module).
 9. Write `code-plan.md` from `assets/code-plan.md`.
-10. Run the Gate, ask for approval, and record it.
+10. Run the Gate.
 
 ## Rules
 
 - A simple requirement may have one Feature. Do not split to look thorough.
 - Same actor, same outcome, different delivery channel: one Feature. Different credentials, rules, errors, or security handling: separate Features.
-- Do not write feature behavior here (Spec Definition) or cut Tickets (Ticket Breakdown).
+- Do not write feature behavior here (the Spec step) or cut Tickets (the Ticket step).
 - Do not choose libraries or architecture. Technical direction belongs in the Spec and the Ticket.
 - A cycle is a stop condition, not a warning.
 
@@ -35,7 +35,6 @@
 - Every Feature has a one-line boundary and a split rationale. Boundaries do not overlap.
 - The DAG is acyclic. The order matches the dependencies.
 - Every global constraint has a source. Nothing conflicts with the Requirement Brief.
-- In Strict mode, the user approved it.
 
 ## Output
 

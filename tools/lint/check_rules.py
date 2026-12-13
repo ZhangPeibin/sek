@@ -201,9 +201,13 @@ def check_skill(skill: Path) -> list[str]:
                     f"{workflow.relative_to(ROOT)}: "
                     f"reference does not exist -> {reference}"
                 )
+        other_text = "\n".join(
+            item.read_text(encoding="utf-8")
+            for item in sorted((skill / "references").glob("*.md"))
+        )
         for path in sorted((skill / "references").glob("to-*.md")):
             name = path.relative_to(skill).as_posix()
-            if name not in references:
+            if name not in references and name not in other_text:
                 problems.append(
                     f"{path.relative_to(ROOT)}: no stage in workflow.yaml references it"
                 )
