@@ -8,7 +8,7 @@ Reads `metadata/workflow.yaml` and refuses to call a workspace done when:
 - the top-level status is not `done`
 - a stage is not approved
 - a stage names an approval id that has no entry
-- an approval entry covers two stages in Strict mode
+- one approval entry covers both the plan and review stages
 - a recorded hash does not match the artifact on disk
 
 The YAML is parsed with a small reader for the shape this workflow writes;
@@ -162,14 +162,13 @@ def check(workspace: Path) -> list[str]:
                 continue
             if entry.get("status") != "approved":
                 problems.append(f"{approval_id} is {entry.get('status')!r}")
-            if state.get("mode") == "strict":
-                owner = owners.get(approval_id)
-                if owner and owner != name:
-                    problems.append(
-                        f"{approval_id} covers both {owner} and {name} in strict mode"
-                    )
-                else:
-                    owners[approval_id] = name
+            owner = owners.get(approval_id)
+            if owner and owner != name:
+                problems.append(
+                    f"{approval_id} covers both {owner} and {name}"
+                )
+            else:
+                owners[approval_id] = name
 
     for entry in approvals.values():
         for artifact in entry.get("artifacts", []):

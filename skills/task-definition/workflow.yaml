@@ -1,7 +1,7 @@
 # Workflow definition for the task-definition skill.
 id: task-definition
-version: 1
-description: Turn a requirement into an approved, traceable development plan through five stages.
+version: 2
+description: Turn a requirement into an approved, traceable plan through a plan stage and a review.
 
 entry:
   command: /sek-task-definition
@@ -18,49 +18,14 @@ workspace:
     state: metadata/workflow.yaml
 
 stages:
-  - id: requirement
-    name: Requirement
-    reference: references/to-requirement.md
-    output: requirement-brief.md
+  - id: plan
+    name: Plan
+    reference: references/to-plan.md
+    output: [requirement-brief.md, code-plan.md, specs/, tickets/]
     approval: required
-  - id: code-planning
-    name: Code Planning
-    reference: references/to-code-planning.md
-    input: requirement-brief.md
-    output: code-plan.md
-    approval: required
-  - id: spec-definition
-    name: Spec Definition
-    reference: references/to-spec.md
-    input: [code-plan.md, requirement-brief.md]
-    output: specs/
-    approval: per-spec
-  - id: ticket-breakdown
-    name: Ticket Breakdown
-    reference: references/to-ticket.md
-    input: [code-plan.md, specs/]
-    output: tickets/
-    approval: required
-  - id: consistency-check
-    name: Consistency Check
+  - id: review
+    name: Review
     reference: references/to-check.md
     input: [requirement-brief.md, code-plan.md, specs/, tickets/]
     output: reports/consistency-report.md
     approval: required
-
-modes:
-  strict:
-    order: [requirement, code-planning, spec-definition, ticket-breakdown, consistency-check]
-    approval: every-stage
-  adaptive:
-    order: [requirement, spec-definition, ticket-breakdown, consistency-check]
-    merge:
-      code-planning:
-        into: requirement
-        when: single-feature
-    approval: key-decisions-and-final
-    stop_conditions:
-      - a second feature appears
-      - work spans several existing features
-      - an unconfirmed business decision changes scope
-      - a cross-cutting refactor is needed

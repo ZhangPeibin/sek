@@ -17,7 +17,6 @@
    - `Open Questions`: nobody knows yet.
 4. Write `requirement-brief.md` from `assets/requirement-brief.md`, with `REQ-001`.
 5. Run the Gate.
-6. Show the brief for approval and record it.
 
 ## Rules
 
@@ -33,7 +32,6 @@
 - Facts and assumptions are separate; key ambiguities are resolved or listed.
 - No unconfirmed business decision is written as a fact.
 - The brief matches the template.
-- In Strict mode, the user approved it.
 
 Open questions may pass the gate when marked. Code Planning decides whether they block a Feature split.
 
