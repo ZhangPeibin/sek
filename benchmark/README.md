@@ -148,22 +148,24 @@ The earlier 26/26 result used substring graders and is not valid evidence. One
 run per case is a smoke check, not a measurement; the default for the
 diff-review cases is three runs.
 
-The full one-run ON/OFF gives `Δ = 1` on 3 of 20 cases and `Δ = 0` on 17. A
-three-run check on those three:
+Under the scratch-home OFF arm, where no global skill is installed and the OFF
+prompt does not name the skill, three cases separate the arms over three runs:
 
 | Case | ON | OFF | Δ |
 |---|---|---|---|
-| `go-tight-retry-loop` | 1.0 | 0.333 | 0.667 |
-| `py-unbounded-retry` | 1.0 | 1.0 | 0.0 |
-| `ts-error-log-headers` | 1.0 | 0.667 | 0.333 |
+| `go-tight-retry-loop` | 1.0 | 0.0 | 1.0 |
+| `py-unbounded-retry` | 1.0 | 0.0 | 1.0 |
+| `ts-error-log-headers` | 1.0 | 0.0 | 1.0 |
 
-The Python delta was noise. The Go jitter case is the only stable, unambiguous
-effect. The header case is small and depends on whether an allowlisted subset
-is acceptable.
+The other 21 cases are `Δ = 0` in the one-run matrix. The two jitter cases are
+stable and unambiguous. The header case is stable, but it depends on whether an
+allowlisted subset is acceptable under the skill's "no headers" rule.
 
-Four harder cases added after that run, `py-idempotency-key-reuse`,
-`py-nested-retry`, `py-generator-cursor`, and `py-multi-error-log`, each passed
-ON and OFF in one run. They did not separate the arms either.
+The earlier 20-case table used an OFF arm that named the skill in the prompt
+and had global skills installed. The new isolation supersedes it. It also
+surfaced three correct fixes the graders had rejected (`AbortSignal.any`, one
+retry layer, and `name := f.Name()`), plus a real context-cancel bug in the
+clean Go timeout fixture; all four are fixed.
 
 Use the suite as a regression gate: ON must keep passing, and the OFF arm shows
 where the skill still adds something.

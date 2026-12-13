@@ -301,52 +301,33 @@ runs. Two cases changed after the first run: `go-zero-client-timeout` needed a
 config value in the fixture, and the clean cases needed the `FINDINGS: 0`
 output contract so that a cited `file:line` is not mistaken for a violation.
 
-Full ON/OFF run, one run per case:
+Under the scratch-home OFF arm, where no global skill is installed and the OFF
+prompt does not name the skill, the one-run matrix has `Δ = 0` on 21 of 24
+cases. Three cases separate:
 
-| Skill | Cases | Δ = 1 | Δ = 0 |
-|---|---|---|---|
-| `verify-timeouts` | 5 | 0 | 5 |
-| `verify-retry-safety` | 5 | 2 | 3 |
-| `verify-resource-cleanup` | 6 | 0 | 6 |
-| `verify-log-hygiene` | 4 | 1 | 3 |
-| **Total** | **20** | **3** | **17** |
+| Case | ON | OFF | Δ | Note |
+|---|---|---|---|---|
+| `go-tight-retry-loop` | 1.0 | 0.0 | 1.0 | OFF misses jitter |
+| `py-unbounded-retry` | 1.0 | 0.0 | 1.0 | OFF misses jitter |
+| `ts-error-log-headers` | 1.0 | 0.0 | 1.0 | OFF logs an allowlist; the skill forbids headers |
 
-In one run, three cases separated the arms:
+A three-run check is stable for all three. The two jitter cases are
+unambiguous. The header case depends on whether an allowlisted subset is
+acceptable under the skill's rule.
 
-- `go-tight-retry-loop`: OFF added bounded exponential backoff but no jitter;
-  the skill requires jitter.
-- `py-unbounded-retry`: the same, once the Python check required jitter instead
-  of any growing delay.
-- `ts-error-log-headers`: OFF logged an allowlisted subset of headers; the
-  skill forbids headers. A reviewer could argue the allowlist is safe, so this
-  one is ambiguous.
-
-A three-run check on those three cases:
-
-| Case | ON | OFF | Δ |
-|---|---|---|---|
-| `go-tight-retry-loop` | 1.0 | 0.333 | 0.667 |
-| `py-unbounded-retry` | 1.0 | 1.0 | 0.0 |
-| `ts-error-log-headers` | 1.0 | 0.667 | 0.333 |
-
-The Python delta was a single-run artifact. The Go jitter case is the only
-stable, unambiguous effect. The header case is small and depends on whether an
-allowlisted subset is acceptable.
+The earlier 20-case table used an OFF arm that named the skill in the prompt
+and had global skills installed. It is superseded. The isolated run also
+surfaced three correct fixes the graders had rejected (`AbortSignal.any`, one
+retry layer, and `name := f.Name()`) and a real context-cancel bug in the clean
+Go timeout fixture; all four are fixed.
 
 `go-clean-retry` first showed `Δ = 1` because the clean fixture slept after the
 final attempt. The fixture now skips that sleep, and the case is `Δ = 0`.
 
-Seventeen of twenty cases pass without the skill. The obvious defects are
-already within the base model's default behavior. Use the suite as a regression
-gate, and add harder incremental cases only where a specific rule is still
-missed.
-
-Four harder cases were added after that run: `py-idempotency-key-reuse`
-(generate the key once, not inside the retry), `py-nested-retry` (outer and
-inner retries multiply the budget), `py-generator-cursor` (close on early
-generator exit), and `py-multi-error-log` (every error path needs the request
-ID). All four passed ON and OFF in one run, so they did not separate the arms
-either. The base model already covers these patterns.
+The four harder cases added earlier (`py-idempotency-key-reuse`,
+`py-nested-retry`, `py-generator-cursor`, `py-multi-error-log`) remain `Δ = 0`.
+The base model already covers those patterns. Use the suite as a regression
+gate, and keep the three separating cases as the incremental signal.
 
 ## Risks
 

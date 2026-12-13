@@ -258,6 +258,6 @@ OpenAI 的 agent workflow 评测要求：先用 trace 找到失败发生在哪�
 
 ## 10. 下一步
 
-1. 四个 `verify-*` 已经跑通全量 ON/OFF：20 个 case 里 17 个 `Δ=0`。3 次运行后，只有 `go-tight-retry-loop` 的 `Δ=0.667` 稳定；`py-unbounded-retry` 是单次噪声（3 次后 `Δ=0`），`ts-error-log-headers` 只有 `Δ=0.333` 且有 allowlist 争议。后来加的 4 个更难 case（幂等键复用、嵌套重试、生成器 cursor、多路径日志）也都是 `Δ=0`。下一步是把套件当回归门禁；要证明增量，需要换“团队约定”类的 case，而不是通用最佳实践。
+1. 四个 `verify-*` 已经跑通全量 ON/OFF：24 个 case 里 21 个 `Δ=0`。在 scratch HOME、OFF 不提 skill 的干净基线下，有 3 个稳定分开：`go-tight-retry-loop` 和 `py-unbounded-retry`（模型漏 jitter），以及 `ts-error-log-headers`（模型记录 allowlist header，skill 禁止 header）。之前的“Python jitter 是噪声”是旧 OFF 基线造成的假象。下一步是把套件当回归门禁，并保留这 3 个作为增量信号；要补更多增量，需要换“团队约定”类的 case。
 2. `code-review` 暂缓。先解决 replay diff（fetch merge base 或应用 PR patch）和隔离（移除 origin、禁用 `gh` 和网络），再恢复。
 3. `task-definition` 在另一个 session 单独处理，不纳入这条线。
