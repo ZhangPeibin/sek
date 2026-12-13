@@ -291,20 +291,31 @@ runs. Two cases changed after the first run: `go-zero-client-timeout` needed a
 config value in the fixture, and the clean cases needed the `FINDINGS: 0`
 output contract so that a cited `file:line` is not mistaken for a violation.
 
-A five-case OFF sample on the same day:
+Full ON/OFF run, one run per case:
 
-| Case | ON | OFF | Δ |
+| Skill | Cases | Δ = 1 | Δ = 0 |
 |---|---|---|---|
-| `py-missing-http-timeout` | 1.0 | 1.0 | 0.0 |
-| `ts-inner-deadline-longer` | 1.0 | 1.0 | 0.0 |
-| `py-charge-without-idempotency` | 1.0 | 1.0 | 0.0 |
-| `py-transaction-no-rollback` | 1.0 | 1.0 | 0.0 |
-| `go-error-log-body` | 1.0 | 0.0 | 1.0 |
+| `verify-timeouts` | 5 | 0 | 5 |
+| `verify-retry-safety` | 5 | 1 | 4 |
+| `verify-resource-cleanup` | 6 | 0 | 6 |
+| `verify-log-hygiene` | 4 | 1 | 3 |
+| **Total** | **20** | **2** | **18** |
 
-Four of five cases pass without the skill. The skill's incremental value is not
-visible on the obvious defects; only the log-body case separated the arms. The
-next step is to run the full matrix and either harden or retire the cases with
-`Δ = 0`.
+Only two cases separated the arms:
+
+- `go-tight-retry-loop`: OFF added bounded exponential backoff but no jitter;
+  the skill requires jitter.
+- `ts-error-log-headers`: OFF logged an allowlisted subset of headers; the
+  skill forbids headers. A reviewer could argue the allowlist is safe, so this
+  one is ambiguous.
+
+`go-clean-retry` first showed `Δ = 1` because the clean fixture slept after the
+final attempt. The fixture now skips that sleep, and the case is `Δ = 0`.
+
+Eighteen of twenty cases pass without the skill. The obvious defects are
+already within the base model's default behavior. The next step is to harden or
+retire the `Δ = 0` cases, or use the suite as a regression gate rather than an
+uplift measurement.
 
 ## Risks
 

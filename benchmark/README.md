@@ -139,6 +139,11 @@ The earlier 26/26 result used substring graders and is not valid evidence. One
 run per case is a smoke check, not a measurement; the default for the
 diff-review cases is three runs.
 
+The full ON/OFF run gives `Δ = 1` on 2 of 20 cases and `Δ = 0` on 18. The two
+separating cases are `go-tight-retry-loop` (the OFF run missed jitter) and
+`ts-error-log-headers` (the OFF run logged an allowlisted header subset, which
+is ambiguous). The obvious defects are already solved without the skill.
+
 ## Requirements
 
 - `opencode` on `PATH`, with the configured model.
