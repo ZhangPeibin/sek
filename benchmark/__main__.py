@@ -24,7 +24,7 @@ REPORTS = HERE / "reports"
 sys.path.insert(0, str(HERE))
 
 from kit.case import load_case
-from kit.grading import render_markdown
+from kit.checks import render_markdown
 from kit.headless import run as run_headless
 from kit.plugin import (
     Plugin,
