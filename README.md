@@ -346,7 +346,6 @@ sek/
 │   ├── metrics/               # rule token counts for this repository
 │   ├── lint/                  # rule and skill file checks
 │   └── validate-rules/        # A/B rule regression skill
-├── examples/task-definition/login/   # a complete planning workspace
 ├── docs/
 │   ├── cli-plan.md
 │   ├── skill-evaluation.md    # how to measure a skill
@@ -389,8 +388,8 @@ There is no `projects/` directory. Project rules live with the project.
 Each skill's `SKILL.md` says when to use it. Planning is a separate path: when a
 change needs an approved plan before code, the `task-definition` skill writes its
 artifacts under `.sek/planning/`, and the rules still constrain how the work is
-implemented. `examples/task-definition/login/` shows the artifacts a planning run
-produces.
+implemented. The planning benchmark under `benchmark/task-definition/` runs that
+workflow end to end.
 
 ## Stack expectations
 
