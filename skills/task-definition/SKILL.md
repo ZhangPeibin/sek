@@ -48,7 +48,7 @@ When the stages are done, close the workspace per `references/to-check.md`. The 
 
 ## Hard rules
 
-- Classify every statement as `confirmed`, `derived`, or `unconfirmed`. Ask every unconfirmed decision that changes behavior once, in a single batch before the plan approval. Never record an inference as a decision.
+- Classify every statement as `confirmed`, `derived`, or `unconfirmed`. Ask about unconfirmed business decisions. Never record an inference as a fact.
 - Engineering rules constrain implementation. They never change a business requirement. On conflict, report it and ask.
 - Specs and Tickets contain no file paths and no code. The only exception is a decision-encoding snippet from a prototype (state machine, schema, type shape), trimmed to the decision and marked `prototype-derived`.
 - One plan approval covers the brief, the code plan, every Spec, and every ticket. The report has its own approval.

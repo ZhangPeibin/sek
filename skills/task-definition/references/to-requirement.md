@@ -10,7 +10,7 @@
 ## Process
 
 1. Extract what is known: problem, business goal, actors, known requirements, business constraints, confirmed decisions, assumptions, open questions, acceptance expectations.
-2. Find the decisions that change business behavior. If one blocks the brief, ask it now. Otherwise collect it for the single decisions batch before the plan approval. Lead with a recommended answer and its reason.
+2. Find the decisions that change business behavior. Ask about them one at a time, highest impact first. Lead with a recommended answer and its reason.
 3. Keep three buckets apart:
    - `Confirmed Decisions`: the user or a document stated it.
    - `Assumptions`: you derived it and nobody confirmed it.
@@ -24,7 +24,7 @@
 - Do not design behavior here: no state machines, API contracts, database schemas, or concurrency design.
 - If the input contradicts itself, quote both statements and ask which one holds.
 - If the input names a technology the project does not use, report the conflict. Do not silently redesign.
-- Do not bundle unrelated questions mid-plan. The decisions batch before the plan approval is the one exception.
+- One question per turn. Never bundle several questions into a list.
 
 ## Gate
 
