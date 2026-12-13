@@ -30,7 +30,6 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - `skills/verify-timeouts/`, `skills/verify-retry-safety/`, and `skills/verify-resource-cleanup/`: diff-scoped checks for outbound deadlines, bounded retries with idempotency, and resource release on every path. Each reports violations at `file:line`, then fixes them.
 - `sek publish github`: mirrors specs and tickets as GitHub issues, with marker-based updates, blocked-by issue links, and issue numbers in `metadata/github.json`. Files remain the source of truth.
 - `sek skills uninstall`: removes the canonical skill, every recorded agent link, and `~/.sek/skills.json`. A changed copy or link is refused with exit code 3.
-- `examples/task-definition/login/`: a complete Strict-mode workspace for the login requirement, with real approval hashes.
 - The task-definition workflow and its skills under `skills/task-definition/`. `sek skills install` installs them once per user under `~/.agents/skills/`, linked into the detected agent directories.
 - `sek` Python CLI under `src/sek/` with cache update, rule listing, project import, and a managed `AGENTS.md` block. See `docs/cli-plan.md`.
 - CLI tests at the entry seam in `tests/`.
@@ -76,7 +75,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - `skills/code-review/` now runs the multi-agent pipeline from Anthropic's review command: precheck, instruction discovery, four parallel reviewers, per-issue validation, then a filtered report. Model roles map to `deepseek-v4.1-flash` and `deepseek-v4-pro`, with a sequential fallback for hosts without subagents.
 - Code review is a skill in `skills/code-review/`, loaded when the user asks for a review, instead of a team rule imported into every project. It adds a PR precheck, a do-not-flag list, and a confirmation step for every finding. `rules/team/code-review.md` is removed, so the always-loaded team rules drop by 665 tokens.
 - `README.md` opens as SEK with the positioning goal: an engineering workflow and governance system for AI coding agents. The goal states the target, not only what ships today.
-- `README.md` describes the repository as rules plus a CLI and a planning skill, not rules only. It now says what `skills/`, `src/sek/`, and `examples/` are, and the directory tree includes `src/`, `tests/`, `install.sh`, and `docs/`.
+- `README.md` describes the repository as rules plus a CLI and a planning skill, not rules only. It now says what `skills/`, `src/sek/`, and `benchmark/` are, and the directory tree includes `src/`, `tests/`, `install.sh`, and `docs/`.
 - Renamed the reviewer role references to `reviewers.md` and `synthesizer.md`. Each role exists once and the directory holds a single review stage, so the shorter names stay unambiguous.
 - Renamed the task-definition stage references from `stage-N-<name>.md` to `to-<name>.md`: `to-requirement`, `to-code-planning`, `to-spec`, `to-ticket`, and `to-check`. `workflow.yaml` points at the new files, and the prose cross-references use the stage names instead of numbers.
 - `tools/lint/check_rules.py` now checks `skills/` as well: every `reference:` in `workflow.yaml` resolves, every stage file and template is used, `SKILL.md` frontmatter carries `name` and `description`, and relative links and `references/`/`assets/` paths exist.
