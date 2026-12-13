@@ -141,11 +141,18 @@ The earlier 26/26 result used substring graders and is not valid evidence. One
 run per case is a smoke check, not a measurement; the default for the
 diff-review cases is three runs.
 
-The full ON/OFF run gives `Δ = 1` on 3 of 20 cases and `Δ = 0` on 17. The
-separating cases are `go-tight-retry-loop` and `py-unbounded-retry` (the OFF
-runs missed jitter), and `ts-error-log-headers` (the OFF run logged an
-allowlisted header subset, which is ambiguous). The obvious defects are already
-solved without the skill.
+The full one-run ON/OFF gives `Δ = 1` on 3 of 20 cases and `Δ = 0` on 17. A
+three-run check on those three:
+
+| Case | ON | OFF | Δ |
+|---|---|---|---|
+| `go-tight-retry-loop` | 1.0 | 0.333 | 0.667 |
+| `py-unbounded-retry` | 1.0 | 1.0 | 0.0 |
+| `ts-error-log-headers` | 1.0 | 0.667 | 0.333 |
+
+The Python delta was noise. The Go jitter case is the only stable, unambiguous
+effect. The header case is small and depends on whether an allowlisted subset
+is acceptable.
 
 Use the suite as a regression gate: ON must keep passing, and the OFF arm shows
 where the skill still adds something.

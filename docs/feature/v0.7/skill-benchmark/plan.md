@@ -302,7 +302,7 @@ Full ON/OFF run, one run per case:
 | `verify-log-hygiene` | 4 | 1 | 3 |
 | **Total** | **20** | **3** | **17** |
 
-Three cases separated the arms:
+In one run, three cases separated the arms:
 
 - `go-tight-retry-loop`: OFF added bounded exponential backoff but no jitter;
   the skill requires jitter.
@@ -312,13 +312,25 @@ Three cases separated the arms:
   skill forbids headers. A reviewer could argue the allowlist is safe, so this
   one is ambiguous.
 
+A three-run check on those three cases:
+
+| Case | ON | OFF | Δ |
+|---|---|---|---|
+| `go-tight-retry-loop` | 1.0 | 0.333 | 0.667 |
+| `py-unbounded-retry` | 1.0 | 1.0 | 0.0 |
+| `ts-error-log-headers` | 1.0 | 0.667 | 0.333 |
+
+The Python delta was a single-run artifact. The Go jitter case is the only
+stable, unambiguous effect. The header case is small and depends on whether an
+allowlisted subset is acceptable.
+
 `go-clean-retry` first showed `Δ = 1` because the clean fixture slept after the
 final attempt. The fixture now skips that sleep, and the case is `Δ = 0`.
 
 Seventeen of twenty cases pass without the skill. The obvious defects are
-already within the base model's default behavior. The two clear separating
-cases are both jitter. Use the suite as a regression gate, and add harder
-incremental cases only where a specific rule is still missed.
+already within the base model's default behavior. Use the suite as a regression
+gate, and add harder incremental cases only where a specific rule is still
+missed.
 
 ## Risks
 
