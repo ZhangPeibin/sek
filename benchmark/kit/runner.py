@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from .case import Case
+from .errors import PreparationError
 from .host import OPENCODE, Host
 from .recorder import Recorder
 from .session import POLL_SECONDS, Session, normalize
@@ -65,7 +66,10 @@ def run(
     if case.fixture is not None and case.fixture.is_dir():
         shutil.copytree(case.fixture, workspace, dirs_exist_ok=True)
     if prepare is not None:
-        prepare(workspace)
+        try:
+            prepare(workspace)
+        except Exception as exc:  # noqa: BLE001 - classify the failure
+            raise PreparationError(str(exc)) from exc
 
     started = time.monotonic()
     deadline = started + case.budget_seconds

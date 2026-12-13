@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -11,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from .case import Case
+from .errors import PreparationError
 from .plugin import Plugin
 
 
@@ -26,6 +29,13 @@ class HeadlessOutcome:
     reason: str
 
 
+def _kill_group(process: subprocess.Popen[str]) -> None:
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        process.kill()
+
+
 def run(
     case: Case,
     plugin: Plugin,
@@ -37,13 +47,16 @@ def run(
     if case.fixture is not None and case.fixture.is_dir():
         shutil.copytree(case.fixture, workspace, dirs_exist_ok=True)
     if prepare is not None:
-        prepare(workspace)
+        try:
+            prepare(workspace)
+        except Exception as exc:  # noqa: BLE001 - classify the failure
+            raise PreparationError(str(exc)) from exc
 
     prompt = case.prompt
     if case.load == "force":
         prompt = f"@{plugin.skill} {prompt}"
 
-    command = ["opencode", "run", "--auto"]
+    command = ["opencode", "run", "--auto", "--standalone", "--archived"]
     if case.model:
         command += ["--model", case.model]
     command.append(prompt)
@@ -54,25 +67,38 @@ def run(
     stderr = ""
     code = 0
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=workspace,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=case.budget_seconds,
+            start_new_session=True,
         )
-        stdout = completed.stdout
-        stderr = completed.stderr
-        code = completed.returncode
-    except subprocess.TimeoutExpired as exc:
-        reason = "budget"
-        code = 124
-        stdout = exc.stdout if isinstance(exc.stdout, str) else ""
-        stderr = exc.stderr if isinstance(exc.stderr, str) else ""
     except FileNotFoundError as exc:
-        reason = "not-ready"
-        code = 127
-        stderr = str(exc)
+        elapsed = time.monotonic() - started
+        return HeadlessOutcome(
+            case=case.id,
+            workspace=workspace,
+            prompt=prompt,
+            stdout="",
+            stderr=str(exc),
+            returncode=127,
+            elapsed=elapsed,
+            reason="not-ready",
+        )
+
+    try:
+        stdout, stderr = process.communicate(timeout=case.budget_seconds)
+        code = process.returncode
+    except subprocess.TimeoutExpired:
+        _kill_group(process)
+        stdout, stderr = process.communicate()
+        code = 124
+        reason = "budget"
+
+    if reason == "done" and code != 0:
+        reason = "error"
 
     elapsed = time.monotonic() - started
     if keep is not None:
@@ -82,7 +108,11 @@ def run(
         staged = keep / "workspace"
         if staged.exists():
             shutil.rmtree(staged)
-        shutil.copytree(workspace, staged)
+        shutil.copytree(
+            workspace,
+            staged,
+            ignore=shutil.ignore_patterns(".git"),
+        )
 
     return HeadlessOutcome(
         case=case.id,

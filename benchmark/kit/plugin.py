@@ -48,7 +48,10 @@ def _module(path: Path, name: str):
     if spec is None or spec.loader is None:
         raise PluginError(f"cannot import {path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - report the plugin path
+        raise PluginError(f"cannot execute {path}: {exc}") from exc
     return module
 
 
@@ -77,11 +80,16 @@ def load_plugin(plugin_dir: Path) -> Plugin:
     manifest = plugin_dir / "plugin.toml"
     if not manifest.is_file():
         raise PluginError(f"missing {manifest}")
-    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    try:
+        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise PluginError(f"{manifest}: invalid TOML: {exc}") from exc
 
     skill = data.get("skill")
     if not skill:
         raise PluginError(f"{manifest}: skill is required")
+    if not re.fullmatch(r"[a-z0-9-]+", skill):
+        raise PluginError(f"{manifest}: invalid skill id {skill!r}")
     if not (SKILLS / skill / "SKILL.md").is_file():
         raise PluginError(f"{manifest}: skills/{skill}/SKILL.md does not exist")
 
@@ -112,8 +120,14 @@ def activate_skill(workspace: Path, skill: str, arm: str) -> None:
     """Put the working tree's skill in the workspace, or hide it for OFF."""
     if arm not in ("on", "off"):
         raise PluginError(f"arm must be on or off, got {arm!r}")
+    if not re.fullmatch(r"[a-z0-9-]+", skill):
+        raise PluginError(f"invalid skill id {skill!r}")
 
-    target = workspace / ".opencode" / "skills" / skill
+    root = workspace.resolve()
+    target = (root / ".opencode" / "skills" / skill).resolve()
+    if root not in target.parents:
+        raise PluginError(f"skill path escapes the workspace: {target}")
+
     if arm == "on":
         source = SKILLS / skill
         if not (source / "SKILL.md").is_file():
@@ -121,7 +135,7 @@ def activate_skill(workspace: Path, skill: str, arm: str) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             shutil.rmtree(target)
-        shutil.copytree(source, target)
+        shutil.copytree(source, target, symlinks=True)
     elif target.exists():
         shutil.rmtree(target)
 

@@ -2,7 +2,7 @@
 
     python3 benchmark/__main__.py list
     python3 benchmark/__main__.py run --skill verify-timeouts \\
-        --case py-missing-http-timeout
+        --case py-missing-http-timeout --arm both --runs 3
     python3 benchmark/__main__.py batch --skill verify-timeouts --jobs 2
     python3 benchmark/__main__.py smoke --skill verify-timeouts
 
@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
+import tomllib
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +28,7 @@ sys.path.insert(0, str(HERE))
 
 from kit.case import load_case
 from kit.checks import render_markdown
+from kit.errors import PreparationError
 from kit.headless import run as run_headless
 from kit.plugin import (
     Plugin,
@@ -38,11 +42,9 @@ from kit.plugin import (
 from kit.runner import run as run_tui
 from kit.session import TmuxError, smoke as smoke_tui
 
-INCOMPLETE = {"budget", "turns", "not-ready", "prepare"}
-
 
 def _report_root() -> Path:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     return REPORTS / stamp
 
 
@@ -60,38 +62,98 @@ def _execute_once(plugin: Plugin, case_dir: Path, arm: str, keep: Path) -> dict:
     bench = plugin.make_bench(case)
     adapter = case.adapter or plugin.adapter
     prepare = _prepare(plugin, case, arm)
+    workspace: Path | None = None
+    try:
+        if adapter == "headless":
+            outcome = run_headless(case, plugin, keep=keep, prepare=prepare)
+            workspace = outcome.workspace
+            report = outcome.stdout
+            reason = outcome.reason
+            elapsed = outcome.elapsed
+            returncode = outcome.returncode
+        else:
+            tui_case = case
+            if case.load == "force":
+                tui_case = replace(
+                    case, prompt=f"@{plugin.skill} {case.prompt}"
+                )
+            outcome = run_tui(tui_case, bench, keep=keep, prepare=prepare)
+            workspace = outcome.workspace
+            report = "\n".join(outcome.log)
+            reason = outcome.reason
+            elapsed = outcome.elapsed
+            returncode = 0
 
-    if adapter == "headless":
-        outcome = run_headless(case, plugin, keep=keep, prepare=prepare)
-        report = outcome.stdout
-        reason = outcome.reason
-        elapsed = outcome.elapsed
-        workspace = outcome.workspace
-    else:
-        outcome = run_tui(case, bench, keep=keep, prepare=prepare)
-        report = "\n".join(outcome.log)
-        reason = outcome.reason
-        elapsed = outcome.elapsed
-        workspace = outcome.workspace
+        graded = plugin.grade(case_dir, workspace, report)
+        graded.update(
+            {
+                "arm": arm,
+                "skill": plugin.skill,
+                "model": case.model or "",
+                "returncode": returncode,
+                "skill_sha": skill_hash(plugin.skill),
+                "skill_seen": skill_seen(report, plugin.skill),
+                "elapsed_seconds": round(elapsed, 1),
+                "reason": reason,
+                "source": case.repo or {},
+            }
+        )
+        keep.mkdir(parents=True, exist_ok=True)
+        (keep / "grade.json").write_text(
+            json.dumps(graded, indent=2) + "\n", encoding="utf-8"
+        )
+        (keep / "grade.md").write_text(
+            render_markdown(graded), encoding="utf-8"
+        )
+        return graded
+    finally:
+        if workspace is not None:
+            shutil.rmtree(workspace, ignore_errors=True)
 
-    graded = plugin.grade(case_dir, workspace, report)
-    graded.update(
-        {
-            "arm": arm,
-            "skill": plugin.skill,
-            "skill_sha": skill_hash(plugin.skill),
-            "skill_seen": skill_seen(report, plugin.skill),
-            "elapsed_seconds": round(elapsed, 1),
-            "reason": reason,
-            "source": case.repo or {},
-        }
-    )
-    keep.mkdir(parents=True, exist_ok=True)
-    (keep / "grade.json").write_text(
-        json.dumps(graded, indent=2) + "\n", encoding="utf-8"
-    )
-    (keep / "grade.md").write_text(render_markdown(graded), encoding="utf-8")
-    return graded
+
+def _run_arm(
+    plugin: Plugin,
+    case,
+    case_dir: Path,
+    arm: str,
+    root: Path,
+    runs: int,
+) -> dict:
+    results: list[dict] = []
+    for index in range(runs):
+        try:
+            results.append(
+                _execute_once(plugin, case_dir, arm, root / f"run-{index + 1}")
+            )
+        except PreparationError as exc:
+            results.append(
+                {
+                    "case": case.id,
+                    "required": False,
+                    "reason": "prepare",
+                    "error": str(exc),
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - report and keep the batch alive
+            results.append(
+                {
+                    "case": case.id,
+                    "required": False,
+                    "reason": "error",
+                    "error": str(exc),
+                }
+            )
+    passed = sum(1 for result in results if result.get("required"))
+    reasons = {str(result.get("reason")) for result in results}
+    return {
+        "case": case.id,
+        "arm": arm,
+        "runs": runs,
+        "pass_rate": round(passed / runs, 3) if runs else 0.0,
+        "required": passed == runs,
+        "reason": "done" if reasons == {"done"} else sorted(reasons),
+        "results": results,
+    }
 
 
 def execute(
@@ -103,54 +165,72 @@ def execute(
     runs: int | None,
     quiet: bool = False,
 ) -> dict:
-    case = load_case(case_dir)
+    try:
+        case = load_case(case_dir)
+    except (ValueError, json.JSONDecodeError, OSError) as exc:
+        root = keep or (_report_root() / plugin.skill / case_dir.name)
+        root.mkdir(parents=True, exist_ok=True)
+        summary = {
+            "case": case_dir.name,
+            "skill": plugin.skill,
+            "required": False,
+            "reason": "config",
+            "error": str(exc),
+        }
+        (root / "summary.json").write_text(
+            json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+        )
+        return summary
+
     count = runs or case.runs
+    if count < 1:
+        raise PluginError("runs must be at least 1")
+
     root = keep or (_report_root() / plugin.skill / case.id)
-    results: list[dict] = []
-    for index in range(count):
-        try:
-            results.append(
-                _execute_once(plugin, case_dir, arm, root / f"run-{index + 1}")
-            )
-        except Exception as exc:  # noqa: BLE001 - report and continue the batch
-            results.append(
-                {
-                    "case": case.id,
-                    "required": False,
-                    "reason": "prepare",
-                    "error": str(exc),
-                }
-            )
-    passed = sum(1 for result in results if result.get("required"))
-    reasons = {str(result.get("reason")) for result in results}
-    aggregate = {
+    root.mkdir(parents=True, exist_ok=True)
+    arms = ["on", "off"] if arm == "both" else [arm]
+    per_arm: dict[str, dict] = {}
+    for name in arms:
+        arm_root = root if len(arms) == 1 else root / name
+        per_arm[name] = _run_arm(
+            plugin, case, case_dir, name, arm_root, count
+        )
+
+    on = per_arm["on"]
+    delta = None
+    if "off" in per_arm:
+        delta = round(on["pass_rate"] - per_arm["off"]["pass_rate"], 3)
+
+    summary = {
         "case": case.id,
         "skill": plugin.skill,
-        "arm": arm,
+        "model": case.model or "",
         "runs": count,
-        "pass_rate": round(passed / count, 3) if count else 0.0,
-        "required": passed == count,
-        "reason": "done" if reasons == {"done"} else sorted(reasons),
-        "results": results,
+        "arms": per_arm,
+        "delta": delta,
+        "required": on["required"],
+        "reason": on["reason"],
+        "source": case.repo or {},
     }
     (root / "summary.json").write_text(
-        json.dumps(aggregate, indent=2) + "\n", encoding="utf-8"
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
     if not quiet:
         print(
-            f"{plugin.skill}/{case.id}: pass {passed}/{count} "
-            f"rate={aggregate['pass_rate']} reason={aggregate['reason']} "
-            f"report={root}"
+            f"{plugin.skill}/{case.id}: on={on['pass_rate']} "
+            f"off={per_arm.get('off', {}).get('pass_rate')} "
+            f"delta={delta} reason={on['reason']} report={root}"
         )
-        for result in results:
-            failed = [
-                check["name"]
-                for check in result.get("graders", [])
-                if check.get("required") and not check.get("passed")
-            ]
-            if failed:
-                print(f"  failed: {', '.join(failed)}")
-    return aggregate
+        for name, arm_result in per_arm.items():
+            for result in arm_result["results"]:
+                failed = [
+                    check["name"]
+                    for check in result.get("graders", [])
+                    if check.get("required") and not check.get("passed")
+                ]
+                if failed:
+                    print(f"  {name} failed: {', '.join(failed)}")
+    return summary
 
 
 def _plugin(skill: str) -> Plugin:
@@ -166,6 +246,16 @@ def _cases(plugin: Plugin) -> list[Path]:
     return sorted(
         path.parent for path in plugin.cases.glob("*/case.json") if path.is_file()
     )
+
+
+def _classify(result: dict, counts: dict[str, int]) -> None:
+    reason = result.get("reason")
+    if reason == "config":
+        counts["config"] += 1
+    elif reason != "done":
+        counts["incomplete"] += 1
+    elif not result.get("required"):
+        counts["failed"] += 1
 
 
 def command_list() -> int:
@@ -191,23 +281,32 @@ def command_run(args: argparse.Namespace) -> int:
         if not matching:
             raise PluginError(f"{args.skill} has no case {args.case!r}")
         cases = matching
-    failed = 0
-    incomplete = 0
+    if not cases:
+        print(f"{args.skill} has no cases", file=sys.stderr)
+        return 1
+
+    counts = {"failed": 0, "incomplete": 0, "config": 0}
     for case_dir in cases:
-        result = execute(
-            plugin,
-            case_dir,
-            arm=args.arm,
-            keep=Path(args.keep) if args.keep else None,
-            runs=args.runs,
-        )
-        if result["reason"] != "done":
-            incomplete += 1
-        elif not result["required"]:
-            failed += 1
-    if incomplete:
+        keep = Path(args.keep) / case_dir.name if args.keep else None
+        try:
+            result = execute(
+                plugin,
+                case_dir,
+                arm=args.arm,
+                keep=keep,
+                runs=args.runs,
+            )
+        except PluginError as exc:
+            print(f"{case_dir.name}: config error: {exc}", file=sys.stderr)
+            counts["config"] += 1
+            continue
+        _classify(result, counts)
+
+    if counts["config"]:
+        return 2
+    if counts["incomplete"]:
         return 3
-    return 0 if failed == 0 else 1
+    return 0 if counts["failed"] == 0 else 1
 
 
 def command_batch(args: argparse.Namespace) -> int:
@@ -216,22 +315,25 @@ def command_batch(args: argparse.Namespace) -> int:
     if not cases:
         print(f"{args.skill} has no cases", file=sys.stderr)
         return 1
+
     root = Path(args.keep) if args.keep else _report_root() / plugin.skill
-    failed = 0
-    incomplete = 0
+    counts = {"failed": 0, "incomplete": 0, "config": 0}
+
     if args.jobs <= 1:
         for case_dir in cases:
-            result = execute(
-                plugin,
-                case_dir,
-                arm=args.arm,
-                keep=root / case_dir.name,
-                runs=args.runs,
-            )
-            if result["reason"] != "done":
-                incomplete += 1
-            elif not result["required"]:
-                failed += 1
+            try:
+                result = execute(
+                    plugin,
+                    case_dir,
+                    arm=args.arm,
+                    keep=root / case_dir.name,
+                    runs=args.runs,
+                )
+            except PluginError as exc:
+                print(f"{case_dir.name}: config error: {exc}", file=sys.stderr)
+                counts["config"] += 1
+                continue
+            _classify(result, counts)
     else:
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             futures = {
@@ -250,25 +352,32 @@ def command_batch(args: argparse.Namespace) -> int:
                 case_dir = futures[future]
                 try:
                     result = future.result()
+                except PluginError as exc:
+                    print(f"{case_dir.name}: config error: {exc}", file=sys.stderr)
+                    counts["config"] += 1
+                    continue
                 except Exception as exc:  # noqa: BLE001
                     print(f"{case_dir.name}: error: {exc}", file=sys.stderr)
-                    failed += 1
+                    counts["incomplete"] += 1
                     continue
                 print(
-                    f"{case_dir.name}: rate={result['pass_rate']} "
+                    f"{case_dir.name}: on={result['arms']['on']['pass_rate']} "
+                    f"off={result['arms'].get('off', {}).get('pass_rate')} "
+                    f"delta={result.get('delta')} "
                     f"reason={result['reason']}"
                 )
-                if result["reason"] != "done":
-                    incomplete += 1
-                elif not result["required"]:
-                    failed += 1
+                _classify(result, counts)
+
     print(
-        f"cases: {len(cases)} failed: {failed} incomplete: {incomplete} "
+        f"cases: {len(cases)} failed: {counts['failed']} "
+        f"incomplete: {counts['incomplete']} config: {counts['config']} "
         f"jobs: {args.jobs} report: {root}"
     )
-    if incomplete:
+    if counts["config"]:
+        return 2
+    if counts["incomplete"]:
         return 3
-    return 0 if failed == 0 else 1
+    return 0 if counts["failed"] == 0 else 1
 
 
 def command_smoke(args: argparse.Namespace) -> int:
@@ -284,10 +393,12 @@ def command_smoke(args: argparse.Namespace) -> int:
     if not cases:
         print(f"{args.skill} has no cases", file=sys.stderr)
         return 1
-    result = execute(
-        plugin, cases[0], arm="on", keep=None, runs=1
-    )
-    return 0 if result["required"] and result["reason"] == "done" else 1
+    result = execute(plugin, cases[0], arm="on", keep=None, runs=1)
+    if result.get("reason") == "config":
+        return 2
+    if result["reason"] != "done":
+        return 3
+    return 0 if result["required"] else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -299,13 +410,17 @@ def main(argv: list[str] | None = None) -> int:
     run_cmd = commands.add_parser("run", help="run one plugin")
     run_cmd.add_argument("--skill", required=True)
     run_cmd.add_argument("--case")
-    run_cmd.add_argument("--arm", choices=("on", "off"), default="on")
+    run_cmd.add_argument(
+        "--arm", choices=("on", "off", "both"), default="on"
+    )
     run_cmd.add_argument("--runs", type=int)
     run_cmd.add_argument("--keep", type=Path)
 
     batch_cmd = commands.add_parser("batch", help="run every case in a plugin")
     batch_cmd.add_argument("--skill", required=True)
-    batch_cmd.add_argument("--arm", choices=("on", "off"), default="on")
+    batch_cmd.add_argument(
+        "--arm", choices=("on", "off", "both"), default="on"
+    )
     batch_cmd.add_argument("--runs", type=int)
     batch_cmd.add_argument("--jobs", type=int, default=1)
     batch_cmd.add_argument("--keep", type=Path)
@@ -323,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
             return command_batch(args)
         if args.command == "smoke":
             return command_smoke(args)
-    except PluginError as exc:
-        print(f"plugin error: {exc}", file=sys.stderr)
+    except (PluginError, ValueError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
+        print(f"config error: {exc}", file=sys.stderr)
         return 2
     except TmuxError as exc:
         print(f"tmux error: {exc}", file=sys.stderr)
