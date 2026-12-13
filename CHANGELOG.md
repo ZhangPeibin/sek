@@ -48,6 +48,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Fixed
 
+- `benchmark/plugins/verify-*`: the graders inspect syntax and call sites instead of substrings, so a comment or a wrong fix no longer passes and a correct fix with a different shape no longer fails. Clean cases require no changed file and `FINDINGS: 0`; the prompts ask for blocking findings. The code-review cases are paused until their replay diff and isolation are fixed.
+- `tests/test_benchmark_cases.py`: pins the correct and wrong fix for each verify check, so a grader regression fails the suite.
 - `batch` cases default to 120 interactions; the previous 30 cap stopped nine cases that had not failed.
 - The grader rejects a strict-mode plan whose stages share one approval entry.
 - Approval recording now requires reading the state file back: a stage id must resolve to an entry, and completion verifies every stage id and hash. Two pilot runs ended with a stage pointing at an approval that was never written.

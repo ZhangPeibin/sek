@@ -258,8 +258,6 @@ OpenAI 的 agent workflow 评测要求：先用 trace 找到失败发生在哪�
 
 ## 10. 下一步
 
-1. 给现有五个 skill 各定一个评测类型，是 capability uplift 还是 encoded preference，用 ON/OFF 还是只跑 ON。
-2. 先做 `verify-timeouts` 的最小 case，验证“种缺陷、跑 skill、判 diff”这条链路。
-3. 补 `verify-retry-safety`、`verify-resource-cleanup`、`verify-log-hygiene` 的 case 和静态检查。
-4. `code-review` 用真实的 GitHub PR，pin `base` 和 `reviewed` commit，answer key 来自人工 review 评论并人工筛选。
-5. `task-definition` 在另一个 session 单独处理，不纳入这条线。
+1. 四个 `verify-*` 已经用语法和调用点 grader 跑通一轮 ON。下一步是 OFF 臂、`Δ` 和 3 次运行。
+2. `code-review` 暂缓。先解决 replay diff（fetch merge base 或应用 PR patch）和隔离（移除 origin、禁用 `gh` 和网络），再恢复。
+3. `task-definition` 在另一个 session 单独处理，不纳入这条线。

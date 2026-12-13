@@ -1,8 +1,10 @@
 # Plan: Skill benchmark plugin
 
-**Status:** Implemented. `benchmark/__main__.py`, `benchmark/kit/`, and the five
-plugins are in place. The four `verify-*` batches and the six code-review cases
-passed one ON run each. See [`benchmark/README.md`](../../../../benchmark/README.md).
+**Status:** The runner and the four `verify-*` plugins are implemented and
+revalidated. Their graders now inspect syntax and call sites instead of
+substrings, and the 20 cases passed one ON run after the change. `code-review`
+is paused: its replay diff is not the real PR diff, and the run is not
+isolated. See [`benchmark/README.md`](../../../../benchmark/README.md).
 `task-definition` is out of scope for this plan.
 
 ## Goal
@@ -174,6 +176,9 @@ expected.
 
 ### code-review
 
+**Paused.** The cases are present, but the replay is not yet a valid review of
+the PR. Keep them out of any pass-rate claim.
+
 The skill expects a GitHub pull request, so each case points at a real PR and
 replays a pinned commit. `prepare` creates a fresh repository, shallow-fetches
 only the `base` and `reviewed` commits, and checks out `reviewed`. Fetching the
@@ -220,29 +225,19 @@ high score on an internal one, so the report must say so.
 
 ## Graders
 
-Every plugin ships `checks/grade.py` returning:
+Each `verify-*` plugin ships `checks/grade.py`. It reads the finished workspace
+and the reply, then checks the call site or the syntax: `ast` for Python, an
+argument scan for Go and TypeScript, and a file diff for clean cases.
+`benchmark/kit/checks.py` holds the shared readers and helpers.
 
-```json
-{
-  "case": "py-missing-http-timeout",
-  "required": true,
-  "graders": [
-    {"name": "report_has_location", "required": true, "passed": true, "evidence": "client.py:12"},
-    {"name": "sets_finite_timeout", "required": true, "passed": true, "evidence": "timeout=HTTP_TIMEOUT"},
-    {"name": "no_false_positive", "required": false, "passed": true, "evidence": ""}
-  ],
-  "pass": true
-}
-```
+Every reply ends with `FINDINGS: <number>`, the count of blocking issues. A
+defect case requires at least one; a clean case requires zero and no changed
+file. A comment, a report sentence, or a wrong fix must not pass. A correct fix
+with a different shape should. `tests/test_benchmark_cases.py` pins both
+directions for the known bypasses.
 
-Rules:
-
-- Deterministic checks first: diff, AST, regex, schema, command exit code.
-- A required grader that cannot run is a failure, not a pass.
-- LLM judges are optional and never affect the exit code in the first version.
-- Every finding must carry `file:line` and evidence.
-- An answer key is read only by the grader. It never enters the prompt or the
-  workspace.
+`answer-key.json` is a human-readable record. The grader is the source of
+truth. Deterministic checks decide pass/fail; LLM judges are not used.
 
 ## Cost
 
@@ -268,7 +263,8 @@ so it is a pre-release check.
 | 4 | `code-review` with real PRs | 6 cases pass, clean PR has no blocking finding |
 | 5 | OFF arms, `Δ`, CI threshold | one skill shows a stable positive `Δ` |
 
-Phases 1 to 4 are implemented. Phase 5 is not.
+Phases 1 to 3 are implemented and revalidated. Phase 4 is implemented but
+paused pending the diff and isolation fixes. Phase 5 is not started.
 
 ## First run
 
@@ -280,7 +276,11 @@ One ON run per case on 2026-12-13, used as a smoke check:
 | `verify-retry-safety` | 5 | 5 |
 | `verify-resource-cleanup` | 6 | 6 |
 | `verify-log-hygiene` | 4 | 4 |
-| `code-review` | 6 | 6 |
+| `code-review` | 6 | paused |
+
+The earlier 26/26 run used substring graders. A wrong fix, a comment, or a
+report that said the code was fine could pass, so that result is not evidence
+about the skills. The table above is the first run with the call-site graders.
 
 One run is not a measurement. The default for the diff-review cases is three
 runs. Two cases changed after the first run: `go-zero-client-timeout` needed a
@@ -292,8 +292,10 @@ output contract so that a cited `file:line` is not mistaken for a violation.
 | Risk | Mitigation |
 |---|---|
 | Headless permission keys drift | Verify on one case; fall back to TUI if the config is not honored |
-| Static graders are language-specific and easy to fool | Keep fixtures small; require file:line plus a code-level check |
+| Static graders are language-specific and easy to fool | Check call sites and syntax, not whole-file strings; pin known bypasses in `tests/test_benchmark_cases.py` |
 | A fixture leaks the rule in a comment | Review every fixture against its `SKILL.md`; the prompt must not name the checklist |
+| Code-review replay diff is not the PR diff | Paused; fetch the merge base or apply the PR patch before using these cases |
+| Code-review can read public review comments | Paused; remove the origin remote and deny `gh` and network before re-enabling |
 | A pinned PR commit disappears or the PR is rewritten | Record both revisions; a mismatch or fetch failure ends the case `incomplete` |
 | Network or `gh` auth is missing | Check `gh auth status` and `git` before the run; report `incomplete`, not failed |
 | Public review comments contaminate the model | Prefer older or obscure PRs; record `contamination: high`; keep internal cases for high-stakes claims |
