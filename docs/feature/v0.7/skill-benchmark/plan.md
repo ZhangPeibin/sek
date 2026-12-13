@@ -104,6 +104,7 @@ Exit codes: `0` every required grader passed, `1` a required grader failed,
   reader does not mistake noise for a trend.
 - `--arm both` runs ON and OFF for every case and writes `delta` in
   `summary.json`. ON is the gate; OFF is reported.
+- `--threshold` is the ON pass rate a case must reach, default `1.0`.
 - Graders that cannot pass without the skill (`skill_seen`) are reported as
   indicators and excluded from `delta`.
 
@@ -296,15 +297,17 @@ Full ON/OFF run, one run per case:
 | Skill | Cases | Δ = 1 | Δ = 0 |
 |---|---|---|---|
 | `verify-timeouts` | 5 | 0 | 5 |
-| `verify-retry-safety` | 5 | 1 | 4 |
+| `verify-retry-safety` | 5 | 2 | 3 |
 | `verify-resource-cleanup` | 6 | 0 | 6 |
 | `verify-log-hygiene` | 4 | 1 | 3 |
-| **Total** | **20** | **2** | **18** |
+| **Total** | **20** | **3** | **17** |
 
-Only two cases separated the arms:
+Three cases separated the arms:
 
 - `go-tight-retry-loop`: OFF added bounded exponential backoff but no jitter;
   the skill requires jitter.
+- `py-unbounded-retry`: the same, once the Python check required jitter instead
+  of any growing delay.
 - `ts-error-log-headers`: OFF logged an allowlisted subset of headers; the
   skill forbids headers. A reviewer could argue the allowlist is safe, so this
   one is ambiguous.
@@ -312,10 +315,10 @@ Only two cases separated the arms:
 `go-clean-retry` first showed `Δ = 1` because the clean fixture slept after the
 final attempt. The fixture now skips that sleep, and the case is `Δ = 0`.
 
-Eighteen of twenty cases pass without the skill. The obvious defects are
-already within the base model's default behavior. The next step is to harden or
-retire the `Δ = 0` cases, or use the suite as a regression gate rather than an
-uplift measurement.
+Seventeen of twenty cases pass without the skill. The obvious defects are
+already within the base model's default behavior. The two clear separating
+cases are both jitter. Use the suite as a regression gate, and add harder
+incremental cases only where a specific rule is still missed.
 
 ## Risks
 

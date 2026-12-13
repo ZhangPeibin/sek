@@ -11,12 +11,14 @@ report.
 python3 benchmark/__main__.py list
 python3 benchmark/__main__.py run --skill verify-timeouts \
   --case py-missing-http-timeout --arm both --runs 3
-python3 benchmark/__main__.py batch --skill verify-timeouts --jobs 2
+python3 benchmark/__main__.py batch --skill verify-timeouts --jobs 2 \
+  --runs 3 --threshold 0.67
 python3 benchmark/__main__.py smoke --skill verify-timeouts
 ```
 
 Reports land in `benchmark/reports/`, which is gitignored. `--arm both` runs ON
-and OFF and writes `delta` in `summary.json`.
+and OFF and writes `delta` in `summary.json`. ON is the gate; OFF is diagnostic.
+`--threshold` is the ON pass rate a case must reach, default `1.0`.
 
 Exit codes: `0` every required check passed, `1` a required check failed, `2` a
 usage or config error, `3` the case did not finish (`budget`, `prepare`,
@@ -139,10 +141,14 @@ The earlier 26/26 result used substring graders and is not valid evidence. One
 run per case is a smoke check, not a measurement; the default for the
 diff-review cases is three runs.
 
-The full ON/OFF run gives `Δ = 1` on 2 of 20 cases and `Δ = 0` on 18. The two
-separating cases are `go-tight-retry-loop` (the OFF run missed jitter) and
-`ts-error-log-headers` (the OFF run logged an allowlisted header subset, which
-is ambiguous). The obvious defects are already solved without the skill.
+The full ON/OFF run gives `Δ = 1` on 3 of 20 cases and `Δ = 0` on 17. The
+separating cases are `go-tight-retry-loop` and `py-unbounded-retry` (the OFF
+runs missed jitter), and `ts-error-log-headers` (the OFF run logged an
+allowlisted header subset, which is ambiguous). The obvious defects are already
+solved without the skill.
+
+Use the suite as a regression gate: ON must keep passing, and the OFF arm shows
+where the skill still adds something.
 
 ## Requirements
 

@@ -258,6 +258,6 @@ OpenAI 的 agent workflow 评测要求：先用 trace 找到失败发生在哪�
 
 ## 10. 下一步
 
-1. 四个 `verify-*` 已经跑通全量 ON/OFF：20 个 case 里 18 个 `Δ=0`，只有 2 个分开。下一步是校准 case 难度，或者把套件当回归门禁而不是增量测量。
+1. 四个 `verify-*` 已经跑通全量 ON/OFF：20 个 case 里 17 个 `Δ=0`，3 个分开，其中 2 个是 jitter，1 个是 header allowlist 的争议。下一步是把套件当回归门禁，另外补真正需要 skill 规则的增量 case。
 2. `code-review` 暂缓。先解决 replay diff（fetch merge base 或应用 PR patch）和隔离（移除 origin、禁用 `gh` 和网络），再恢复。
 3. `task-definition` 在另一个 session 单独处理，不纳入这条线。

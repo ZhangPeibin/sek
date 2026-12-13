@@ -48,7 +48,10 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Fixed
 
+- `.github/workflows/tests.yml`: runs the test suite and lists the benchmark plugins on every pull request.
+- `benchmark/__main__.py --threshold`: gates ON at a pass rate, default `1.0`; OFF stays diagnostic.
 - `benchmark/__main__.py --arm both` runs ON and OFF and writes `delta` in `summary.json`. A failing `prepare`, a non-zero `opencode` exit, and a malformed case are recorded as `prepare`, `error`, or `config` instead of crashing or grading as a pass. Temp workspaces are removed after the run.
+- `py-unbounded-retry` now requires jitter, not just a growing delay, matching the retry-safety skill.
 - `benchmark/plugins/verify-*`: the graders inspect syntax and call sites instead of substrings, so a comment or a wrong fix no longer passes and a correct fix with a different shape no longer fails. Clean cases require no changed file and `FINDINGS: 0`; the prompts ask for blocking findings. The code-review cases are paused until their replay diff and isolation are fixed.
 - `tests/test_benchmark_cases.py`: pins the correct and wrong fix for each verify check, so a grader regression fails the suite.
 - `batch` cases default to 120 interactions; the previous 30 cap stopped nine cases that had not failed.
