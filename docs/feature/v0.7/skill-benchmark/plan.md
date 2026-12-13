@@ -113,9 +113,9 @@ Exit codes: `0` every required grader passed, `1` a required grader failed,
 | Skill | Type | Cases | Runs | Arm | Adapter | Gate |
 |---|---|---|---|---|---|---|
 | `verify-timeouts` | capability + encoded | 5 | 3 | ON, then OFF | headless | all required |
-| `verify-retry-safety` | capability | 5 | 3 | ON, then OFF | headless | all required |
-| `verify-resource-cleanup` | capability | 6 | 3 | ON, then OFF | headless | all required |
-| `verify-log-hygiene` | capability + encoded | 4 | 3 | ON, then OFF | headless | all required |
+| `verify-retry-safety` | capability | 7 | 3 | ON, then OFF | headless | all required |
+| `verify-resource-cleanup` | capability | 7 | 3 | ON, then OFF | headless | all required |
+| `verify-log-hygiene` | capability + encoded | 5 | 3 | ON, then OFF | headless | all required |
 | `code-review` | encoded preference | 6 | 1 to 2 | ON, then OFF | headless + real `gh` PR | recall, false positives |
 
 The four `verify-*` skills share one policy, `DiffReviewBench`. The plugin only
@@ -331,6 +331,13 @@ Seventeen of twenty cases pass without the skill. The obvious defects are
 already within the base model's default behavior. Use the suite as a regression
 gate, and add harder incremental cases only where a specific rule is still
 missed.
+
+Four harder cases were added after that run: `py-idempotency-key-reuse`
+(generate the key once, not inside the retry), `py-nested-retry` (outer and
+inner retries multiply the budget), `py-generator-cursor` (close on early
+generator exit), and `py-multi-error-log` (every error path needs the request
+ID). All four passed ON and OFF in one run, so they did not separate the arms
+either. The base model already covers these patterns.
 
 ## Risks
 

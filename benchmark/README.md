@@ -132,9 +132,9 @@ matching to syntax and call-site checks:
 | Plugin | Cases | Passing |
 |---|---|---|
 | `verify-timeouts` | 5 | 5 |
-| `verify-retry-safety` | 5 | 5 |
-| `verify-resource-cleanup` | 6 | 6 |
-| `verify-log-hygiene` | 4 | 4 |
+| `verify-retry-safety` | 7 | 7 |
+| `verify-resource-cleanup` | 7 | 7 |
+| `verify-log-hygiene` | 5 | 5 |
 | `code-review` | 6 | paused |
 
 The earlier 26/26 result used substring graders and is not valid evidence. One
@@ -153,6 +153,10 @@ three-run check on those three:
 The Python delta was noise. The Go jitter case is the only stable, unambiguous
 effect. The header case is small and depends on whether an allowlisted subset
 is acceptable.
+
+Four harder cases added after that run, `py-idempotency-key-reuse`,
+`py-nested-retry`, `py-generator-cursor`, and `py-multi-error-log`, each passed
+ON and OFF in one run. They did not separate the arms either.
 
 Use the suite as a regression gate: ON must keep passing, and the OFF arm shows
 where the skill still adds something.
