@@ -94,7 +94,7 @@ When a condition fails, say which one and what would close it. The workflow is n
 - Only a confirmed blocking finding may open a Change Proposal. An advisory is recorded with a decision and left alone.
 - After a Change Proposal, re-run the checks that cover the changed artifacts only. Do not repeat the full review.
 - A plan with one Spec does not need three reviewers.
-- The stage scripts already check local validity: criterion surfaces, parent Features, per-ticket coverage, and edges. This stage checks what spans artifacts: contradictions, chain coverage, orphan artifacts, and cycles.
+- The stage scripts already check local validity, and the set verifier checked each Spec against its tickets. This stage checks what spans artifacts: contradictions across Specs, chain coverage, orphan artifacts, and cycles.
 - Do not edit any artifact in this stage.
 
 ## Output

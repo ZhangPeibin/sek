@@ -29,7 +29,8 @@ For each approved Spec:
 9. Before writing files, ask the user: is the granularity right, are the edges right, should anything merge or split?
 10. Write the tickets from `assets/ticket.md`. After each one, run `python3 scripts/check_plan.py --ticket TNNN <workspace>` from the skill directory and fix it before writing the next.
 11. After the set is written, run `python3 scripts/check_plan.py <workspace>` for criterion coverage, blocking edges, and cycles.
-12. Run the Gate, show the ticket set with the check output, get approval, and record it.
+12. For each Spec, spawn one subagent with `references/verify-set.md`, that Spec, and its tickets. It must not see this conversation. Write its output to `metadata/verification/FNNN.md`. Fix blocking findings, then rerun `check_plan.py` and the verifier for that Spec.
+13. Run the Gate, show the ticket set with both check outputs, get approval, and record it.
 
 ### Wide refactor exception
 
@@ -62,6 +63,7 @@ Three more constraints:
 ## Gate
 
 - Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes.
+- Every Spec has `metadata/verification/FNNN.md` with `verdict: pass` and no blocking finding.
 - Every Feature has tickets. Every important Spec requirement has a ticket or a recorded handling decision.
 - Every ticket has a type and a one-line reason it exists separately.
 - No two tickets fail the merge tests. A prefactor names the AC it unblocks. A separate testing, migration, or foundation ticket names why it cannot ship with a behavior ticket.
@@ -73,4 +75,5 @@ Three more constraints:
 
 ## Output
 
-`tickets/TNNN-<slug>.md` from `assets/ticket.md`.
+- `tickets/TNNN-<slug>.md` from `assets/ticket.md`.
+- `metadata/verification/FNNN.md` per Spec, from the set verifier.
