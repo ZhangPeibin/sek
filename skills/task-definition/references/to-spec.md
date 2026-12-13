@@ -20,9 +20,8 @@ For each Feature, in Code Plan order:
 4. Derive acceptance criteria from the brief's acceptance expectations. Make each one observable and verifiable. Number them `AC-01` onward.
 5. Sketch the test seams. Prefer existing seams, use the highest seam that works, and propose as few new seams as possible. Confirm them with the user, then record them in Testing Decisions.
 6. Ask about any business decision that is still unconfirmed. Do not pick an answer.
-7. From the skill directory, run `python3 scripts/check_plan.py <workspace>` and fix every failure. The script checks that each acceptance criterion names its surface and that tickets cover it.
-8. Run the Gate with the check output.
-9. Move to the next Feature.
+7. Run the Gate.
+8. Move to the next Feature.
 
 ## Rules
 
@@ -37,7 +36,6 @@ For each Feature, in Code Plan order:
 - The Feature boundary is clear. Behavior is complete: states, errors, and edge cases are defined where the Feature has them.
 - Important business rules are confirmed. Scope and Out of Scope are explicit.
 - Acceptance criteria are numbered and verifiable, and each names what demonstrates it.
-- `scripts/check_plan.py` passes for the workspace.
 - No contradiction inside the Spec, and it agrees with the Requirement Brief and the Code Plan.
 - No file paths or code snippets. Nothing beyond the Feature boundary.
 

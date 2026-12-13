@@ -26,9 +26,9 @@ For each Spec:
 6. Check that the ticket graph is acyclic and every `Blocked by` names a real ticket.
 7. Order the work by following the graph from the unblocked frontier.
 8. Propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
-9. Write the tickets from `assets/ticket.md`. After each one, run `python3 scripts/check_plan.py --ticket TNNN <workspace>` from the skill directory and fix it before writing the next.
-10. After the set is written, run `python3 scripts/check_plan.py <workspace>` for criterion coverage, blocking edges, and cycles.
-11. Run the Gate with the check output.
+9. Write the tickets from `assets/ticket.md`.
+10. Do not run `check_plan.py` here, per ticket or per Spec. The plan runs it once, after every Spec and every ticket exists; see `references/to-plan.md` step 5.
+11. Run the Gate.
 
 ### Wide refactor exception
 
@@ -60,7 +60,7 @@ Three more constraints:
 
 ## Gate
 
-- Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes.
+- Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes once at the end of Plan.
 - Every Feature has tickets. Every important Spec requirement has a ticket or a recorded handling decision.
 - Every ticket has a type and a one-line reason it exists separately.
 - No two tickets fail the merge tests. A prefactor names the AC it unblocks. A separate testing, migration, or foundation ticket names why it cannot ship with a behavior ticket.

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Check the planning state before the workspace is marked done.
+"""Check the planning state after the workspace is marked done.
 
     python3 scripts/check_state.py .sek/planning/<slug>
 
-Reads `metadata/workflow.yaml` and refuses to call a workspace done when:
+Reads `metadata/workflow.yaml` and fails when:
 
 - the top-level status is not `done`
 - a stage is not approved
 - a stage names an approval id that has no entry
 - one approval entry covers both the plan and review stages
 - a recorded hash does not match the artifact on disk
+
+The status must already be `done`. Fix the problems and rerun; revert to
+`in-progress` only when you stop.
 
 The YAML is parsed with a small reader for the shape this workflow writes;
 there is no dependency on PyYAML. Exit code 0 when every check passes.
@@ -198,7 +201,10 @@ def main() -> int:
     if problems:
         for problem in problems:
             print(f"FAIL {problem}")
-        print(f"\n{len(problems)} problem(s). Do not write status: done.")
+        print(
+            f"\n{len(problems)} problem(s). Fix them, then run this check again; "
+            "revert to in-progress only if you stop."
+        )
         return 1
 
     print("ok: every stage is approved, every id resolves, every hash matches.")

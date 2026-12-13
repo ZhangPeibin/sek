@@ -8,7 +8,7 @@ Do these in order. There is no approval and no stop between steps.
 2. **Code plan.** Follow `references/to-code-planning.md` and write `code-plan.md`.
 3. **Specs.** For each Feature in plan order, follow `references/to-spec.md` and write `specs/FNNN-<slug>.md`.
 4. **Tickets.** For each Spec, follow `references/to-ticket.md` and write `tickets/TNNN-<slug>.md`.
-5. **Check.** From the skill directory, run `python3 scripts/check_plan.py <workspace>` and fix every failure.
+5. **Check.** From the skill directory, run `python3 scripts/check_plan.py <workspace>` once, after every artifact above exists, and fix every failure.
 
 ## Approval
 

@@ -54,7 +54,7 @@ When the stages are done, close the workspace per `references/to-check.md`. The 
 - One plan approval covers the brief, the code plan, every Spec, and every ticket. The report has its own approval.
 - A blocking consistency finding stops Development Ready.
 - On resume, the files are the state. Trust them over conversation history.
-- A finished workspace carries `status: done`, and only after `scripts/check_state.py` passes. Do not reopen a stage without a Change Proposal.
+- Report a workspace finished only after `scripts/check_state.py` passes on `status: done`. Write `done` first and keep it while fixing a failed check; revert to `in-progress` if you stop. Do not reopen a stage without a Change Proposal.
 - Never repeat a sentence or a status line to fill a turn. When nothing is left to do, say so and stop.
 - Never edit an approved artifact silently. Write a Change Proposal first (`references/change-proposal.md`).
 

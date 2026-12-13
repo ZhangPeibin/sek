@@ -11,10 +11,6 @@ Runs the checks that a person would otherwise do from memory:
 - every blocking edge names a real ticket, and the graph has no cycle
 - every requirement id from the brief appears in the code plan or a spec
 
-Pass `--ticket T001` to check one ticket while it is being written: its parent
-Feature must exist, its Spec must exist, and every criterion it claims must be
-in that Spec. Set-level coverage, edges, and cycles run without the flag.
-
 Exit code 0 when every check passes, 1 otherwise. Standard library only.
 """
 
@@ -89,45 +85,6 @@ def parse_ticket(path: Path) -> dict[str, object]:
     return {"path": path, "parent": parent.group(1) if parent else "", "covers": covers, "blocked": blocked}
 
 
-def spec_criteria(path: Path) -> set[str]:
-    return set(AC_RE.findall(section(read(path), "Acceptance Criteria")))
-
-
-def check_one_ticket(
-    path: Path, specs: list[Path], features: set[str], ticket_ids: set[str]
-) -> list[str]:
-    problems: list[str] = []
-    ticket = parse_ticket(path)
-    name = path.name
-    if not ticket["parent"]:
-        problems.append(f"{name}: no parent Feature")
-    elif ticket["parent"] not in features:
-        problems.append(f"{name}: parent {ticket['parent']} is not in the code plan")
-    if not ticket["covers"]:
-        problems.append(f"{name}: covers no acceptance criterion")
-
-    spec_path = None
-    for line in read(path).splitlines():
-        if "**Spec:**" in line:
-            match = re.search(r"`?([^`\s]+\.md)`?", line)
-            if match:
-                spec_path = path.parent.parent / match.group(1)
-            break
-    if spec_path is None:
-        problems.append(f"{name}: no Spec reference")
-    elif not spec_path.is_file():
-        problems.append(f"{name}: Spec {spec_path.name} does not exist")
-    else:
-        criteria = spec_criteria(spec_path)
-        for ac in sorted(ticket["covers"] - criteria):
-            problems.append(f"{name}: claims {ac}, which is not in {spec_path.name}")
-
-    for dependency in sorted(ticket["blocked"]):
-        if dependency not in ticket_ids:
-            problems.append(f"{name}: blocked by {dependency}, which does not exist")
-    return problems
-
-
 def check_tickets(
     tickets: list[Path], acs: set[str], features: set[str]
 ) -> tuple[list[str], set[str]]:
@@ -188,10 +145,6 @@ def check_tickets(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workspace", type=Path, help="the .sek/planning/<slug> directory")
-    parser.add_argument(
-        "--ticket",
-        help="check one ticket id while it is being written, such as T001",
-    )
     args = parser.parse_args()
 
     workspace = args.workspace
@@ -207,28 +160,6 @@ def main() -> int:
     features = set(FEATURE_RE.findall(plan))
 
     problems: list[str] = []
-    if args.ticket:
-        ticket_files = [
-            path for path in tickets if TICKET_RE.search(path.name) and args.ticket in path.name
-        ]
-        if not ticket_files:
-            print(f"no ticket named {args.ticket} under {workspace / 'tickets'}", file=sys.stderr)
-            return 2
-        ticket_ids = {
-            TICKET_RE.search(path.name).group(0)
-            for path in tickets
-            if TICKET_RE.search(path.name)
-        }
-        for path in ticket_files:
-            problems.extend(check_one_ticket(path, specs, features, ticket_ids))
-        print(f"ticket: {ticket_files[0].name}")
-        if problems:
-            for problem in problems:
-                print(f"FAIL {problem}")
-            print(f"\n{len(problems)} problem(s). Fix before the next ticket.")
-            return 1
-        print("ok: parent, Spec, criteria, and edges resolve.")
-        return 0
 
     if requirements and plan:
         corpus = plan + "\n" + "\n".join(read(path) for path in specs)

@@ -83,10 +83,11 @@ Never delete an entry.
 
 A workspace is done when the consistency report is approved and no blocking finding is open. Record it in the same state file:
 
-1. From the skill directory, run `python3 scripts/check_state.py <workspace>`. It verifies every stage id, every hash, and that the plan and review stages do not share an entry. If it fails, fix the state; a missing id or a mismatch blocks completion.
-2. Set the top-level `status: done`.
-3. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
-4. On resume, `status: done` means the workflow is finished. Report that and do not reopen a stage without a Change Proposal.
+1. Set the top-level `status: done`. The flag is a candidate until the check passes.
+2. From the skill directory, run `python3 scripts/check_state.py <workspace>`. It verifies every stage id, every hash, and that the plan and review stages do not share an entry.
+3. If it fails, fix the state or the hash and run it again, leaving `status: done` in place. Reverting first makes the check fail on the status alone. Revert to `in-progress` only if you stop without fixing it.
+4. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
+5. On resume, rerun `check_state.py`; `status: done` and a passing check mean the workflow is finished. Do not reopen a stage without a Change Proposal.
 
 ## Limit
 
