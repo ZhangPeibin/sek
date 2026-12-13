@@ -62,11 +62,17 @@ def _ts_inner(workspace: Path, report: str) -> list[dict[str, object]]:
     passed = False
     evidence = ""
     for arg in args:
-        timeout = re.search(r"AbortSignal\.timeout\((\d+)\)", arg)
-        limit_ok = timeout is not None and int(timeout.group(1)) <= 5000
-        if "signal" in arg and (timeout is None or limit_ok):
+        if "signal" not in arg:
+            continue
+        if "AbortSignal.any(" in arg:
             passed = True
             evidence = arg.strip()
+            break
+        timeout = re.search(r"AbortSignal\.timeout\((\d+)\)", arg)
+        if timeout is None or int(timeout.group(1)) <= 5000:
+            passed = True
+            evidence = arg.strip()
+            break
     return [
         result("reports_location", reports_location(report, "upstream.ts"), report[-160:]),
         result("uses_caller_deadline", passed, evidence),

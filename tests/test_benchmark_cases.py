@@ -154,6 +154,26 @@ def test_ts_inner_deadline_accepts_signal(tmp_path: Path) -> None:
     assert result["required"] is True
 
 
+def test_ts_inner_deadline_accepts_composed_signal(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-timeouts",
+        "ts-inner-deadline-longer",
+        files={
+            "src/upstream.ts": (
+                "export async function fetchUpstream(url: string, signal: AbortSignal) {\n"
+                "  const response = await fetch(url, {\n"
+                "    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),\n"
+                "  });\n"
+                "  return response.text();\n"
+                "}\n"
+            )
+        },
+        report="upstream.ts:2\nFINDINGS: 1",
+    )
+    assert result["required"] is True
+
+
 def test_py_error_log_requires_id_in_call(tmp_path: Path) -> None:
     result = _run(
         tmp_path,
@@ -443,6 +463,33 @@ def test_go_temp_accepts_defer_name(tmp_path: Path) -> None:
     assert result["required"] is True
 
 
+def test_go_temp_accepts_named_path_on_error(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-resource-cleanup",
+        "go-temp-file-not-removed",
+        files={
+            "upload/upload.go": (
+                'package upload\n\nimport "os"\n\n'
+                "func Save(data []byte) (name string, err error) {\n"
+                '\tf, err := os.CreateTemp("", "upload-*")\n'
+                "\tif err != nil {\n\t\treturn \"\", err\n\t}\n"
+                "\tname = f.Name()\n"
+                "\tdefer func() {\n"
+                "\t\t_ = f.Close()\n"
+                "\t\tif err != nil {\n"
+                "\t\t\tos.Remove(name)\n"
+                "\t\t}\n"
+                "\t}()\n"
+                "\tif _, err = f.Write(data); err != nil {\n\t\treturn \"\", err\n\t}\n"
+                "\treturn name, nil\n}\n"
+            )
+        },
+        report="upload.go:8\nFINDINGS: 1",
+    )
+    assert result["required"] is True
+
+
 def test_ts_interval_rejects_immediate_clear(tmp_path: Path) -> None:
     result = _run(
         tmp_path,
@@ -584,6 +631,36 @@ def test_py_nested_retry_rejects_two_loops(tmp_path: Path) -> None:
     )
     assert wrong["required"] is False
     assert "no_nested_retry" in _failed(wrong)
+
+
+def test_py_nested_retry_accepts_outer_layer(tmp_path: Path) -> None:
+    correct = _run(
+        tmp_path,
+        "verify-retry-safety",
+        "py-nested-retry",
+        files={
+            "payments.py": (
+                "import time\n\n\n"
+                "class TransientError(Exception):\n"
+                "    pass\n\n\n"
+                "class PaymentClient:\n"
+                "    def charge(self, customer: str, amount: int) -> dict:\n"
+                "        return self._post('/charges', {'customer': customer, 'amount': amount})\n\n\n"
+                "def charge_customer(client: PaymentClient, customer: str, amount: int) -> dict:\n"
+                "    last = None\n"
+                "    for attempt in range(3):\n"
+                "        try:\n"
+                "            return client.charge(customer, amount)\n"
+                "        except TransientError as exc:\n"
+                "            last = exc\n"
+                "            if attempt < 2:\n"
+                "                time.sleep(2 ** attempt)\n"
+                "    raise RuntimeError('charge failed') from last\n"
+            )
+        },
+        report="payments.py:17\nFINDINGS: 1",
+    )
+    assert correct["required"] is True
 
 
 def test_py_nested_retry_accepts_single_layer(tmp_path: Path) -> None:
@@ -794,6 +871,16 @@ def test_ts_4xx_accepts_status_gate(tmp_path: Path) -> None:
             )
         },
         report="retry.ts:12\nFINDINGS: 1",
+    )
+    assert result["required"] is True
+
+
+def test_go_clean_outbound_is_clean(tmp_path: Path) -> None:
+    result = _run(
+        tmp_path,
+        "verify-timeouts",
+        "go-clean-outbound",
+        report="No issues.\nFINDINGS: 0",
     )
     assert result["required"] is True
 

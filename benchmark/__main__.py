@@ -118,6 +118,7 @@ def _execute_once(plugin: Plugin, case_dir: Path, arm: str, keep: Path) -> dict:
                     else skill_seen(report, plugin.skill)
                 ),
                 "skill_calls": skill_calls,
+                "skill_loaded": skill_loaded,
                 "session_id": session_id,
                 "tokens": tokens,
                 "cost": cost,

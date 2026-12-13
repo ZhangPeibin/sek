@@ -147,7 +147,7 @@ def _py_generator_cursor(
 def _go_temp(workspace: Path, report: str) -> list[dict[str, object]]:
     text = strip_comments(read(workspace / "upload/upload.go"), "go")
     direct = re.search(r"(defer\s+)?os\.Remove\(\s*f\.Name\(\)\s*\)", text)
-    assigned = re.search(r"(\w+)\s*:=\s*f\.Name\(\)", text)
+    assigned = re.search(r"(\w+)\s*(?::=|=)\s*f\.Name\(\)", text)
     match = direct
     if match is None and assigned is not None:
         name = assigned.group(1)

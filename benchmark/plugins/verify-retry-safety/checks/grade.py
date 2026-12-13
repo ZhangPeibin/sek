@@ -133,7 +133,7 @@ def _py_nested_retry(workspace: Path, report: str) -> list[dict[str, object]]:
     passed = False
     evidence = error
     if tree is not None:
-        function = next(
+        caller = next(
             (
                 node
                 for node in ast.walk(tree)
@@ -141,27 +141,40 @@ def _py_nested_retry(workspace: Path, report: str) -> list[dict[str, object]]:
             ),
             None,
         )
-        if function is not None:
-            loops = [
-                node
-                for node in ast.walk(function)
-                if isinstance(node, (ast.For, ast.While))
-            ]
+        client = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and node.name == "PaymentClient":
+                client = next(
+                    (
+                        item
+                        for item in node.body
+                        if isinstance(item, ast.FunctionDef) and item.name == "charge"
+                    ),
+                    None,
+                )
+        if caller is not None and client is not None:
+            caller_loop = any(
+                isinstance(item, (ast.For, ast.While))
+                for item in ast.walk(caller)
+            )
+            client_loop = any(
+                isinstance(item, (ast.For, ast.While))
+                for item in ast.walk(client)
+            )
             client_calls = [
-                node
-                for node in ast.walk(function)
-                if isinstance(node, ast.Call)
-                and ast.unparse(node.func).endswith("client.charge")
+                item
+                for item in ast.walk(caller)
+                if isinstance(item, ast.Call)
+                and ast.unparse(item.func).endswith("client.charge")
             ]
-            single = not loops and bool(client_calls)
             budgeted = any(
                 "retry=False" in ast.unparse(call)
                 or "max_attempts=1" in ast.unparse(call)
                 for call in client_calls
             )
-            passed = single or budgeted
+            passed = (caller_loop != client_loop) or budgeted
             evidence = (
-                f"loops={len(loops)} calls={len(client_calls)} "
+                f"caller_loop={caller_loop} client_loop={client_loop} "
                 f"budgeted={budgeted}"
             )
     return [
