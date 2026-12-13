@@ -196,10 +196,12 @@ def execute(
             plugin, case, case_dir, name, arm_root, count
         )
 
-    on = per_arm["on"]
+    gate = per_arm.get("on") or per_arm["off"]
     delta = None
-    if "off" in per_arm:
-        delta = round(on["pass_rate"] - per_arm["off"]["pass_rate"], 3)
+    if "on" in per_arm and "off" in per_arm:
+        delta = round(
+            per_arm["on"]["pass_rate"] - per_arm["off"]["pass_rate"], 3
+        )
 
     summary = {
         "case": case.id,
@@ -208,18 +210,21 @@ def execute(
         "runs": count,
         "arms": per_arm,
         "delta": delta,
-        "required": on["required"],
-        "reason": on["reason"],
+        "required": gate["required"],
+        "reason": gate["reason"],
         "source": case.repo or {},
     }
     (root / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
     if not quiet:
+        arms_text = " ".join(
+            f"{name}={result['pass_rate']}"
+            for name, result in per_arm.items()
+        )
         print(
-            f"{plugin.skill}/{case.id}: on={on['pass_rate']} "
-            f"off={per_arm.get('off', {}).get('pass_rate')} "
-            f"delta={delta} reason={on['reason']} report={root}"
+            f"{plugin.skill}/{case.id}: {arms_text} "
+            f"delta={delta} reason={gate['reason']} report={root}"
         )
         for name, arm_result in per_arm.items():
             for result in arm_result["results"]:
@@ -360,9 +365,12 @@ def command_batch(args: argparse.Namespace) -> int:
                     print(f"{case_dir.name}: error: {exc}", file=sys.stderr)
                     counts["incomplete"] += 1
                     continue
+                arms_text = " ".join(
+                    f"{name}={arm['pass_rate']}"
+                    for name, arm in result["arms"].items()
+                )
                 print(
-                    f"{case_dir.name}: on={result['arms']['on']['pass_rate']} "
-                    f"off={result['arms'].get('off', {}).get('pass_rate')} "
+                    f"{case_dir.name}: {arms_text} "
                     f"delta={result.get('delta')} "
                     f"reason={result['reason']}"
                 )

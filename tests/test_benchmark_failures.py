@@ -152,6 +152,20 @@ def test_execute_arm_both_records_delta(tmp_path, monkeypatch) -> None:
     assert (keep / "off" / "run-1" / "grade.json").is_file()
 
 
+def test_execute_arm_off_uses_off_as_gate(tmp_path, monkeypatch) -> None:
+    _fake_opencode(tmp_path, monkeypatch, "echo ok")
+    case_dir = _case_dir(tmp_path)
+    keep = tmp_path / "report"
+
+    result = cli.execute(
+        _plugin(tmp_path), case_dir, arm="off", keep=keep, runs=1
+    )
+
+    assert result["required"] is True
+    assert result["delta"] is None
+    assert set(result["arms"]) == {"off"}
+
+
 def test_execute_bad_case_is_config_error(tmp_path) -> None:
     case_dir = tmp_path / "cases" / "bad"
     case_dir.mkdir(parents=True)
