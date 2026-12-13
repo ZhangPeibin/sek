@@ -49,6 +49,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 ### Fixed
 
 - Four harder benchmark cases: `py-idempotency-key-reuse`, `py-nested-retry`, `py-generator-cursor`, and `py-multi-error-log`. All four passed ON and OFF in one run, so they do not separate the arms yet.
+- Headless benchmark runs use a scratch `HOME`/`XDG` with only the provider auth and config, so the workspace skill is the only skill source. The report records `skill_calls`, `skill_loaded`, `session_id`, tokens, and cost from the exported session. ON must load the marked workspace skill; OFF must not, and its prompt no longer names the skill.
 - `.github/workflows/tests.yml`: runs the test suite and lists the benchmark plugins on every pull request.
 - `benchmark/__main__.py --threshold`: gates ON at a pass rate, default `1.0`; OFF stays diagnostic.
 - `benchmark/__main__.py --arm both` runs ON and OFF and writes `delta` in `summary.json`. A failing `prepare`, a non-zero `opencode` exit, and a malformed case are recorded as `prepare`, `error`, or `config` instead of crashing or grading as a pass. Temp workspaces are removed after the run.

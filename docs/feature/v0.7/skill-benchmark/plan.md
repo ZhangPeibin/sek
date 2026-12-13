@@ -55,14 +55,19 @@ supplies `done`, `act`, `summary`, and a grader.
 
 ### Skill activation
 
-- ON: copy `skills/<id>/` to `workspace/.opencode/skills/<id>/`. OpenCode's
-  project source wins over the global install.
-- OFF: do not copy it, and write a skill permission of `deny` for that id in
-  `workspace/opencode.json`, so the global copy cannot leak into the control
-  arm.
-- Record `arm`, a content hash of the skill directory, and `skill_seen`.
-- `load: force` prepends `@<skill-id>` to the prompt and tests content.
-- `load: auto` uses a natural prompt and tests triggering.
+- ON: copy `skills/<id>/` to `workspace/.opencode/skills/<id>/` and append a
+  marker with the skill id and content hash to the copied `SKILL.md`.
+- OFF: do not copy it, write a skill permission of `deny` in
+  `workspace/opencode.json`, and do not mention the skill in the prompt.
+- Headless runs use a scratch `HOME`/`XDG` with only the provider auth and
+  config. The user's skill directories and global `AGENTS.md` are absent.
+  `sandbox = true` denies external directories, webfetch, websearch, and shell.
+- `load: force` prepends `@<skill-id>` only for ON and tests content.
+  `load: auto` uses a natural prompt and tests triggering.
+- After the run, export the session and count `skill` tool calls. ON must have
+  one with the marker; OFF must have none. Record `skill_calls`, `skill_loaded`,
+  `session_id`, `tokens`, and `cost`. A missing ON marker or an OFF marker ends
+  the case `skill-not-loaded` or `skill-leak`.
 
 ### Adapters
 
@@ -74,9 +79,10 @@ supplies `done`, `act`, `summary`, and a grader.
 Adapter precedence: `case.json` > `plugin.toml` > `tui`.
 
 Headless needs the skill's `Read`, `Grep`, and `Edit` calls to run without a
-prompt. `prepare` writes a project permission config for those tools. The exact
-permission keys must be verified against the OpenCode version in use before the
-first headless case is trusted.
+prompt. The scratch config keeps the provider settings but strips global skill
+paths, and the workspace config adds the skill rule plus the sandbox denies.
+The deny keys were verified against OpenCode 2.5.1 with a real run: ON loaded
+the marker, OFF had no `skill` call.
 
 ### Report
 
@@ -85,8 +91,11 @@ benchmark/reports/<skill>/<run-id>/<case>/
 ├── summary.json      # arms, delta, model, runs, source
 ├── on/ or off/       # one directory per arm when --arm both
 │   └── run-N/
-│       ├── grade.json  # arm, model, returncode, skill_sha, skill_seen
+│       ├── grade.json  # arm, model, returncode, skill_sha, skill_calls,
+│       │               # skill_loaded, session_id, tokens, cost
 │       ├── grade.md
+│       ├── report.md
+│       ├── session.json
 │       ├── stdout.log
 │       └── workspace/
 └── run-N/            # single-arm layout

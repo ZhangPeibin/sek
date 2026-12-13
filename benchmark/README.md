@@ -57,9 +57,16 @@ cases = "cases"
 global install, so an edited skill is measured without running
 `sek skills reinstall`. The report records the skill content hash.
 
+Headless runs use a scratch `HOME`/`XDG` that contains only the provider auth
+and config. The user's skill directories and global `AGENTS.md` are not copied,
+so the workspace skill is the only source. ON appends a marker to the copied
+`SKILL.md`; the session is exported after the run, and the marker must appear in
+the `skill` tool output. OFF gets no marker, and its prompt does not mention the
+skill, so a pass in OFF is a genuine baseline. A missing marker in ON, or a
+marker in OFF, ends the case `skill-not-loaded` or `skill-leak`.
+
 For the OFF arm, no copy is made and `opencode.json` denies the skill, so the
-global copy cannot leak into the control run. OFF is not the default; add it
-once ON is stable.
+global copy cannot leak into the control run.
 
 ## Adapters
 
