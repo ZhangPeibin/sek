@@ -330,6 +330,7 @@ sek/
 ├── skills/
 │   ├── task-definition/
 │   ├── code-review/
+│   ├── tech-select/
 │   ├── verify-log-hygiene/
 │   ├── verify-timeouts/
 │   ├── verify-retry-safety/
@@ -376,6 +377,9 @@ There is no `projects/` directory. Project rules live with the project.
   `.sek/planning/`: a requirement brief, specs, tickets, and recorded approvals.
 - `code-review` reviews a pull request against the team's standards, with
   parallel reviewers and validated findings.
+- `tech-select` reads the codebase and compares implementation routes for
+  a stated goal, then returns one proposal with constraints, trade-offs, and a
+  recommendation.
 - `verify-log-hygiene` checks that error logs carry the request ID and never
   carry the request body.
 - `verify-timeouts` checks that every outbound call in the diff has a finite
