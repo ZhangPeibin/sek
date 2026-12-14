@@ -95,7 +95,7 @@ approvals:
 3. Append an entry with the next free `A-NNN` id, the stage id, `status: approved`, the artifacts with digests, the time, and the user's exact words.
 4. Point the stage summary at the new entry. Keep the old entry as history.
 5. Read the file back and confirm the id in the stage summary exists in the `approvals` list, names the same stage, and covers exactly the stage's artifacts.
-6. Quote the user's words exactly. Do not strengthen them.
+6. Quote the user's words exactly, with their original strength.
 
 Use this prompt shape:
 
@@ -108,7 +108,7 @@ Verification: pass (<counts; L3 notes>)
 Say yes to approve, or tell me what to change.
 ```
 
-One user confirmation produces one entry. Never record an approval before the verification passes.
+One user confirmation produces one entry. Record an approval only after the verification passes.
 
 ## Checking
 
@@ -123,21 +123,13 @@ If a check fails, return the stage and every downstream stage to `pending`, tell
 
 ## Invalidation
 
-A changed artifact invalidates its own stage approval and every downstream approval:
-
-| Change | Invalidates |
-|---|---|
-| `requirement-brief.md` | Requirement, Code Plan, Specs, Tickets, Final Check |
-| `code-plan.md` | Code Plan, Specs, Tickets, Final Check |
-| a Spec | Specs, Tickets, Final Check |
-| a ticket | Tickets, Final Check |
-| `reports/consistency-report.md` | Final Check |
+A changed artifact invalidates its own stage approval and every downstream approval. `references/change-proposal.md` owns the invalidation and rerun table. Follow it, then:
 
 1. Set each affected entry to `status: invalidated` and add `invalidated_by`.
 2. Remove its id from the stage summary and set the stage to `pending`.
 3. Rerun the affected stages in order, with a new fresh-context verification and a new approval for each.
 
-Never delete an entry.
+Keep every entry as history.
 
 ## Completion
 
@@ -146,7 +138,7 @@ A workspace is done when every stage is approved, every verification is fresh, t
 1. Set the top-level `status: done`. The flag is a candidate until the check passes.
 2. From the skill directory, run `python3 scripts/check_state.py <workspace>`.
 3. If it fails, fix the state or the artifact and run it again, leaving `status: done` in place. Reverting first makes the check fail on the status alone. Revert to `in-progress` only if you stop without fixing it.
-4. Do not report the workspace as done until the check passes.
+4. Report the workspace as done only after the check passes.
 
 ## Limit
 

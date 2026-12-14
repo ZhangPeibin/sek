@@ -19,7 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
-- `skills/task-definition/references/verify.md` and `skills/task-definition/assets/verification.md`: the fresh-context verification gate, its L1/L2/L3 levels, input slices, and the record format. The design is in `docs/feature/v0.8/task-definition-verify-gates/`.
+- `skills/task-definition/references/verify/` and `skills/task-definition/assets/verification.md`: the fresh-context verification gate. `protocol.md` holds the L1/L2/L3 levels, verdict, record format, and common rules; one gate file per producing stage holds that stage's questions and input slice. The design is in `docs/feature/v0.8/task-definition-verify-gates/`.
 - `tests/test_task_definition_checks.py`: a clean workspace plus seeded defects across the stage checks, verification records, approval coverage, report result, and legacy state.
 - `docs/verification/2026-12-14-task-definition-verify-gate-smoke.md`: a fresh-context Spec verifier found an L2 state-transition gap and an L3 evidence gap, and the verification record passed `check_verify.py`.
 - `docs/verification/2026-12-13-task-definition.md`: the three-batch baseline for the task-definition benchmark, including the two-stage result and the known issues.
@@ -70,7 +70,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
-- The task-definition workflow now runs five stages: Requirement, Code Plan, Specs, Tickets, and Final Check. Each producing stage passes a deterministic script gate, a fresh-context verification gate, and its own recorded approval before the next stage starts. The one-pass Plan and the end-only Review are removed.
+- The task-definition workflow now runs five stages: Requirement, Code Plan, Specs, Tickets, and Final Check. Each producing stage passes a script check, a fresh-context verify gate, and its own recorded approval before the next stage starts. The one-pass Plan and the end-only Review are removed.
 - `skills/task-definition/scripts/check_plan.py` takes `--stage requirement|code-plan|specs|tickets|all` and checks the stage that owns the artifact: brief sections and source, Feature rows and DAG, one Spec per Feature with AC surfaces, and ticket parents, criterion coverage, edges, and cycles.
 - `skills/task-definition/scripts/check_verify.py` checks verification records: the stage and Feature, the verdict, the exact input slice, and every input hash. A `pass` with an L1 or L2 finding fails.
 - `skills/task-definition/scripts/check_state.py` requires a v3 state with five approved stages, exact stage artifact ownership, one active approval per artifact, current hashes, fresh verification records, and a report whose result is `PASS`. Legacy two-stage states without a `workflow` key keep the older checks; any other missing key fails.

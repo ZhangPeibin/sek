@@ -11,8 +11,6 @@
 - The existing code and the applicable rules.
 - The test seams recorded in each Spec's Testing Decisions.
 
-Check that the Specs approval still matches every Spec before starting.
-
 ## Process
 
 1. For each Spec, write its tickets from `assets/ticket.md`:
@@ -22,14 +20,7 @@ Check that the Specs approval still matches every Spec before starting.
    - build the coverage map. Every user story and every `AC-NN` maps to at least one ticket, or to an explicit exclusion with a reason,
    - order the work by following the graph from the unblocked frontier,
    - propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
-2. After every ticket exists, run `python3 scripts/check_plan.py --stage tickets <workspace>` from the skill directory and fix every failure.
-3. For each Spec, spawn one fresh-context verifier with that Spec and its tickets, and the Tickets gate section of `references/verify.md`. The verifier writes `metadata/verification/tickets/FNNN.md`.
-4. Act on each verdict:
-   - L1: ask the user one question with a recommendation, then fix the ticket or Spec, rerun the stage script, and request a new verification for that Spec's ticket set. If the fix changes the approved Spec, write a Change Proposal first.
-   - L2: fix the tickets, rerun the stage script, and request a new fresh-context verification for that Spec's ticket set.
-   - pass with L3 only: continue.
-5. Run `python3 scripts/check_verify.py --stage tickets <workspace>`.
-6. Show every ticket, the script output, and each verification verdict. Ask once for approval of the ticket set and record it per `references/approval-record.md`.
+2. Complete the producing-stage loop in `SKILL.md` with the Tickets gate in `references/verify/tickets.md`. The loop runs one verifier per Spec and its tickets.
 
 The stage approval covers every ticket produced in this stage.
 
@@ -47,7 +38,7 @@ A mechanical change across the codebase cannot land green as one vertical slice.
 - Dependencies are `Blocked by` only. An edge that does not gate the work is not a dependency.
 - A ticket that cannot be demoed alone is too coarse. Split it.
 - Splitting one small change into several tickets to look thorough is also wrong.
-- The verifier reads only the Spec and its tickets. Do not give it the Code Plan, another Spec's tickets, or the conversation.
+- The verifier reads only the Spec and its tickets. Keep the Code Plan, another Spec's tickets, and the conversation out of its input.
 
 Before writing a ticket, apply the merge tests:
 

@@ -8,8 +8,6 @@
 - The project structure, stack, and existing modules.
 - The applicable `rules/team/` and `rules/tech/` rules, and any ADRs.
 
-Check that the Requirement approval still matches the brief before starting.
-
 ## Process
 
 1. Read the brief and the project. Note the constraints the project already imposes.
@@ -21,14 +19,7 @@ Check that the Requirement approval still matches the brief before starting.
 7. Derive the implementation order from the DAG.
 8. Record global constraints, each with its source (a rule, an ADR, or an existing module).
 9. Write `code-plan.md` from `assets/code-plan.md`.
-10. Run `python3 scripts/check_plan.py --stage code-plan <workspace>` from the skill directory and fix every failure.
-11. Spawn one fresh-context verifier with `requirement-brief.md` and `code-plan.md`, and the Code Plan gate section of `references/verify.md`. The verifier writes `metadata/verification/code-plan.md`.
-12. Act on the verdict:
-    - L1: ask the user one question with a recommendation, then rewrite and re-verify.
-    - L2: fix the plan, rerun the script, and request a new fresh-context verification.
-    - pass with L3 only: continue.
-13. Run `python3 scripts/check_verify.py --stage code-plan <workspace>`.
-14. Show the plan, the script output, and the verification verdict. Ask for approval and record it per `references/approval-record.md`.
+10. Complete the producing-stage loop in `SKILL.md` with the Code Plan gate in `references/verify/code-plan.md`.
 
 ## Rules
 
@@ -37,7 +28,7 @@ Check that the Requirement approval still matches the brief before starting.
 - Do not write Feature behavior here (the Spec stage) or cut tickets (the Tickets stage).
 - Do not choose libraries or architecture. Technical direction belongs in the Spec and the Ticket.
 - A cycle is a stop condition, not a warning.
-- No approval is requested before the verification passes.
+- Ask for approval only after the verification passes.
 
 ## Gate
 

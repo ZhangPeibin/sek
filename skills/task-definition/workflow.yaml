@@ -1,7 +1,7 @@
 # Workflow definition for the task-definition skill.
 id: task-definition
 version: 3
-description: Turn a requirement into an approved, traceable plan through four producing stages, a fresh-context verification gate after each, and a final consistency check.
+description: Five-stage planning workflow with a fresh-context verify gate and recorded approval.
 
 entry:
   command: /sek-task-definition
@@ -24,8 +24,7 @@ stages:
     name: Requirement
     reference: references/to-requirement.md
     verify:
-      guide: references/verify.md
-      section: Requirement gate
+      guide: [references/verify/protocol.md, references/verify/requirement.md]
       input: [metadata/requirement-source.md, requirement-brief.md]
       record: metadata/verification/requirement.md
       slice: one verifier for the whole stage
@@ -36,8 +35,7 @@ stages:
     name: Code Plan
     reference: references/to-code-planning.md
     verify:
-      guide: references/verify.md
-      section: Code Plan gate
+      guide: [references/verify/protocol.md, references/verify/code-plan.md]
       input: [requirement-brief.md, code-plan.md]
       record: metadata/verification/code-plan.md
       slice: one verifier for the whole stage
@@ -48,8 +46,7 @@ stages:
     name: Specs
     reference: references/to-spec.md
     verify:
-      guide: references/verify.md
-      section: Spec gate
+      guide: [references/verify/protocol.md, references/verify/spec.md]
       input: [code-plan.md, specs/{feature_id}-{slug}.md]
       record: metadata/verification/specs/{feature_id}.md
       slice: one verifier per Spec
@@ -60,8 +57,7 @@ stages:
     name: Tickets
     reference: references/to-ticket.md
     verify:
-      guide: references/verify.md
-      section: Tickets gate
+      guide: [references/verify/protocol.md, references/verify/tickets.md]
       input: [specs/{feature_id}-{slug}.md, tickets/]
       record: metadata/verification/tickets/{feature_id}.md
       slice: one verifier per Spec and its tickets
@@ -72,8 +68,7 @@ stages:
     name: Final Check
     reference: references/to-check.md
     verify:
-      guide: references/to-check.md
-      section: whole reference
+      guide: [references/to-check.md]
       input: [requirement-brief.md, code-plan.md, specs/, tickets/, metadata/verification/, metadata/workflow.yaml]
       record: reports/consistency-report.md
       slice: coverage, contradiction, and scope reviewers in fresh contexts

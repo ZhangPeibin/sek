@@ -4,24 +4,24 @@ The decisions are in `discussion.md`. This plan is the implementation contract.
 
 ## Goal
 
-Replace the one-pass Plan stage with five stages, each with a deterministic check, a fresh-context verification gate, and its own approval. Make the final state check prove that every artifact has one current approval and one fresh verification.
+Replace the one-pass Plan stage with five stages, each with a script check, a fresh-context verify gate, and its own approval. Make the final state check prove that every artifact has one current approval and one fresh verification.
 
 ## Changes
 
 ### Workflow
 
 - `skills/task-definition/workflow.yaml` version 3: five stages, input slices, verification records, approval required for each stage.
-- `skills/task-definition/SKILL.md`: stage loop, verification and approval separated, L1/L2/L3 behavior, Final Check, failure rules.
+- `skills/task-definition/SKILL.md`: the producing-stage loop, the verification and approval distinction, hard rules, and context pointers. Stage config, approval coverage, levels, and the Final Check process live in their own files.
 - Remove `references/to-plan.md`. It describes the one-pass flow that this change replaces.
 
 ### Stage references
 
-- `references/to-requirement.md`: save the source, run the Requirement script, verify against the source and brief, approve.
-- `references/to-code-planning.md`: verify against the brief and plan, approve.
-- `references/to-spec.md`: write every Spec, verify each against the Code Plan and that Spec, approve the Spec set once.
-- `references/to-ticket.md`: write every ticket, verify each Spec's ticket set against that Spec, approve the ticket set once.
+- `references/to-requirement.md`: save the source and author the brief; the shared loop runs the Requirement script, verify, and approval.
+- `references/to-code-planning.md`: author the plan; the shared loop verifies it against the brief and approves it.
+- `references/to-spec.md`: write every Spec; the shared loop verifies each against the Code Plan and approves the Spec set once.
+- `references/to-ticket.md`: write every ticket; the shared loop verifies each Spec's ticket set against that Spec and approves the ticket set once.
 - `references/to-check.md`: Final Check with freshness, three reviewers, L1 handling, report approval, and `check_state.py`.
-- `references/verify.md`: new. Independence rules, input slices, L1/L2/L3 table, verdict, record format, and the four producing-stage question sets.
+- `references/verify/`: new. `protocol.md` holds independence, levels, verdict, record format, and common rules. `requirement.md`, `code-plan.md`, `spec.md`, and `tickets.md` hold one stage's questions and counts.
 - `references/approval-record.md`: five stage entries, exact artifact ownership, invalidation by downstream chain.
 - `references/change-proposal.md`: pre-approval fixes versus post-approval changes, stage rerun table, verification reruns.
 - `references/reviewers.md` and `references/synthesizer.md`: Final Check wording, L1/L3 mapping, no per-advisory user decision.

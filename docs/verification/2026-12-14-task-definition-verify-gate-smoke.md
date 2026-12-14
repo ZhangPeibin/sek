@@ -10,7 +10,8 @@ The agent wrote `code-plan.md` and `specs/F001-login.md`, then gave a fresh suba
 
 - `code-plan.md`
 - `specs/F001-login.md`
-- the `Spec gate` section of `references/verify.md`
+- `references/verify/protocol.md`
+- `references/verify/spec.md`
 
 The subagent was told not to read the conversation, the state file, other Specs, tickets, or an existing verification record. It wrote `metadata/verification/specs/F001.md` and returned one line.
 
@@ -26,6 +27,7 @@ Verdict: `fix`.
 ## What this proves
 
 - The verifier used only the chosen input slice.
+- The stage guide is self-contained: `protocol.md` plus `spec.md` were enough to run the gate.
 - The record format parses, and the input hashes match.
 - The verifier assigned levels: the structural gap is L2, the clarity point is L3.
 - An L2 verdict is a valid gate result that the author must fix and re-verify, with no user question.

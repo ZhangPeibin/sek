@@ -1,13 +1,13 @@
 # Reviewers
 
-Final Check runs three independent reviewers in fresh contexts, or one fresh-context reviewer for a plan with at most one Spec and three Tickets. Each receives this shared section and only its own angle section below.
+Final Check assigns one or three reviewers in fresh contexts. Each receives this shared section and only its own angle section below.
 
 ## Shared rules
 
 - Read only your angle's artifact slice, never the conversation, the plan's history, or another reviewer's findings.
 - Cite the artifact and section for every claim. For a contradiction, quote both sides.
-- Do not propose a severity. The synthesizer assigns it.
-- Do not edit anything.
+- Leave severity to the synthesizer.
+- Read only; do not edit.
 - Fill your checklist and counts even when you find nothing. An empty checklist means the pass did not finish.
 
 ## High signal only

@@ -10,8 +10,6 @@
 - `requirement-brief.md` for confirmed decisions, assumptions, and open questions.
 - Project context, the applicable rules, the domain glossary, and any ADRs.
 
-Check that the Code Plan approval still matches the plan before starting.
-
 ## Process
 
 1. For each Feature in Code Plan order, write `specs/FNNN-<slug>.md` from `assets/feature-spec.md`:
@@ -19,14 +17,7 @@ Check that the Code Plan approval still matches the plan before starting.
    - derive acceptance criteria from the brief's acceptance expectations, make each one observable and verifiable, and number them `AC-01` onward,
    - sketch the test seams. Prefer existing seams, use the highest seam that works, and propose as few new seams as possible. Confirm them with the user, then record them in Testing Decisions,
    - ask about any business decision that is still unconfirmed. Do not pick an answer.
-2. After every Spec exists, run `python3 scripts/check_plan.py --stage specs <workspace>` from the skill directory and fix every failure.
-3. For each Spec, spawn one fresh-context verifier with `code-plan.md` and that Spec, and the Spec gate section of `references/verify.md`. The verifier writes `metadata/verification/specs/FNNN.md`.
-4. Act on each verdict:
-   - L1: ask the user one question with a recommendation, then rewrite the Spec, rerun the stage script, and request a new verification for that Spec.
-   - L2: fix the Spec, rerun the stage script, and request a new fresh-context verification for that Spec.
-   - pass with L3 only: continue.
-5. Run `python3 scripts/check_verify.py --stage specs <workspace>`.
-6. Show every Spec, the script output, and each verification verdict. Ask once for approval of the Spec set and record it per `references/approval-record.md`.
+2. Complete the producing-stage loop in `SKILL.md` with the Spec gate in `references/verify/spec.md`. The loop runs one verifier per Spec.
 
 The stage approval covers every Spec produced in this stage. A later change to one Spec invalidates the Specs approval and every downstream approval.
 
@@ -37,8 +28,8 @@ The stage approval covers every Spec produced in this stage. A later change to o
 - Do not add scope the Code Plan did not give this Feature.
 - If two Specs conflict, report both statements and ask. Do not resolve it by picking one. Final Check also checks the whole set.
 - Technical constraints from the rules belong here only when they change observable behavior.
-- The verifier reads only the Code Plan and its Spec. Do not give it the brief, the other Specs, or the conversation.
-- No approval is requested before every verification passes.
+- The verifier reads only the Code Plan and its Spec. Keep the brief, the other Specs, and the conversation out of its input.
+- Ask for approval only after every verification passes.
 
 ## Gate
 

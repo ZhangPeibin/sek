@@ -68,14 +68,13 @@ If the user declines, record the proposal and the refusal. Continue with the ori
 | A ticket dependency changes | Tickets, Final Check |
 | The report changes | Final Check |
 
-Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
+This table is the single source for invalidation and rerun; `references/approval-record.md` points here. Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
 
 ## Rules
 
-- List the affected artifacts. Never estimate the set loosely.
-- If you cannot tell whether an artifact is affected, treat it as affected.
-- Invalidate the whole downstream chain. Do not leave an approval that covers an artifact whose input changed.
-- A Change Proposal is not a license to skip verification or Final Check.
+- List every affected artifact exactly. If you cannot tell whether an artifact is affected, treat it as affected.
+- Invalidate the whole downstream chain, so no active approval covers an artifact whose input changed.
+- A Change Proposal still requires verification and Final Check.
 - An L3 advisory does not open a Change Proposal. Record it in the verification record or the report.
-- After a change, do not claim a stage passes because a script ran. The stage needs a new fresh-context verification and a new approval.
+- After a change, a stage passes only after a new fresh-context verification and a new approval.
 - Record the reason, not just the diff.
