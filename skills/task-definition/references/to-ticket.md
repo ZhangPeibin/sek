@@ -1,34 +1,37 @@
 # Ticket Breakdown
 
-**Goal:** How to build. Cut each Spec into vertical slices with blocking edges.
+**Goal:** How to build. Cut each approved Spec into vertical slices with blocking edges.
 
 **One Spec, N Tickets.** A Ticket is a development unit, not a TODO. It is the smallest independently verifiable delivery unit, not the smallest coding unit. It may touch several files, modules, or layers when they deliver one coherent capability.
 
 ## Input
 
-- The Specs written in this plan. The plan approval covers them; there is no separate Spec approval.
+- The approved Specs. The Specs stage approval covers them.
 - `code-plan.md` for Feature boundaries and order.
 - The existing code and the applicable rules.
 - The test seams recorded in each Spec's Testing Decisions.
 
+Check that the Specs approval still matches every Spec before starting.
+
 ## Process
 
-For each Spec:
+1. For each Spec, write its tickets from `assets/ticket.md`:
+   - if prefactoring makes the implementation easier, make it a separate ticket before the behavior tickets,
+   - draft vertical slices. Each slice cuts through every layer it needs, is demoable or verifiable on its own, and fits one fresh context,
+   - give each ticket its blocking edges: the tickets that must complete first, and nothing else,
+   - build the coverage map. Every user story and every `AC-NN` maps to at least one ticket, or to an explicit exclusion with a reason,
+   - order the work by following the graph from the unblocked frontier,
+   - propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
+2. After every ticket exists, run `python3 scripts/check_plan.py --stage tickets <workspace>` from the skill directory and fix every failure.
+3. For each Spec, spawn one fresh-context verifier with that Spec and its tickets, and the Tickets gate section of `references/verify.md`. The verifier writes `metadata/verification/tickets/FNNN.md`.
+4. Act on each verdict:
+   - L1: ask the user one question with a recommendation, then fix the ticket or Spec, rerun the stage script, and request a new verification for that Spec's ticket set. If the fix changes the approved Spec, write a Change Proposal first.
+   - L2: fix the tickets, rerun the stage script, and request a new fresh-context verification for that Spec's ticket set.
+   - pass with L3 only: continue.
+5. Run `python3 scripts/check_verify.py --stage tickets <workspace>`.
+6. Show every ticket, the script output, and each verification verdict. Ask once for approval of the ticket set and record it per `references/approval-record.md`.
 
-1. Read the Spec and its acceptance criteria.
-2. If prefactoring makes the implementation easier, make it a separate ticket before the behavior tickets.
-3. Draft vertical slices. Each slice:
-   - cuts through every layer it needs, not one layer,
-   - is demoable or verifiable on its own,
-   - fits one fresh context window.
-4. Give each ticket its blocking edges: the tickets that must complete first, and nothing else.
-5. Build the coverage map. Every user story and every `AC-NN` maps to at least one ticket, or to an explicit exclusion with a reason.
-6. Check that the ticket graph is acyclic and every `Blocked by` names a real ticket.
-7. Order the work by following the graph from the unblocked frontier.
-8. Propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
-9. Write the tickets from `assets/ticket.md`.
-10. Do not run `check_plan.py` here, per ticket or per Spec. The plan runs it once, after every Spec and every ticket exists; see `references/to-plan.md` step 5.
-11. Run the Gate.
+The stage approval covers every ticket produced in this stage.
 
 ### Wide refactor exception
 
@@ -40,10 +43,11 @@ A mechanical change across the codebase cannot land green as one vertical slice.
 
 ## Rules
 
-- Never change approved behavior through a Ticket. If the Spec is infeasible or incomplete, write a Change Proposal and return to the Spec step of Plan.
+- Never change approved behavior through a Ticket. If the Spec is infeasible or incomplete, write a Change Proposal and return to Spec Definition.
 - Dependencies are `Blocked by` only. An edge that does not gate the work is not a dependency.
 - A ticket that cannot be demoed alone is too coarse. Split it.
 - Splitting one small change into several tickets to look thorough is also wrong.
+- The verifier reads only the Spec and its tickets. Do not give it the Code Plan, another Spec's tickets, or the conversation.
 
 Before writing a ticket, apply the merge tests:
 
@@ -60,7 +64,9 @@ Three more constraints:
 
 ## Gate
 
-- Every user story and acceptance criterion is covered or explicitly excluded, and `scripts/check_plan.py` passes once at the end of Plan.
+- `scripts/check_plan.py --stage tickets` passes.
+- Every `metadata/verification/tickets/FNNN.md` has `verdict: pass` and matching input hashes.
+- Every user story and acceptance criterion is covered or explicitly excluded.
 - Every Feature has tickets. Every important Spec requirement has a ticket or a recorded handling decision.
 - Every ticket has a type and a one-line reason it exists separately.
 - No two tickets fail the merge tests. A prefactor names the AC it unblocks. A separate testing, migration, or foundation ticket names why it cannot ship with a behavior ticket.
@@ -68,7 +74,9 @@ Three more constraints:
 - Blocked-by edges are complete and correct. The graph has no cycle.
 - No ticket sits outside its parent Spec. Ticket acceptance criteria agree with the Spec.
 - The testing strategy can verify the behavior.
+- The user approved the ticket set.
 
 ## Output
 
 - `tickets/TNNN-<slug>.md` from `assets/ticket.md`.
+- `metadata/verification/tickets/FNNN.md`, one per Spec.

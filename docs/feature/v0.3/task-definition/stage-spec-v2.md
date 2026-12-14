@@ -1,9 +1,10 @@
 # SEK Workflow: Stage Boundary Specification
 
 **Version:** 2.0
-**Status:** Proposed
+**Status:** Superseded
 **Date:** 2026-12-10
 **Supersedes:** `stage-spec.md` (v1.0)
+**Superseded by:** `docs/feature/v0.8/task-definition-verify-gates/` and `skills/task-definition/workflow.yaml` version 3
 **Decisions:** `discussion.md`
 
 v1.0 defined three Stages. It treated the Code Plan as the input to Stage 2, but no Stage produced it. v2.0 rewrites the spec around the confirmed five-stage model and writes the decisions already made into the contract.

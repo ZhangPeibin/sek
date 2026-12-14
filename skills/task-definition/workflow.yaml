@@ -1,7 +1,7 @@
 # Workflow definition for the task-definition skill.
 id: task-definition
-version: 2
-description: Turn a requirement into an approved, traceable plan through a plan stage and a review.
+version: 3
+description: Turn a requirement into an approved, traceable plan through four producing stages, a fresh-context verification gate after each, and a final consistency check.
 
 entry:
   command: /sek-task-definition
@@ -10,22 +10,72 @@ entry:
 workspace:
   root: .sek/planning
   layout:
+    source: metadata/requirement-source.md
     requirement: requirement-brief.md
     code_plan: code-plan.md
     specs: specs/{feature_id}-{slug}.md
     tickets: tickets/{ticket_id}-{slug}.md
+    verification: metadata/verification/
     report: reports/consistency-report.md
     state: metadata/workflow.yaml
 
 stages:
-  - id: plan
-    name: Plan
-    reference: references/to-plan.md
-    output: [requirement-brief.md, code-plan.md, specs/, tickets/]
+  - id: requirement
+    name: Requirement
+    reference: references/to-requirement.md
+    verify:
+      guide: references/verify.md
+      section: Requirement gate
+      input: [metadata/requirement-source.md, requirement-brief.md]
+      record: metadata/verification/requirement.md
+      slice: one verifier for the whole stage
+    output: [requirement-brief.md]
     approval: required
-  - id: review
-    name: Review
+
+  - id: code-plan
+    name: Code Plan
+    reference: references/to-code-planning.md
+    verify:
+      guide: references/verify.md
+      section: Code Plan gate
+      input: [requirement-brief.md, code-plan.md]
+      record: metadata/verification/code-plan.md
+      slice: one verifier for the whole stage
+    output: [code-plan.md]
+    approval: required
+
+  - id: specs
+    name: Specs
+    reference: references/to-spec.md
+    verify:
+      guide: references/verify.md
+      section: Spec gate
+      input: [code-plan.md, specs/{feature_id}-{slug}.md]
+      record: metadata/verification/specs/{feature_id}.md
+      slice: one verifier per Spec
+    output: [specs/]
+    approval: required
+
+  - id: tickets
+    name: Tickets
+    reference: references/to-ticket.md
+    verify:
+      guide: references/verify.md
+      section: Tickets gate
+      input: [specs/{feature_id}-{slug}.md, tickets/]
+      record: metadata/verification/tickets/{feature_id}.md
+      slice: one verifier per Spec and its tickets
+    output: [tickets/]
+    approval: required
+
+  - id: final-check
+    name: Final Check
     reference: references/to-check.md
-    input: [requirement-brief.md, code-plan.md, specs/, tickets/]
-    output: reports/consistency-report.md
+    verify:
+      guide: references/to-check.md
+      section: whole reference
+      input: [requirement-brief.md, code-plan.md, specs/, tickets/, metadata/verification/, metadata/workflow.yaml]
+      record: reports/consistency-report.md
+      slice: coverage, contradiction, and scope reviewers in fresh contexts
+    output: [reports/consistency-report.md]
     approval: required

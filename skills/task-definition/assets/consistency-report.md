@@ -6,6 +6,8 @@
 ## Run
 
 - Artifacts: <n> brief, <n> plan, <n> specs, <n> tickets
+- Verifications: <n> fresh records
+- Approvals: <n> stage approvals
 - Reviewers: coverage, contradiction, scope
 - Independence: `subagents` | `sequential` | `degraded`
 - Challenges: <n> blocking candidates
@@ -33,9 +35,11 @@
 
 ## Advisory and Known Open
 
-| ID | Finding | Decision | Owner |
+An advisory finding is L3. Record it here. The report approval accepts it.
+
+| ID | Finding | Level | Disposition |
 |---|---|---|---|
-| C-004 | <finding> | <what the user decided> | <user or stage> |
+| C-004 | <finding> | L3 | <what was done, or why it is accepted> |
 
 ## Refuted
 

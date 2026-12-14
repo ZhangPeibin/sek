@@ -1,6 +1,6 @@
 # Reviewers
 
-Consistency Check runs three independent reviewers, or one reviewer for a plan with at most one Spec and three Tickets. Each receives this shared section and only its own angle section below.
+Final Check runs three independent reviewers in fresh contexts, or one fresh-context reviewer for a plan with at most one Spec and three Tickets. Each receives this shared section and only its own angle section below.
 
 ## Shared rules
 

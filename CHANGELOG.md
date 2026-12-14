@@ -19,6 +19,9 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `skills/task-definition/references/verify.md` and `skills/task-definition/assets/verification.md`: the fresh-context verification gate, its L1/L2/L3 levels, input slices, and the record format. The design is in `docs/feature/v0.8/task-definition-verify-gates/`.
+- `tests/test_task_definition_checks.py`: a clean workspace plus seeded defects across the stage checks, verification records, approval coverage, report result, and legacy state.
+- `docs/verification/2026-12-14-task-definition-verify-gate-smoke.md`: a fresh-context Spec verifier found an L2 state-transition gap and an L3 evidence gap, and the verification record passed `check_verify.py`.
 - `docs/verification/2026-12-13-task-definition.md`: the three-batch baseline for the task-definition benchmark, including the two-stage result and the known issues.
 - `benchmark/plugins/` and `benchmark/__main__.py`: one plugin per skill, with headless and TUI adapters, ON/OFF skill activation, repeated runs, and deterministic graders. Five plugins ship: `verify-timeouts`, `verify-retry-safety`, `verify-resource-cleanup`, `verify-log-hygiene`, and `code-review`. The code-review cases replay real GitHub PRs at pinned commits. The design is in `docs/feature/v0.7/skill-benchmark/plan.md`.
 - `docs/skill-evaluation.md`: how Anthropic and OpenAI measure a skill, a scorecard, common mistakes, and source links.
@@ -67,11 +70,13 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
-- The workflow is now two stages, Plan and Review, with one approval each. Per-stage and per-Spec approvals, the Adaptive mode, the per-ticket verify step, and the per-Spec verifier are removed. The plan approval covers the brief, the code plan, every Spec, and every ticket.
-- `skills/task-definition/scripts/check_state.py` verifies every stage approval, every recorded hash, and that the plan and review stages do not share an entry, after `status: done` is written.
-- The plan runs `skills/task-definition/scripts/check_plan.py` once, after every Spec and every ticket exists: every acceptance criterion names the surface that demonstrates it, every criterion is covered by a ticket or an explicit exclusion, every blocking edge resolves, and every requirement reaches the plan or a spec.
-- The task-definition skill requires one plan approval entry covering every plan artifact and refuses to close a workspace while a stage is pending.
-- The consistency check scales with the plan: one reviewer for a single-spec plan, validation only for blocking candidates, and a Change Proposal only for a confirmed blocking finding. A change re-checks only the artifacts it touched.
+- The task-definition workflow now runs five stages: Requirement, Code Plan, Specs, Tickets, and Final Check. Each producing stage passes a deterministic script gate, a fresh-context verification gate, and its own recorded approval before the next stage starts. The one-pass Plan and the end-only Review are removed.
+- `skills/task-definition/scripts/check_plan.py` takes `--stage requirement|code-plan|specs|tickets|all` and checks the stage that owns the artifact: brief sections and source, Feature rows and DAG, one Spec per Feature with AC surfaces, and ticket parents, criterion coverage, edges, and cycles.
+- `skills/task-definition/scripts/check_verify.py` checks verification records: the stage and Feature, the verdict, the exact input slice, and every input hash. A `pass` with an L1 or L2 finding fails.
+- `skills/task-definition/scripts/check_state.py` requires a v3 state with five approved stages, exact stage artifact ownership, one active approval per artifact, current hashes, fresh verification records, and a report whose result is `PASS`. Legacy two-stage states without a `workflow` key keep the older checks; any other missing key fails.
+- Verification and approval are separate. Each stage verification runs in a fresh context. Findings use three levels: L1 asks the user, L2 is fixed and re-verified by the agent, and L3 is recorded and accepted at approval.
+- The Spec verifier reads the Code Plan and that Spec. The ticket verifier reads that Spec and its tickets. Requirement reads the saved source and the brief. Final Check reads the whole chain.
+- Final Check scales with the plan: one fresh-context reviewer for a single-spec plan, three for a larger plan, validation only for blocking candidates, and a Change Proposal only for a confirmed blocking finding. A change invalidates the affected stage and every downstream stage, which are re-verified and re-approved in order.
 - `skills/code-review/` now runs the multi-agent pipeline from Anthropic's review command: precheck, instruction discovery, four parallel reviewers, per-issue validation, then a filtered report. Model roles map to `deepseek-v4.1-flash` and `deepseek-v4-pro`, with a sequential fallback for hosts without subagents.
 - Code review is a skill in `skills/code-review/`, loaded when the user asks for a review, instead of a team rule imported into every project. It adds a PR precheck, a do-not-flag list, and a confirmation step for every finding. `rules/team/code-review.md` is removed, so the always-loaded team rules drop by 665 tokens.
 - `README.md` opens as SEK with the positioning goal: an engineering workflow and governance system for AI coding agents. The goal states the target, not only what ships today.

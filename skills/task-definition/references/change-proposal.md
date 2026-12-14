@@ -4,7 +4,9 @@ An approved artifact is never edited silently. A change needs a proposal and an 
 
 ## Triggers
 
-A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, a changed dependency, or a confirmed blocking consistency finding.
+A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, a changed dependency, an L1 verification finding, or a confirmed blocking Final Check finding.
+
+A finding before the owning stage is approved is not a Change Proposal when the fix stays inside that stage's unapproved artifact. Fix it, rerun the stage script, and re-verify. A finding that would edit an already approved artifact is always a Change Proposal, even when the edit looks mechanical.
 
 ## Process
 
@@ -31,7 +33,11 @@ A new business requirement, a missed requirement, an infeasible plan, a moved Fe
 
 ## Approvals invalidated
 
-- <artifact>: <why>
+- <stage>: <why>
+
+## Verification records to rerun
+
+- <stage>: <why>
 
 ## Stages to rerun
 
@@ -41,30 +47,35 @@ A new business requirement, a missed requirement, an infeasible plan, a moved Fe
 
 3. Show it to the user. Wait for an explicit decision.
 4. On approval:
-   - edit only the affected artifacts; their hash change invalidates their approvals,
-   - rerun the affected stages in order and ask for approval again,
-   - rerun the Consistency Check.
-5. Record the outcome in `metadata/workflow.yaml`.
+   - edit only the affected artifacts,
+   - invalidate the earliest affected stage's approval and every downstream approval,
+   - set every affected stage to `pending`,
+   - rerun the affected stages in order: work, `check_plan.py --stage`, a new fresh-context verification, `check_verify.py --stage`, then a new approval,
+   - run Final Check again.
+5. Record the outcome in `metadata/workflow.yaml` through the approval entries. The proposal file stays as history.
 
 If the user declines, record the proposal and the refusal. Continue with the original plan.
 
 ## What reruns
 
-| Change | Rerun |
+| Change | Rerun in order |
 |---|---|
-| A confirmed requirement changes | Plan, then Review |
-| A Feature boundary moves | Plan, then Review |
-| One Spec's behavior changes | Plan with that Spec and its tickets, then Review |
-| One Ticket's scope changes | Plan with that ticket, then Review |
-| A dependency edge changes | Plan with the Feature or Ticket graph, then Review |
+| A confirmed requirement changes | Requirement, Code Plan, Specs, Tickets, Final Check |
+| A Feature boundary moves | Code Plan, Specs, Tickets, Final Check |
+| A Feature dependency changes | Code Plan, Specs, Tickets, Final Check |
+| One Spec's behavior changes | Specs, Tickets, Final Check |
+| One ticket's scope changes | Tickets, Final Check |
+| A ticket dependency changes | Tickets, Final Check |
+| The report changes | Final Check |
 
-The plan approval is one entry, so a change re-records it. Artifacts the change does not touch are not rewritten; the review still reruns.
+Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
 
 ## Rules
 
 - List the affected artifacts. Never estimate the set loosely.
 - If you cannot tell whether an artifact is affected, treat it as affected.
-- A Change Proposal is not a license to skip the consistency review.
-- An advisory consistency finding does not open a Change Proposal. Record the decision and leave the artifact alone.
-- After a consistency-driven Change Proposal, re-check only the artifacts it changed.
+- Invalidate the whole downstream chain. Do not leave an approval that covers an artifact whose input changed.
+- A Change Proposal is not a license to skip verification or Final Check.
+- An L3 advisory does not open a Change Proposal. Record it in the verification record or the report.
+- After a change, do not claim a stage passes because a script ran. The stage needs a new fresh-context verification and a new approval.
 - Record the reason, not just the diff.
