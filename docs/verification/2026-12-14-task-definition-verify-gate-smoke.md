@@ -34,7 +34,7 @@ Verdict: `fix`.
 
 ## What this does not prove
 
-- A full five-stage run with five approvals.
+- A full five-stage run with the three approval gates.
 - The author fixing the L2 finding and the second fresh-context verification.
 - A live Final Check with the three reviewers.
 - The benchmark. That is a separate follow-up; the harness still expects the older approval gate.

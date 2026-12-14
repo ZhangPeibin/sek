@@ -34,7 +34,7 @@ Create `metadata/workflow.yaml` with `workflow: task-definition@3`, `status: in-
 
 ## Stages
 
-Run the four producing stages in `workflow.yaml` order: Requirement, Code Plan, Specs, Tickets. Then run Final Check.
+Run the four producing stages in `workflow.yaml` order: Requirement (approval), Code Plan (verify), Specs (verify), Tickets (plan approval). Then run Final Check (report approval).
 
 ### Producing-stage loop
 
@@ -54,10 +54,10 @@ For each producing stage:
    - L3 note: record it and leave the artifact alone.
    - Owner stage upstream: return to that stage. If it is approved, write a Change Proposal first. Set the owner and every downstream stage to `pending`.
 7. Run `python3 scripts/check_verify.py --stage <stage> <workspace>`.
-8. Ask for approval only after the verify gate passes, then record it per `references/approval-record.md`.
-9. Start the next stage only after this stage's approval is recorded.
+8. If this stage is an approval gate (`approval: required`), ask only after the verify gate passes, then record it per `references/approval-record.md`. The Tickets gate records the Plan approval and covers the Code Plan, Specs, and Tickets artifacts.
+9. Start the next stage after this stage's gate is complete: an approval for an approval gate, a passing verify gate for the others.
 
-The stage is complete when its approval is recorded. A failed verify gate is never approved, even when the user says yes.
+A failed verify gate is never approved, even when the user says yes.
 
 ### Final Check
 
@@ -68,6 +68,10 @@ Run `references/to-check.md`. It ends only when the report is approved and `scri
 The verify gate has two parts: the script check and a fresh-context verifier. The verifier reads only its input slice, writes a verification record, and returns a verdict. The full protocol, levels, and record format are in `references/verify/protocol.md`.
 
 Approval is the user's confirmation, recorded with artifact hashes. It is separate from verification and comes after it.
+
+Approval is recorded at the gates marked `approval: required`: Requirement, Tickets, and Final Check. The Tickets gate records the Plan approval, which covers the Code Plan, every Spec, and every ticket. Code Plan and Specs are verify-only; their stage status is `verified`, and the Plan approval covers their artifacts. `references/approval-record.md` has the exact shape.
+
+A finished workspace has three approval entries, not five.
 
 Only L1 asks the user. L2 is fixed and re-verified by the agent. L3 is recorded and accepted at approval. Use a fresh context; if the host cannot provide one, stop and say so.
 

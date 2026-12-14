@@ -15,7 +15,7 @@ The workflow needs the sequential shape a human uses: clarify the requirement, r
 ## Decisions
 
 - **Five stages.** Requirement, Code Plan, Specs, Tickets, Final Check. Each stage produces an artifact or a set of artifacts.
-- **Five approvals.** Every stage has its own approval. An approval covers exactly that stage's artifacts. A later change invalidates that stage and every downstream stage.
+- **Three approval gates.** The user approves Requirement, Plan (recorded at Tickets, covering the Code Plan, every Spec, and every ticket), and Report. Code Plan and Specs are verify-only. A later change invalidates the earliest affected gate and every downstream gate.
 - **Verification is separate from approval.** A verification is a quality gate run by a fresh-context subagent. An approval is the user's confirmation, recorded with artifact hashes. A failed verification blocks approval even when the user says yes.
 - **Verification input is the adjacent link.** Requirement reads the source and the brief. Code Plan reads the brief and the plan. A Spec verifier reads the Code Plan and that Spec. A ticket verifier reads that Spec and its tickets. The Final Check reads the whole chain.
 - **One verifier per unit.** One for Requirement, one for Code Plan, one per Spec, one per Spec's ticket set. All run in fresh contexts. A subagent receives only its input slice plus `references/verify/protocol.md` and its stage guide under `references/verify/`.
@@ -31,6 +31,7 @@ In scope:
 - `skills/task-definition/` workflow, references, assets, and scripts.
 - `scripts/check_plan.py` stage modes.
 - `scripts/check_verify.py` for verification records and input hashes.
+- `scripts/record_approval.py` for approval recording and invalidation.
 - `scripts/check_state.py` for approval ownership, artifact coverage, verification freshness, and the report result.
 - Tests for clean workspaces and seeded defects.
 - A manual walkthrough on a small requirement.
@@ -50,7 +51,7 @@ Out of scope:
 - Two fresh verifiers disagree on L1. Treat it as L1 and ask the user.
 - A host cannot provide a fresh context. Stop. The workflow does not fake independence.
 - The report says `PASS` but still contains a blocking finding. `check_state.py` fails.
-- An approval covers an extra artifact or misses one. `check_state.py` fails.
+- An approval gate covers an extra artifact or misses one. `check_state.py` fails.
 
 ## Verification
 
@@ -58,5 +59,5 @@ Out of scope:
 - A clean fixture passes every stage check, every verification check, and the final state check.
 - Each seeded defect fails the intended check with a specific message.
 - A fresh-context Spec verifier on a one-Feature fixture writes a record that passes `check_verify.py --stage specs` and assigns an actionable level.
-- The full five-stage agent run and the five approvals are measured in the benchmark follow-up.
+- The full five-stage agent run and the three approval gates are measured in the benchmark follow-up.
 - The old two-stage state still passes `check_state.py` as a legacy workspace.

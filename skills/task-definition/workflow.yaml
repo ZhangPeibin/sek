@@ -30,6 +30,7 @@ stages:
       slice: one verifier for the whole stage
     output: [requirement-brief.md]
     approval: required
+    approval_name: Requirement
 
   - id: code-plan
     name: Code Plan
@@ -40,7 +41,7 @@ stages:
       record: metadata/verification/code-plan.md
       slice: one verifier for the whole stage
     output: [code-plan.md]
-    approval: required
+    approval: none
 
   - id: specs
     name: Specs
@@ -51,7 +52,7 @@ stages:
       record: metadata/verification/specs/{feature_id}.md
       slice: one verifier per Spec
     output: [specs/]
-    approval: required
+    approval: none
 
   - id: tickets
     name: Tickets
@@ -63,6 +64,7 @@ stages:
       slice: one verifier per Spec and its tickets
     output: [tickets/]
     approval: required
+    approval_name: Plan
 
   - id: final-check
     name: Final Check
@@ -74,3 +76,4 @@ stages:
       slice: coverage, contradiction, and scope reviewers in fresh contexts
     output: [reports/consistency-report.md]
     approval: required
+    approval_name: Report

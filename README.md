@@ -375,8 +375,9 @@ There is no `projects/` directory. Project rules live with the project.
 
 - `task-definition` turns a requirement into an approved, traceable plan under
   `.sek/planning/`. It runs Requirement, Code Plan, Specs, Tickets, and Final
-  Check in order. Each stage passes a fresh-context verification gate and its
-  own recorded approval before the next stage starts.
+  Check in order. Each stage passes a fresh-context verify gate. Requirement,
+  Plan, and Report are the three approval gates; Code Plan and Specs are
+  verify-only.
 - `code-review` reviews a pull request against the team's standards, with
   parallel reviewers and validated findings.
 - `tech-select` reads the codebase and compares implementation routes for

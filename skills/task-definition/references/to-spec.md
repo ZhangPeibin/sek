@@ -19,7 +19,7 @@
    - ask about any business decision that is still unconfirmed. Do not pick an answer.
 2. Complete the producing-stage loop in `SKILL.md` with the Spec gate in `references/verify/spec.md`. The loop runs one verifier per Spec.
 
-The stage approval covers every Spec produced in this stage. A later change to one Spec invalidates the Specs approval and every downstream approval.
+The Plan approval, recorded at Tickets, covers every Spec produced in this stage. A later change to one Spec invalidates the Plan and Report approvals.
 
 ## Rules
 
@@ -41,7 +41,6 @@ The stage approval covers every Spec produced in this stage. A later change to o
 - Acceptance criteria are numbered and verifiable, and each names what demonstrates it.
 - No contradiction inside a Spec, and each Spec agrees with the Code Plan.
 - No file paths or code snippets. Nothing beyond the Feature boundary.
-- The user approved the Spec set.
 
 ## Output
 

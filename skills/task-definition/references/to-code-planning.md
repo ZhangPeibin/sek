@@ -38,7 +38,6 @@
 - Every Feature has a one-line boundary and a split rationale. Boundaries do not overlap.
 - The DAG is acyclic. The order matches the dependencies.
 - Every global constraint has a source. Nothing conflicts with the Requirement Brief.
-- The user approved the plan.
 
 ## Output
 

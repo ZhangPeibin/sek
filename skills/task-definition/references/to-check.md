@@ -9,7 +9,7 @@ This stage reads, checks, and reports. It writes only the report.
 - `requirement-brief.md`, `code-plan.md`, `specs/**`, `tickets/**`.
 - `metadata/verification/**`.
 - `metadata/workflow.yaml` and its approval entries.
-- The per-stage approvals.
+- The three approval gate entries.
 
 Give each reviewer only its artifact slice and its angle. The conversation and another reviewer's findings stay out of its input.
 
@@ -55,12 +55,12 @@ Validate each blocking candidate per `references/synthesizer.md` with a reviewer
 
 ### 6. Handle L1 findings
 
-Every confirmed blocking finding here is L1, because every producing stage is approved. Write a Change Proposal per `references/change-proposal.md`:
+Every confirmed blocking finding here is L1, because every producing stage is verified and the Plan gate is approved. Write a Change Proposal per `references/change-proposal.md`:
 
 1. Name the owner stage and every affected artifact.
-2. Invalidate that stage's approval and every downstream approval.
+2. Invalidate the earliest affected approval gate and every downstream gate.
 3. Set the owner and every downstream stage to `pending`.
-4. Re-run the owner's work, script check, fresh-context verification, and approval, then the downstream stages in order.
+4. Re-run the owner's work, script check, fresh-context verification, and gate approval, then the downstream stages in order.
 5. Run Final Check again.
 
 Change an approved artifact only through the Change Proposal.
@@ -77,7 +77,7 @@ Development Ready requires all four:
 
 1. No confirmed blocking finding.
 2. Every stage verification passes with matching input hashes.
-3. Every artifact is covered by exactly one current stage approval.
+3. Every artifact is covered by exactly one current approval gate.
 4. The report is approved.
 
 When all four hold, close the workspace:

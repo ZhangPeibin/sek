@@ -7,7 +7,7 @@
 
 - Artifacts: <n> brief, <n> plan, <n> specs, <n> tickets
 - Verifications: <n> fresh records
-- Approvals: <n> stage approvals
+- Approvals: 3 gate approvals
 - Reviewers: coverage, contradiction, scope
 - Independence: `subagents` | `sequential` | `degraded`
 - Challenges: <n> blocking candidates

@@ -3,11 +3,11 @@
 
     python3 scripts/check_state.py .sek/planning/<slug>
 
-A v3 workspace (``workflow: task-definition@3``) must have five approved
-stages, an approval entry for each stage that covers exactly that stage's
-artifacts, no artifact outside an approval, current hashes, passing
-verification records whose input hashes match, and a report whose Result is
-PASS.
+A v3 workspace (``workflow: task-definition@3``) must have three approval
+gates (Requirement, Tickets, Final Check), two verify-only stages (Code Plan
+and Specs), exact artifact coverage from the approval entries, current hashes,
+passing verification records whose input hashes match, and a report whose
+Result is PASS.
 
 A legacy two-stage workspace (``plan`` and ``review``) without a ``workflow``
 key keeps the older checks: status, resolved approval ids, and recorded hashes.
@@ -37,6 +37,7 @@ from planning_common import (
 )
 
 STAGE_FIELDS = {"status", "approval_id", "approval_ids", "artifacts"}
+VERIFY_ONLY = {"code-plan", "specs"}
 APPROVAL_FIELDS = {"id", "stage", "status", "artifacts", "approved_at", "said", "invalidated_by"}
 TOP_FIELDS = {"workflow", "status", "stages", "approvals", "mode", "publish"}
 
@@ -96,6 +97,7 @@ def parse_state(text: str) -> tuple[dict, list[str]]:
                     "approval_id": "",
                     "approval_ids": [],
                     "artifacts": [],
+                    "_artifacts_written": False,
                 }
                 state["stages"][name] = stage
                 stage_seen = set()
@@ -117,6 +119,8 @@ def parse_state(text: str) -> tuple[dict, list[str]]:
                 if key in stage_seen:
                     problems.append(f"line {lineno}: duplicate stage key {key!r}")
                 stage_seen.add(key)
+                if key == "artifacts":
+                    stage["_artifacts_written"] = True
                 value = value.strip().strip('"').strip("'")
                 if key in ("status", "approval_id"):
                     stage[key] = value
@@ -284,12 +288,12 @@ def _check_legacy(state: dict, workspace: Path) -> list[str]:
     return problems
 
 
-def _expected_stage_artifacts(workspace: Path) -> dict[str, set[str]]:
+def _expected_approval_artifacts(workspace: Path) -> dict[str, set[str]]:
+    spec_paths = {path.relative_to(workspace).as_posix() for path in specs(workspace)}
+    ticket_paths = {path.relative_to(workspace).as_posix() for path in tickets(workspace)}
     return {
         "requirement": {"requirement-brief.md"},
-        "code-plan": {"code-plan.md"},
-        "specs": {path.relative_to(workspace).as_posix() for path in specs(workspace)},
-        "tickets": {path.relative_to(workspace).as_posix() for path in tickets(workspace)},
+        "tickets": {"code-plan.md"} | spec_paths | ticket_paths,
         "final-check": {"reports/consistency-report.md"},
     }
 
@@ -305,7 +309,6 @@ def _check_v3(state: dict, workspace: Path) -> list[str]:
         extra = ", ".join(sorted(set(stages) - set(STAGES))) or "none"
         problems.append(f"stages must be {list(STAGES)}; missing: {missing}; extra: {extra}")
 
-    expected = _expected_stage_artifacts(workspace)
     inventory = workspace_inventory(workspace)
     for name in sorted(inventory):
         if not (workspace / name).is_file():
@@ -322,22 +325,31 @@ def _check_v3(state: dict, workspace: Path) -> list[str]:
             continue
         approvals[approval_id] = entry
 
+    expected = _expected_approval_artifacts(workspace)
     referenced: set[str] = set()
     covered: dict[str, str] = {}
+
     for name in STAGES:
         stage = stages.get(name)
         if stage is None:
             continue
+        if stage.get("_artifacts_written"):
+            problems.append(
+                f"stage {name} has an artifacts list; remove it, the inventory is derived"
+            )
+
+        if name in VERIFY_ONLY:
+            if stage.get("status") != "verified":
+                problems.append(f"stage {name} is {stage.get('status')!r}, expected 'verified'")
+            if stage.get("approval_id") or stage.get("approval_ids"):
+                problems.append(f"stage {name} is verify-only and must not have an approval id")
+            continue
+
         if stage.get("status") != "approved":
-            problems.append(f"stage {name} is {stage.get('status')!r}")
+            problems.append(f"stage {name} is {stage.get('status')!r}, expected 'approved'")
         ids = _resolve_stage_ids(stage, name, problems)
-        stage_artifacts = _artifact_set(stage.get("artifacts", []), f"stage {name}", problems)
-        want = expected.get(name, set())
-        if stage_artifacts != want:
-            for artifact in sorted(want - stage_artifacts):
-                problems.append(f"stage {name} omits {artifact}")
-            for artifact in sorted(stage_artifacts - want):
-                problems.append(f"stage {name} records extra {artifact}")
+        if len(ids) != 1:
+            problems.append(f"stage {name} must use one approval entry")
 
         entry_artifacts: set[str] = set()
         for approval_id in ids:
@@ -359,8 +371,6 @@ def _check_v3(state: dict, workspace: Path) -> list[str]:
                 f"{approval_id}",
                 problems,
             )
-            for artifact in entry_set & entry_artifacts:
-                problems.append(f"{approval_id}: duplicate artifact {artifact} across entries")
             entry_artifacts |= entry_set
             for item in entry.get("artifacts", []):
                 artifact = item.get("artifact", "")
@@ -383,30 +393,32 @@ def _check_v3(state: dict, workspace: Path) -> list[str]:
                     problems.append(f"{approval_id}: missing {normalized}")
                 elif digest(path) != want_hash.lower():
                     problems.append(f"{approval_id}: hash mismatch for {normalized}")
-        if entry_artifacts != stage_artifacts:
-            for artifact in sorted(stage_artifacts - entry_artifacts):
+
+        want = expected.get(name, set())
+        if entry_artifacts != want:
+            for artifact in sorted(want - entry_artifacts):
                 problems.append(f"stage {name}: approval does not cover {artifact}")
-            for artifact in sorted(entry_artifacts - stage_artifacts):
+            for artifact in sorted(entry_artifacts - want):
                 problems.append(f"stage {name}: approval covers extra {artifact}")
 
-        for artifact in sorted(stage_artifacts):
+        for artifact in sorted(entry_artifacts):
             owner = covered.get(artifact)
-            if owner and owner != name:
+            if owner:
                 problems.append(f"{artifact} is claimed by both {owner} and {name}")
             else:
                 covered[artifact] = name
 
-    if covered != inventory:
-        for artifact in sorted(inventory - set(covered)):
-            problems.append(f"{artifact} is not covered by an approved stage")
-        for artifact in sorted(set(covered) - inventory):
+    if covered != set(inventory):
+        for artifact in sorted(set(inventory) - set(covered)):
+            problems.append(f"{artifact} is not covered by an approval gate")
+        for artifact in sorted(set(covered) - set(inventory)):
             problems.append(f"{artifact} is covered but is not a plan artifact")
 
     for approval_id, entry in sorted(approvals.items()):
         if approval_id in referenced:
             continue
         if entry.get("status") == "approved":
-            problems.append(f"{approval_id} is approved but no stage uses it; invalidate it")
+            problems.append(f"{approval_id} is approved but no gate uses it; invalidate it")
 
     problems.extend(check_stage(workspace, "all"))
     problems.extend(check_verifications(workspace))

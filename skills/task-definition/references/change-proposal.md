@@ -33,7 +33,7 @@ A finding before the owning stage is approved is not a Change Proposal when the 
 
 ## Approvals invalidated
 
-- <stage>: <why>
+- <gate>: <why>
 
 ## Verification records to rerun
 
@@ -48,9 +48,10 @@ A finding before the owning stage is approved is not a Change Proposal when the 
 3. Show it to the user. Wait for an explicit decision.
 4. On approval:
    - edit only the affected artifacts,
-   - invalidate the earliest affected stage's approval and every downstream approval,
+   - set the top-level status to `in-progress`,
+   - invalidate the earliest affected approval gate and every downstream gate,
    - set every affected stage to `pending`,
-   - rerun the affected stages in order: work, `check_plan.py --stage`, a new fresh-context verification, `check_verify.py --stage`, then a new approval,
+   - rerun the affected stages in order: work, `check_plan.py --stage`, a new fresh-context verification, `check_verify.py --stage`, then a new approval for each affected gate,
    - run Final Check again.
 5. Record the outcome in `metadata/workflow.yaml` through the approval entries. The proposal file stays as history.
 
@@ -68,7 +69,7 @@ If the user declines, record the proposal and the refusal. Continue with the ori
 | A ticket dependency changes | Tickets, Final Check |
 | The report changes | Final Check |
 
-This table is the single source for invalidation and rerun; `references/approval-record.md` points here. Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
+This table is the single source for invalidation and rerun; `references/approval-record.md` points here. The three gates are Requirement, Plan (recorded at Tickets), and Report. A brief change invalidates all three. A Code Plan, Spec, or ticket change invalidates Plan and Report. A report change invalidates Report. Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
 
 ## Rules
 
@@ -76,5 +77,5 @@ This table is the single source for invalidation and rerun; `references/approval
 - Invalidate the whole downstream chain, so no active approval covers an artifact whose input changed.
 - A Change Proposal still requires verification and Final Check.
 - An L3 advisory does not open a Change Proposal. Record it in the verification record or the report.
-- After a change, a stage passes only after a new fresh-context verification and a new approval.
+- After a change, a stage passes only after a new fresh-context verification. An approval gate also needs a new approval.
 - Record the reason, not just the diff.

@@ -245,11 +245,22 @@ None.
 None.
 """
 
-STAGE_ARTIFACTS = {
+STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
+STAGE_STATUS = {
+    "requirement": "approved",
+    "code-plan": "verified",
+    "specs": "verified",
+    "tickets": "approved",
+    "final-check": "approved",
+}
+STAGE_APPROVAL = {
+    "requirement": "A001",
+    "tickets": "A002",
+    "final-check": "A003",
+}
+APPROVAL_ARTIFACTS = {
     "requirement": ["requirement-brief.md"],
-    "code-plan": ["code-plan.md"],
-    "specs": ["specs/F001-login.md"],
-    "tickets": ["tickets/T001-login.md"],
+    "tickets": ["code-plan.md", "specs/F001-login.md", "tickets/T001-login.md"],
     "final-check": ["reports/consistency-report.md"],
 }
 
@@ -268,32 +279,38 @@ def state_text(
     *,
     workflow: str | None = "task-definition@3",
     status: str = "done",
-    stage_artifacts: dict[str, list[str]] | None = None,
+    stage_status: dict[str, str] | None = None,
+    stage_approval: dict[str, str] | None = None,
     approval_artifacts: dict[str, list[str]] | None = None,
     approval_stage: dict[str, str] | None = None,
+    stage_artifacts: dict[str, list[str]] | None = None,
 ) -> str:
-    stages = {name: list(items) for name, items in (stage_artifacts or STAGE_ARTIFACTS).items()}
-    approvals = {
+    statuses = {**STAGE_STATUS, **(stage_status or {})}
+    approvals_for_stage = {**STAGE_APPROVAL, **(stage_approval or {})}
+    artifacts = {
         name: list(items)
-        for name, items in (approval_artifacts or stages).items()
+        for name, items in (approval_artifacts or APPROVAL_ARTIFACTS).items()
     }
     approval_stage = approval_stage or {}
-    ids = {name: f"A{index:03d}" for index, name in enumerate(stages, 1)}
+    stage_artifacts = stage_artifacts or {}
+    ids = {"requirement": "A001", "tickets": "A002", "final-check": "A003"}
     lines: list[str] = []
     if workflow is not None:
         lines.append(f"workflow: {workflow}")
     lines.append(f"status: {status}")
     lines.append("publish: local")
     lines.append("stages:")
-    for name, items in stages.items():
+    for name in STAGES:
         lines.append(f"  {name}:")
-        lines.append("    status: approved")
-        lines.append("    artifacts:")
-        for item in items:
-            lines.append(f"      - {item}")
-        lines.append(f"    approval_id: {ids[name]}")
+        lines.append(f"    status: {statuses[name]}")
+        if name in stage_artifacts:
+            lines.append("    artifacts:")
+            for item in stage_artifacts[name]:
+                lines.append(f"      - {item}")
+        if approvals_for_stage.get(name):
+            lines.append(f"    approval_id: {approvals_for_stage[name]}")
     lines.append("approvals:")
-    for name, items in approvals.items():
+    for name, items in artifacts.items():
         lines.append(f"  - id: {ids[name]}")
         lines.append(f"    stage: {approval_stage.get(name, name)}")
         lines.append("    status: approved")
@@ -303,6 +320,61 @@ def state_text(
             lines.append(f"        sha256: {sha(workspace / item)}")
         lines.append("    approved_at: 2026-12-14T00:00:00+08:00")
         lines.append('    said: "Approved."')
+    return "\n".join(lines) + "\n"
+
+
+def legacy_state_text(workspace: Path) -> str:
+    plan = [
+        "requirement-brief.md",
+        "code-plan.md",
+        "specs/F001-login.md",
+        "tickets/T001-login.md",
+    ]
+    review = ["reports/consistency-report.md"]
+    lines = [
+        "status: done",
+        "publish: local",
+        "stages:",
+        "  plan:",
+        "    status: approved",
+        "    artifacts:",
+        *[f"      - {item}" for item in plan],
+        "    approval_id: A001",
+        "  review:",
+        "    status: approved",
+        "    artifacts:",
+        *[f"      - {item}" for item in review],
+        "    approval_id: A002",
+        "approvals:",
+        "  - id: A001",
+        "    stage: plan",
+        "    status: approved",
+        "    artifacts:",
+        *[
+            line
+            for item in plan
+            for line in (
+                f"      - artifact: {item}",
+                f"        sha256: {sha(workspace / item)}",
+            )
+        ],
+        "    approved_at: 2026-12-14T00:00:00+08:00",
+        '    said: "Approved."',
+        "  - id: A002",
+        "    stage: review",
+        "    status: approved",
+        "    artifacts:",
+        *[
+            line
+            for item in review
+            for line in (
+                f"      - artifact: {item}",
+                f"        sha256: {sha(workspace / item)}",
+            )
+        ],
+        "    approved_at: 2026-12-14T00:00:00+08:00",
+        '    said: "Approved."',
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -467,26 +539,45 @@ def test_pass_with_blocking_level_is_rejected(tmp_path: Path) -> None:
     assert any("verdict is pass but has an L1 or L2 finding" in problem for problem in problems)
 
 
-def test_state_missing_stage_artifact(tmp_path: Path) -> None:
+def test_plan_approval_missing_artifact(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
-    stages = {name: list(items) for name, items in STAGE_ARTIFACTS.items()}
-    stages["specs"] = []
+    approvals = {name: list(items) for name, items in APPROVAL_ARTIFACTS.items()}
+    approvals["tickets"] = ["code-plan.md", "tickets/T001-login.md"]
     (workspace / "metadata/workflow.yaml").write_text(
-        state_text(workspace, stage_artifacts=stages), encoding="utf-8"
+        state_text(workspace, approval_artifacts=approvals), encoding="utf-8"
     )
     problems = check_state.check(workspace)
-    assert any("stage specs omits specs/F001-login.md" in problem for problem in problems)
+    assert any("stage tickets: approval does not cover specs/F001-login.md" in problem for problem in problems)
 
 
 def test_state_approval_covers_extra_artifact(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
-    approvals = {name: list(items) for name, items in STAGE_ARTIFACTS.items()}
+    approvals = {name: list(items) for name, items in APPROVAL_ARTIFACTS.items()}
     approvals["requirement"] = ["requirement-brief.md", "code-plan.md"]
     (workspace / "metadata/workflow.yaml").write_text(
         state_text(workspace, approval_artifacts=approvals), encoding="utf-8"
     )
     problems = check_state.check(workspace)
     assert any("approval covers extra code-plan.md" in problem for problem in problems)
+
+
+def test_verify_only_stage_must_be_verified(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    (workspace / "metadata/workflow.yaml").write_text(
+        state_text(workspace, stage_status={"code-plan": "approved"}), encoding="utf-8"
+    )
+    problems = check_state.check(workspace)
+    assert any("stage code-plan is 'approved', expected 'verified'" in problem for problem in problems)
+
+
+def test_stage_artifacts_are_derived(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    (workspace / "metadata/workflow.yaml").write_text(
+        state_text(workspace, stage_artifacts={"code-plan": ["code-plan.md"]}),
+        encoding="utf-8",
+    )
+    problems = check_state.check(workspace)
+    assert any("stage code-plan has an artifacts list" in problem for problem in problems)
 
 
 def test_state_wrong_stage(tmp_path: Path) -> None:
@@ -526,29 +617,7 @@ def test_state_status_must_be_done(tmp_path: Path) -> None:
 def test_legacy_two_stage_state_still_passes(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
     (workspace / "metadata/workflow.yaml").write_text(
-        state_text(
-            workspace,
-            workflow=None,
-            stage_artifacts={
-                "plan": [
-                    "requirement-brief.md",
-                    "code-plan.md",
-                    "specs/F001-login.md",
-                    "tickets/T001-login.md",
-                ],
-                "review": ["reports/consistency-report.md"],
-            },
-            approval_artifacts={
-                "plan": [
-                    "requirement-brief.md",
-                    "code-plan.md",
-                    "specs/F001-login.md",
-                    "tickets/T001-login.md",
-                ],
-                "review": ["reports/consistency-report.md"],
-            },
-        ),
-        encoding="utf-8",
+        legacy_state_text(workspace), encoding="utf-8"
     )
     assert check_state.check(workspace) == []
 

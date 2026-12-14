@@ -6,7 +6,7 @@
 
 ## Input
 
-- The approved Specs. The Specs stage approval covers them.
+- The verified Specs. The Plan approval, recorded at the end of this stage, covers them.
 - `code-plan.md` for Feature boundaries and order.
 - The existing code and the applicable rules.
 - The test seams recorded in each Spec's Testing Decisions.
@@ -22,7 +22,7 @@
    - propose a testing strategy per ticket, reusing the agreed seams. Do not introduce a new seam without asking.
 2. Complete the producing-stage loop in `SKILL.md` with the Tickets gate in `references/verify/tickets.md`. The loop runs one verifier per Spec and its tickets.
 
-The stage approval covers every ticket produced in this stage.
+The Plan approval, recorded at the end of this stage, covers every ticket.
 
 ### Wide refactor exception
 
@@ -65,7 +65,7 @@ Three more constraints:
 - Blocked-by edges are complete and correct. The graph has no cycle.
 - No ticket sits outside its parent Spec. Ticket acceptance criteria agree with the Spec.
 - The testing strategy can verify the behavior.
-- The user approved the ticket set.
+- The user approved the Plan at this gate.
 
 ## Output
 
