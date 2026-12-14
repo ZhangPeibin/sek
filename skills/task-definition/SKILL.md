@@ -54,7 +54,7 @@ For each producing stage:
    - L3 note: record it and leave the artifact alone.
    - Owner stage upstream: return to that stage. If it is approved, write a Change Proposal first. Set the owner and every downstream stage to `pending`.
 7. Run `python3 scripts/check_verify.py --stage <stage> <workspace>`.
-8. If this stage is an approval gate (`approval: required`), ask only after the verify gate passes, then record it per `references/approval-record.md`. The Tickets gate records the Plan approval and covers the Code Plan, Specs, and Tickets artifacts.
+8. If this stage is an approval gate (`approval: required`), ask only after the verify gate passes, then record it with `scripts/record_approval.py` per `references/approval-record.md`. The Tickets gate records the Plan approval and covers the Code Plan, Specs, and Tickets artifacts.
 9. Start the next stage after this stage's gate is complete: an approval for an approval gate, a passing verify gate for the others.
 
 A failed verify gate is never approved, even when the user says yes.
