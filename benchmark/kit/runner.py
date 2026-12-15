@@ -103,9 +103,23 @@ def run(
             reason = "not-ready"
         else:
             model_line = tui.model_line()
+            tui.wait_stable(quiet=2.0, timeout=30.0)
             tui.send_text(case.prompt)
             tui.send_key("Enter")
             recorder.event(0.0, "[user] " + " ".join(case.prompt.split()))
+            # On a cold start the welcome screen can swallow the Enter. A
+            # submitted prompt switches the status line to the busy marker.
+            for _ in range(3):
+                deadline = time.monotonic() + 5.0
+                submitted = False
+                while time.monotonic() < deadline:
+                    time.sleep(POLL_SECONDS)
+                    if tui.interrupted(normalize(tui.capture())):
+                        submitted = True
+                        break
+                if submitted:
+                    break
+                tui.send_key("Enter")
 
             previous = normalize(tui.capture())
             changed_at = time.monotonic()

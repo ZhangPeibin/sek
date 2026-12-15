@@ -118,11 +118,14 @@ class _StaticSession:
     def capture(self):
         return "Build · test\nctrl+p commands"
 
+    def wait_stable(self, quiet=3.0, timeout=180.0):
+        return self.capture()
+
     def state(self, screen):
         return "reply"
 
     def interrupted(self, screen):
-        return False
+        return True
 
     def close(self):
         pass
