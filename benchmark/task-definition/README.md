@@ -113,9 +113,10 @@ is a multi-hour job, and the case budgets need a review before one.
 4. Wait for the input box, then type the case prompt.
 5. Loop:
    - read the screen with `capture-pane`;
-   - if a question is open, answer it from the answer key when the question is
-     free text; a form gets Enter and is recorded as answered only when the
-     value is visible;
+   - if a question form is open, answer it from the answer key: pick the option
+     that states the answer value, or choose the free-text option and type the
+     value; an unknown question accepts the recommended option. The `# Questions`
+     echo in the transcript after a form closes is not answered again;
    - if a permission prompt is open, press Enter to allow once;
    - if an approval request is open and the gate's artifacts and verification
      records exist, approve;
@@ -138,6 +139,7 @@ the answer script) lives in `bench.py`.
 | `budget` | `budget_seconds` in `case.json` elapsed |
 | `turns` | `max_turns` in `case.json` reached |
 | `cycles` | more than 3 Change Proposals were written |
+| `stalled` | the screen and every workspace file stayed unchanged for 900s |
 | `not-ready` | the TUI never showed its input box |
 
 The cycle cap is a measurement policy, not a workflow change. It exists because

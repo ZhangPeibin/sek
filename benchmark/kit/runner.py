@@ -21,8 +21,24 @@ from .session import POLL_SECONDS, Session, normalize
 from .turn import Action, Turn
 
 
+STALL_SECONDS = 900.0
+
+
 class RunError(RuntimeError):
     pass
+
+
+def _latest_mtime(root: Path) -> float:
+    """Newest modification time under the workspace, 0 when it is empty."""
+    newest = 0.0
+    for path in root.rglob("*"):
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        if mtime > newest:
+            newest = mtime
+    return newest
 
 
 @dataclass(frozen=True)
@@ -61,6 +77,7 @@ def run(
     keep: Path | None = None,
     host: Host = OPENCODE,
     prepare: Callable[[Path], None] | None = None,
+    stall_seconds: float = STALL_SECONDS,
 ) -> Outcome:
     workspace = Path(tempfile.mkdtemp(prefix=f"sek-bench-{case.id}-"))
     if case.fixture is not None and case.fixture.is_dir():
@@ -93,6 +110,8 @@ def run(
             previous = normalize(tui.capture())
             changed_at = time.monotonic()
             last_logged = changed_at
+            active_at = changed_at
+            last_file_mtime = _latest_mtime(workspace)
 
             while time.monotonic() < deadline:
                 stop = bench.done(workspace)
@@ -109,6 +128,14 @@ def run(
                 changed = screen != previous
                 if changed:
                     changed_at = now
+                    active_at = now
+                newest = _latest_mtime(workspace)
+                if newest > last_file_mtime:
+                    last_file_mtime = newest
+                    active_at = now
+                if now - active_at >= stall_seconds:
+                    reason = "stalled"
+                    break
                 action = bench.act(
                     Turn(
                         screen=screen,
@@ -122,7 +149,7 @@ def run(
                 if action is not None:
                     if action.kind == "text":
                         texts += 1
-                    elif action.kind == "key":
+                    elif action.kind in ("key", "keys"):
                         keys += 1
                     _apply(tui, recorder, action, now - started)
                 if changed and now - last_logged >= 10:
@@ -179,5 +206,12 @@ def _apply(
         tui.send_key(action.value)
         note = f" ({action.note})" if action.note else ""
         recorder.event(elapsed, f"[key] {action.value}{note}")
+        return
+    if action.kind == "keys":
+        keys = [part for part in action.value.split(",") if part]
+        for key in keys:
+            tui.send_key(key)
+        note = f" ({action.note})" if action.note else ""
+        recorder.event(elapsed, f"[key] {', '.join(keys)}{note}")
         return
     raise RunError(f"unknown action kind: {action.kind}")

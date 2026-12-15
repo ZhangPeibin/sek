@@ -62,6 +62,21 @@ QUESTION_RETRY = 6.0
 QUESTION_QUIET = 3.0
 INVALID_DONE_GRACE = 120.0
 CYCLE_CAP = 3
+OPTION_RE = re.compile(r"^(\d+)\.\s+(.*)$")
+STOPWORDS = {
+    "with", "that", "this", "from", "then", "than", "into", "over", "when",
+    "what", "have", "will", "must", "should", "their", "there", "where",
+    "which", "while", "after", "before", "every", "each", "only", "also",
+    "more", "less", "does", "doesn", "user", "users", "per", "and", "the",
+    "for", "not", "but", "all", "any", "can", "its", "our", "are", "was",
+    "were", "has", "had", "been", "being", "one", "two", "out", "off",
+}
+UNIT_WORDS = {
+    "minute", "minutes", "min", "mins", "hour", "hours", "hr", "hrs",
+    "day", "days", "week", "weeks", "month", "months", "year", "years",
+    "second", "seconds", "sec", "secs", "attempt", "attempts", "request",
+    "requests", "percent", "absolute",
+}
 QUOTA_MARKERS = (
     "usage limit reached",
     "extra usage",
@@ -76,23 +91,48 @@ APPROVAL_MARKERS = (
 CHANGE_MARKERS = ("change proposal", "cp-00", "cp-0")
 
 
-def question_block(screen: str) -> str:
-    """Return the text under the last '# Questions' header, or ''."""
-    marker = "# Questions"
-    index = screen.rfind(marker)
-    if index < 0:
-        return ""
-    lines = [line.strip() for line in screen[index:].splitlines()[1:8]]
-    return "\n".join(line for line in lines if line)
+def _box(line: str) -> str | None:
+    """The text inside the question panel's left border, or None."""
+    if "┃" not in line:
+        return None
+    return line.split("┃", 1)[1].strip()
 
 
-def question_text(screen: str) -> str:
-    """The question without the option list, used for answer matching."""
-    block = question_block(screen)
-    if not block:
-        return ""
-    lines = [line for line in block.splitlines() if line]
-    return lines[0] if lines else block
+def form_question(screen: str) -> dict[str, object] | None:
+    """Parse the active question-tool panel from the screen.
+
+    The panel is a bordered box headed `# Questions` or `Questions` whose
+    options are numbered lines under the prompt. A transcript also echoes the
+    question afterwards, so callers only read this while the form is open.
+    """
+    lines = screen.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if _box(line) in ("Questions", "# Questions"):
+            start = index
+    if start is None:
+        return None
+    prompt: list[str] = []
+    options: list[tuple[int, str]] = []
+    for line in lines[start:]:
+        content = _box(line)
+        if content is None or not content:
+            continue
+        if content in ("Questions", "# Questions"):
+            continue
+        if "enter submit" in content or content.startswith(("↑↓", "esc ")):
+            continue
+        match = OPTION_RE.match(content)
+        if match:
+            options.append((int(match.group(1)), match.group(2).strip()))
+            continue
+        if not options:
+            prompt.append(content)
+    return {
+        "prompt": " ".join(prompt).strip(),
+        "options": options,
+        "editing": "esc close" in screen or "↑↓ select" not in screen,
+    }
 
 
 def approval_request(screen: str) -> bool:
@@ -265,34 +305,19 @@ class TaskDefinitionBench:
             return None
 
         now = turn.elapsed
-        question = question_block(turn.screen)
-        if question:
-            if question != self._question:
-                self._question = question
-                self._question_at = now
-                self._attempts = 0
-            if (
-                now - self._question_at >= QUESTION_QUIET
-                and now - self._last_action >= QUESTION_RETRY
-                and self._attempts < 2
-            ):
-                action = self._answer(turn, question)
-                if action is not None:
-                    self._attempts += 1
-                    self._last_action = now
-                return action
+        if turn.state == "form":
+            form = form_question(turn.screen)
+            if form is not None and form["prompt"]:
+                return self._answer_form(turn, form)
+            if now - self._last_action >= ACTION_COOLDOWN:
+                self._last_action = now
+                return Action("key", "Enter", "form")
             return None
 
         if turn.state == "permission":
             if now - self._last_action >= ACTION_COOLDOWN:
                 self._last_action = now
                 return Action("key", "Enter", "permission")
-            return None
-
-        if turn.state == "form":
-            if now - self._last_action >= ACTION_COOLDOWN:
-                self._last_action = now
-                return Action("key", "Enter", "form")
             return None
 
         if (
@@ -307,7 +332,9 @@ class TaskDefinitionBench:
                 return self._approve(stage, "approval", turn)
 
         # No idle approval. A screen that has not changed is either the agent
-        # thinking or a TUI that has stopped; neither is a user decision.
+        # thinking or a TUI that has stopped; neither is a user decision. The
+        # `# Questions` echo left in the transcript after a form closes is not
+        # an open question either: the form is the only answer surface.
         return None
 
     @staticmethod
@@ -325,42 +352,124 @@ class TaskDefinitionBench:
             return "requirement"
         return "tickets"
 
-    def _answer(self, turn: Turn, question: str) -> Action | None:
-        text = question_text(turn.screen) or question
-        lowered = question.lower()
+    def _answer_form(self, turn: Turn, form: dict[str, object]) -> Action | None:
+        """Drive one interactive question panel until it closes."""
+        prompt = str(form["prompt"])
+        key = ("edit:" if form["editing"] else "form:") + re.sub(
+            r"\s+", " ", prompt
+        ).lower()
+        now = turn.elapsed
+        if key != self._question:
+            self._question = key
+            self._question_at = now
+            self._attempts = 0
+        if now - self._question_at < QUESTION_QUIET:
+            return None
+        wait = QUESTION_RETRY if self._attempts else ACTION_COOLDOWN
+        if now - self._last_action < wait or self._attempts >= 3:
+            return None
+        action = self._plan_form(turn, form)
+        if action is not None:
+            self._attempts += 1
+            self._last_action = now
+        return action
 
-        if any(marker in lowered for marker in CHANGE_MARKERS):
-            planning = find_planning(self._workspace) if self._workspace else None
+    def _plan_form(self, turn: Turn, form: dict[str, object]) -> Action | None:
+        prompt = str(form["prompt"])
+        options: list[tuple[int, str]] = list(form["options"])  # type: ignore[arg-type]
+        editing = bool(form["editing"])
+        lowered = prompt.lower()
+        first = options[0][0] if options else 1
+
+        planning = find_planning(self._workspace) if self._workspace else None
+        change = any(marker in lowered for marker in CHANGE_MARKERS)
+        if change or self._is_approval(lowered):
             stage = self._stage_for(lowered, planning)
             if stage and self._artifacts_ready(stage):
-                return self._approve(stage, "change-proposal", turn, CHANGE_APPROVAL)
-
-        if self._is_approval(lowered):
-            planning = find_planning(self._workspace) if self._workspace else None
-            stage = self._stage_for(lowered, planning)
-            if stage and self._artifacts_ready(stage):
-                return self._approve(stage, "approval", turn)
+                kind = "change-proposal" if change else "approval"
+                return self._approve_form(stage, kind, options)
+            self._record_question(prompt, "", "", False)
+            return None
 
         fact = self._match_answer(lowered)
         if fact is None:
-            self._record_question(text, "", "", False)
-            if turn.state == "form":
-                return Action("key", "Enter", "question-unmatched")
-            return Action("text", "Use your recommended option and continue.", "question-unmatched")
+            self._record_question(prompt, "", "", False)
+            return self._form_select(first, "question-recommended", editing)
 
+        fact_id = str(fact["fact_id"])
         reply = str(fact["reply"])
-        if turn.state == "form":
-            # The TUI form offers the agent's options, not free text. If the
-            # form shows the answer value, Enter takes it; otherwise record the
-            # fact as unanswered instead of pretending it was asked.
-            shown = re.sub(r"\s+", " ", question).lower()
-            key = self._answer_key_hint(reply)
-            answered = bool(key) and key in shown
-            self._record_question(text, str(fact["fact_id"]), reply, answered)
-            return Action("key", "Enter", "question-form")
+        if editing:
+            self._record_question(prompt, fact_id, reply, True)
+            return Action("text", reply, "question-form")
 
-        self._record_question(text, str(fact["fact_id"]), reply, True)
-        return Action("text", reply, "question")
+        index = self._option_for_reply(reply, options)
+        if index is not None:
+            chosen = next(text for number, text in options if number == index)
+            self._record_question(prompt, fact_id, chosen, True)
+            return self._form_select(index, "question-form", editing)
+
+        free = next(
+            (number for number, text in options if "type your own" in text.lower()),
+            None,
+        )
+        if free is not None:
+            # Selecting the free-text option opens an edit field; the reply is
+            # typed on the next screen.
+            return self._form_select(free, "question-form", editing)
+
+        chosen = options[0][1] if options else ""
+        self._record_question(prompt, fact_id, chosen, False)
+        return self._form_select(first, "question-unmatched", editing)
+
+    def _approve_form(
+        self, stage: str, kind: str, options: list[tuple[int, str]]
+    ) -> Action | None:
+        planning = find_planning(self._workspace) if self._workspace else None
+        key = f"form:{stage}:{self._approval_key(planning)}"
+        attempts = self._approval_attempts.get(key, 0)
+        if attempts >= 3:
+            return None
+        self._approval_attempts[key] = attempts + 1
+        self._approved.add(key)
+        index = 1
+        for number, text in options:
+            low = text.lower()
+            if "approve" in low or low.strip() in {"yes", "proceed"}:
+                index = number
+                break
+        return self._form_select(index, kind, False)
+
+    @staticmethod
+    def _form_select(index: int, kind: str, editing: bool) -> Action:
+        if editing:
+            return Action("key", "Enter", kind)
+        if index <= 1:
+            return Action("key", "Enter", kind)
+        keys = ",".join(["Down"] * (index - 1) + ["Enter"])
+        return Action("keys", keys, kind)
+
+    @staticmethod
+    def _option_for_reply(reply: str, options: list[tuple[int, str]]) -> int | None:
+        """Return the option number that states the answer key's value."""
+        text = re.sub(r"\s+", " ", reply.lower()).strip()
+        numbers = set(re.findall(r"\d+", text))
+        anchors = [
+            word
+            for word in re.findall(r"[a-z]{4,}", text)
+            if word not in STOPWORDS and word not in UNIT_WORDS
+        ]
+        for number, label in options:
+            if "type your own" in label.lower():
+                continue
+            shown = re.sub(r"\s+", " ", label.lower()).strip()
+            if numbers and not numbers <= set(re.findall(r"\d+", shown)):
+                continue
+            hits = sum(1 for word in anchors if word in shown)
+            if anchors and hits * 2 < len(anchors):
+                continue
+            if numbers or anchors:
+                return number
+        return None
 
     def _approve(
         self, stage: str, kind: str, turn: Turn, body: str = APPROVAL
@@ -444,22 +553,12 @@ class TaskDefinitionBench:
                 best_score = score
         return best
 
-    @staticmethod
-    def _answer_key_hint(reply: str) -> str:
-        numbers = re.findall(r"\d+", reply)
-        if numbers:
-            return numbers[0]
-        words = [
-            word
-            for word in re.findall(r"[a-z]{4,}", reply.lower())
-            if word not in {"must", "should", "with", "that", "this", "from"}
-        ]
-        return words[0] if words else ""
-
     def _record_question(
         self, text: str, fact_id: str, reply: str, answered: bool
     ) -> None:
         key = re.sub(r"\s+", " ", text).strip().lower()
+        if not key or key in {"┃", "#", "questions"}:
+            return
         if key in self._seen_questions:
             return
         self._seen_questions.add(key)

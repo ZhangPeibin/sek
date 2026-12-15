@@ -39,9 +39,28 @@ def turn(
     )
 
 
-def ask(bench: TaskDefinitionBench, screen: str, state: str = "reply"):
-    bench.act(turn(screen, state=state, elapsed=10.0))
-    return bench.act(turn(screen, state=state, elapsed=20.0))
+def ask(
+    bench: TaskDefinitionBench,
+    screen: str,
+    state: str = "reply",
+    at: float = 10.0,
+):
+    bench.act(turn(screen, state=state, elapsed=at))
+    return bench.act(turn(screen, state=state, elapsed=at + 10.0))
+
+
+def form_screen(prompt: str, options: list[str], *, editing: bool = False) -> str:
+    lines = ["  ┃  Questions", "  ┃", f"  ┃  {prompt}", "  ┃"]
+    for number, text in enumerate(options, 1):
+        lines.append(f"  ┃  {number}. {text}")
+    lines.append("  ┃")
+    footer = (
+        "enter submit  esc close"
+        if editing
+        else "↑↓ select  enter submit  esc dismiss"
+    )
+    lines.append(f"  ┃  {footer}")
+    return "\n".join(lines)
 
 
 def test_done_requires_the_protocol_contract(tmp_path: Path) -> None:
@@ -74,66 +93,138 @@ def test_prose_approval_is_detected_after_the_artifacts_exist(tmp_path: Path) ->
     assert bench.act(turn(screen, elapsed=20.0, quiet=4.0)) is None
 
 
-def test_question_receives_the_answer_key_value(tmp_path: Path) -> None:
+def test_form_question_types_the_answer_key_value_and_records_it(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = "# Questions\nHow long until a session is idle?"
-    action = ask(bench, screen)
+    prompt = "How long until a session is idle?"
+    select = form_screen(prompt, ["30 minutes (Recommended)", "Type your own answer"])
+    action = ask(bench, select, state="form", at=10.0)
+    assert action is not None
+    assert action.kind == "keys"
+    assert action.value == "Down,Enter"
+
+    edit = form_screen(
+        prompt, ["30 minutes (Recommended)", "Type your own answer"], editing=True
+    )
+    action = ask(bench, edit, state="form", at=40.0)
     assert action is not None
     assert action.kind == "text"
     assert action.value == "15 minutes idle, 7 days absolute."
-    questions = bench.summary(Counts(texts=1, keys=0))["questions"]
+    questions = bench.summary(Counts(texts=1, keys=1))["questions"]
     assert questions[0]["fact_id"] == "idle-timeout"
     assert questions[0]["answered"] is True
 
 
-def test_approval_needs_artifacts_on_disk(tmp_path: Path) -> None:
-    bench = make_bench(tmp_path)
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    bench.done(empty)
-    action = ask(bench, "# Questions\nApprove the plan?")
-    assert action is not None
-    assert action.value != APPROVAL
-
-    _, workspace = build_run(tmp_path / "valid")
-    bench = make_bench(tmp_path / "valid")
-    bench.done(workspace)
-    action = ask(bench, "# Questions\nApprove the plan?")
-    assert action is not None
-    assert action.value == APPROVAL
-
-
-def test_change_proposal_gets_a_specific_approval(tmp_path: Path) -> None:
+def test_form_question_matching_an_option_selects_it(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    action = ask(bench, "# Questions\nApprove Change Proposal CP-001?")
+    screen = form_screen(
+        "How long until a session is idle?",
+        ["15 minutes idle, 7 days absolute. (Recommended)", "30 minutes"],
+    )
+    action = ask(bench, screen, state="form")
     assert action is not None
-    assert "Change Proposal" in action.value
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    questions = bench.summary(Counts(texts=0, keys=1))["questions"]
+    assert questions[0]["fact_id"] == "idle-timeout"
+    assert questions[0]["answered"] is True
 
 
 def test_form_question_without_the_value_is_marked_unanswered(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = "# Questions\nWhich rule holds?\n30 min idle + 7 day cap (Recommended)"
+    screen = form_screen(
+        "How long until a session is idle?",
+        ["30 minutes (Recommended)", "1 hour"],
+    )
     action = ask(bench, screen, state="form")
     assert action is not None
     assert action.kind == "key"
+    assert action.note == "question-unmatched"
     questions = bench.summary(Counts(texts=0, keys=1))["questions"]
     assert questions[0]["answered"] is False
 
 
-def test_form_question_with_the_value_is_marked_answered(tmp_path: Path) -> None:
+def test_unmatched_question_accepts_the_recommended_option(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = "# Questions\nWhich rule holds?\n15 min idle + 7 day cap"
-    ask(bench, screen, state="form")
-    questions = bench.summary(Counts(texts=0, keys=1))["questions"]
-    assert questions[0]["answered"] is True
+    screen = form_screen(
+        "May the Specs use these test seams?",
+        ["Use these seams (Recommended)", "Name another seam"],
+    )
+    action = ask(bench, screen, state="form")
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-recommended"
+
+
+def test_echoed_question_without_a_form_is_ignored(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = (
+        "  ┃  # Questions\n"
+        "  ┃\n"
+        "  ┃  How long until a session is idle?\n"
+        "  ┃  30 minutes (Recommended)\n"
+    )
+    assert ask(bench, screen) is None
+    assert bench.summary(Counts(texts=0, keys=0))["questions"] == []
+
+
+def test_approval_form_needs_artifacts_on_disk(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    bench.done(empty)
+    screen = form_screen(
+        "Do you approve the Requirement brief as written?",
+        ["Approve requirement (Recommended)", "Request changes"],
+    )
+    assert ask(bench, screen, state="form") is None
+
+    _, workspace = build_run(tmp_path / "valid")
+    bench = make_bench(tmp_path / "valid")
+    bench.done(workspace)
+    action = ask(bench, screen, state="form", at=40.0)
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "approval"
+
+
+def test_approval_form_selects_a_non_first_approve_option(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = form_screen(
+        "Do you approve the Plan as written?",
+        ["Request changes", "Approve plan"],
+    )
+    action = ask(bench, screen, state="form")
+    assert action is not None
+    assert action.kind == "keys"
+    assert action.value == "Down,Enter"
+    assert action.note == "approval"
+
+
+def test_change_proposal_form_gets_a_specific_approval(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = form_screen(
+        "Approve Change Proposal CP-001?",
+        ["Approve (Recommended)", "Decline"],
+    )
+    action = ask(bench, screen, state="form")
+    assert action is not None
+    assert action.note == "change-proposal"
 
 
 def test_quota_in_agent_output_is_ignored(tmp_path: Path) -> None:

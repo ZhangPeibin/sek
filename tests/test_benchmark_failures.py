@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "benchmark"))
 
 import benchmark.__main__ as cli  # noqa: E402
+import kit.runner as runner  # noqa: E402
 from kit.case import Case  # noqa: E402
 from kit.diffreview import DiffReviewBench  # noqa: E402
 from kit.errors import PreparationError  # noqa: E402
@@ -85,6 +86,55 @@ def test_headless_missing_binary_is_not_ready(tmp_path, monkeypatch) -> None:
     outcome = run_headless(_case(), _plugin(tmp_path))
     assert outcome.returncode == 127
     assert outcome.reason == "not-ready"
+
+
+class _SilentBench:
+    def done(self, workspace):
+        return None
+
+    def act(self, turn):
+        return None
+
+    def summary(self, counts):
+        return {}
+
+
+class _StaticSession:
+    def __init__(self, workspace, host):
+        self.workspace = workspace
+
+    def ready(self):
+        return True
+
+    def model_line(self):
+        return "Build · test"
+
+    def send_text(self, text):
+        pass
+
+    def send_key(self, key):
+        pass
+
+    def capture(self):
+        return "Build · test\nctrl+p commands"
+
+    def state(self, screen):
+        return "reply"
+
+    def interrupted(self, screen):
+        return False
+
+    def close(self):
+        pass
+
+
+def test_quiet_screen_ends_as_stalled(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(runner, "Session", _StaticSession)
+    outcome = runner.run(
+        _case(budget=5), _SilentBench(), stall_seconds=0.3
+    )
+    assert outcome.reason == "stalled"
+    assert outcome.done is False
 
 
 def test_prepare_error_is_classified(tmp_path, monkeypatch) -> None:
