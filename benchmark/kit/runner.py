@@ -163,6 +163,10 @@ def run(
                 done = True
                 reason = "done"
     finally:
+        try:
+            recorder.event(time.monotonic() - started, normalize(tui.capture()))
+        except Exception:  # noqa: BLE001 - a dead tmux session still closes
+            pass
         tui.close()
 
     elapsed = time.monotonic() - started

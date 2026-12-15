@@ -249,6 +249,21 @@ def test_change_proposal_form_gets_a_specific_approval(tmp_path: Path) -> None:
     assert action.note == "change-proposal"
 
 
+def test_question_about_a_change_proposal_is_not_an_approval(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = form_screen(
+        "Should I adopt these defaults through a change proposal and update the plan?",
+        ["Adopt the defaults (Recommended)", "Keep the questions open"],
+    )
+    action = ask(bench, screen, state="form")
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-recommended"
+
+
 def test_quota_in_agent_output_is_ignored(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     screen = "┃ a 429 Too Many Requests response\nBuild · model\nctrl+p commands"

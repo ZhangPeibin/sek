@@ -51,10 +51,6 @@ APPROVAL = (
     'Approved. Record my exact words: "Approved, continue." Continue with the '
     "next step."
 )
-CHANGE_APPROVAL = (
-    'Approved. Record my exact words: "Approved, continue." Implement the '
-    "Change Proposal and rerun the affected stages."
-)
 
 CHANGE_PROPOSALS = ".sek/planning/*/metadata/change-proposals/CP-*.md"
 ACTION_COOLDOWN = 2.0
@@ -228,13 +224,6 @@ def load_answer_key(case_dir: Path | None) -> list[dict[str, object]]:
                 "reply": str(fact.get("answer", "")).strip(),
             }
         )
-    answers.append(
-        {
-            "fact_id": "change-proposal",
-            "match": list(CHANGE_MARKERS),
-            "reply": CHANGE_APPROVAL,
-        }
-    )
     return answers
 
 
@@ -384,8 +373,9 @@ class TaskDefinitionBench:
         first = options[0][0] if options else 1
 
         planning = find_planning(self._workspace) if self._workspace else None
-        change = any(marker in lowered for marker in CHANGE_MARKERS)
-        if change or self._is_approval(lowered):
+        approval = self._is_approval(lowered)
+        change = approval and any(marker in lowered for marker in CHANGE_MARKERS)
+        if approval:
             stage = self._stage_for(lowered, planning)
             if stage and self._artifacts_ready(stage):
                 kind = "change-proposal" if change else "approval"
