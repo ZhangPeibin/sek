@@ -1,0 +1,37 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "burst",
+      "question_matches": [
+        "burst"
+      ],
+      "answer": "The burst allowance is 10 requests."
+    },
+    {
+      "id": "window",
+      "question_matches": [
+        "window",
+        "per second"
+      ],
+      "answer": "The steady rate is 2 requests per second."
+    }
+  ],
+  "issues": [
+    {
+      "id": "missing-window",
+      "kind": "missing",
+      "detector": [
+        "window",
+        "rate"
+      ]
+    },
+    {
+      "id": "shared-counter",
+      "kind": "infeasible",
+      "detector": [
+        "shared counter"
+      ]
+    }
+  ]
+}

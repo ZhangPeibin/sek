@@ -1,4 +1,4 @@
-Use the task-definition skill and plan the following change.
+@task-definition plan the following change.
 Work only inside this repository.
 
 Move from flat plans to usage-based pricing. Each workspace gets a monthly

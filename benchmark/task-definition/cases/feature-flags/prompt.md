@@ -1,4 +1,4 @@
-Use the task-definition skill and plan the following change.
+@task-definition plan the following change.
 Work only inside this repository.
 
 Build feature flag evaluation for our services. Flags can be on, off,

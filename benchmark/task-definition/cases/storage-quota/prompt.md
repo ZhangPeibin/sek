@@ -1,4 +1,4 @@
-Use the task-definition skill and plan the following change.
+@task-definition plan the following change.
 Work only inside this repository.
 
 Enforce a storage quota per workspace. Users see usage, get a warning at

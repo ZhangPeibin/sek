@@ -1,4 +1,4 @@
-Use the task-definition skill and plan the following change.
+@task-definition plan the following change.
 Work only inside this repository.
 
 The mobile app must let users edit notes offline and sync when the network

@@ -4,8 +4,7 @@ version: 3
 description: Five-stage planning workflow with a fresh-context verify gate and recorded approval.
 
 entry:
-  command: /sek-task-definition
-  instruction: The project's AGENTS.md may also start this workflow when the user asks for a feature, change, or fix that needs a plan before code.
+  invocation: user-only; the user loads the skill by ID `task-definition`
 
 workspace:
   root: .sek/planning
@@ -24,10 +23,9 @@ stages:
     name: Requirement
     reference: references/to-requirement.md
     verify:
-      guide: [references/verify/protocol.md, references/verify/requirement.md]
+      guide: [references/verify/protocol.md, references/verify/requirement.md, assets/verification.md]
       input: [metadata/requirement-source.md, requirement-brief.md]
       record: metadata/verification/requirement.md
-      slice: one verifier for the whole stage
     output: [requirement-brief.md]
     approval: required
     approval_name: Requirement
@@ -36,10 +34,9 @@ stages:
     name: Code Plan
     reference: references/to-code-planning.md
     verify:
-      guide: [references/verify/protocol.md, references/verify/code-plan.md]
+      guide: [references/verify/protocol.md, references/verify/code-plan.md, assets/verification.md]
       input: [requirement-brief.md, code-plan.md]
       record: metadata/verification/code-plan.md
-      slice: one verifier for the whole stage
     output: [code-plan.md]
     approval: none
 
@@ -47,10 +44,9 @@ stages:
     name: Specs
     reference: references/to-spec.md
     verify:
-      guide: [references/verify/protocol.md, references/verify/spec.md]
+      guide: [references/verify/protocol.md, references/verify/spec.md, assets/verification.md]
       input: [code-plan.md, specs/{feature_id}-{slug}.md]
       record: metadata/verification/specs/{feature_id}.md
-      slice: one verifier per Spec
     output: [specs/]
     approval: none
 
@@ -58,10 +54,9 @@ stages:
     name: Tickets
     reference: references/to-ticket.md
     verify:
-      guide: [references/verify/protocol.md, references/verify/tickets.md]
+      guide: [references/verify/protocol.md, references/verify/tickets.md, assets/verification.md]
       input: [specs/{feature_id}-{slug}.md, tickets/]
       record: metadata/verification/tickets/{feature_id}.md
-      slice: one verifier per Spec and its tickets
     output: [tickets/]
     approval: required
     approval_name: Plan
@@ -73,7 +68,6 @@ stages:
       guide: [references/to-check.md]
       input: [requirement-brief.md, code-plan.md, specs/, tickets/, metadata/verification/, metadata/workflow.yaml]
       record: reports/consistency-report.md
-      slice: coverage, contradiction, and scope reviewers in fresh contexts
     output: [reports/consistency-report.md]
     approval: required
     approval_name: Report

@@ -1,18 +1,16 @@
 # Requirement Gate
 
-**Input:** `metadata/requirement-source.md` and `requirement-brief.md`.
-
-Read `protocol.md` first. The orchestrator gives you the record path.
-
 ## Questions
 
 1. Every known requirement, business constraint, actor, and acceptance expectation in the source appears in the brief.
-2. Every confirmed decision can be traced to the source or to an explicit user answer.
-3. Anything the author inferred is in Assumptions or Open Questions, never in Known Requirements or Confirmed Decisions.
-4. The brief does not design behavior: no state machine, API contract, schema, or concurrency design.
-5. Every open question names what it blocks.
-6. The brief adds no requirement the source does not support.
+2. Every statement changing observable behavior (scope, rules, errors, limits, or acceptance) is supported by the source or an explicit user answer.
+3. `Assumptions` holds only non-behavioral details; a behavior-changing assumption is L1.
+4. A vague behavior term (`active`, `immediate`, `offline`, `session`, `revoke`, and similar) has a user-confirmed meaning; an inferred definition is L1.
+5. `Confirmed Decisions`, `Known Requirements`, and `Assumptions` neither duplicate nor contradict each other.
+6. Every open question names what it blocks; a question that blocks behavior stays open until the user answers.
+7. The brief does not design behavior: no state machine, API contract, schema, or concurrency design.
+8. The brief adds no requirement the source does not support.
 
 ## Counts
 
-Report `known_requirements`, `constraints`, `confirmed_decisions`, and `open_questions`. A brief with no checked count is not verified.
+Report `known_requirements`, `constraints`, `confirmed_decisions`, `assumptions`, `open_questions`, and `behavior_terms_checked`.

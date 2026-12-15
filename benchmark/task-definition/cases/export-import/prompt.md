@@ -1,4 +1,4 @@
-Use the task-definition skill and plan the following change.
+@task-definition plan the following change.
 Work only inside this repository.
 
 Add export and import for workspace data. Export writes one file; import

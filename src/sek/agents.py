@@ -37,7 +37,7 @@ def _block(rules_dir: str, rules: list[str]) -> str:
             "",
             "### Skills",
             "",
-            "When the user asks for a feature, change, or fix that needs a plan before code, use the `task-definition` skill. Install or refresh it with `sek skills install`.",
+            "Install or refresh the skills with `sek skills install`. A skill such as `task-definition` starts when the user loads it by name.",
             "",
             "Run `sek rules install` to refresh imported rules.",
             "",

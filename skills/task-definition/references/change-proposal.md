@@ -6,11 +6,11 @@ An approved artifact is never edited silently. A change needs a proposal and an 
 
 A new business requirement, a missed requirement, an infeasible plan, a moved Feature boundary, a wrong or incomplete acceptance criterion, a changed dependency, an L1 verification finding, or a confirmed blocking Final Check finding.
 
-A finding before the owning stage is approved is not a Change Proposal when the fix stays inside that stage's unapproved artifact. Fix it, rerun the stage script, and re-verify. A finding that would edit an already approved artifact is always a Change Proposal, even when the edit looks mechanical.
+A finding before the owning stage is approved stays inside that stage's unapproved artifact: fix it, rerun the stage script, and re-verify. Editing an already approved artifact is always a Change Proposal, even when the edit looks mechanical.
 
 ## Process
 
-1. Stop work on the affected artifacts. Do not edit them.
+1. Stop work on the affected artifacts; do not edit them.
 2. Draft the proposal at `metadata/change-proposals/CP-NNN.md`:
 
 ```markdown
@@ -45,17 +45,11 @@ A finding before the owning stage is approved is not a Change Proposal when the 
 2. <stage>
 ```
 
-3. Show it to the user. Wait for an explicit decision.
-4. On approval:
-   - edit only the affected artifacts,
-   - set the top-level status to `in-progress`,
-   - invalidate the earliest affected approval gate and every downstream gate,
-   - set every affected stage to `pending`,
-   - rerun the affected stages in order: work, `check_plan.py --stage`, a new fresh-context verification, `check_verify.py --stage`, then a new approval for each affected gate,
-   - run Final Check again.
-5. Record the outcome in `metadata/workflow.yaml` through the approval entries. The proposal file stays as history.
+3. Show it to the user and wait for an explicit decision.
+4. On approval, edit only the affected artifacts, update `metadata/workflow.yaml` per `references/approval-record.md` Invalidation, and rerun the stages in the order below, ending with Final Check again.
+5. Record the outcome through the approval entries; the proposal file stays as history.
 
-If the user declines, record the proposal and the refusal. Continue with the original plan.
+If the user declines, record the proposal and refusal, then continue the original plan.
 
 ## What reruns
 
@@ -69,13 +63,13 @@ If the user declines, record the proposal and the refusal. Continue with the ori
 | A ticket dependency changes | Tickets, Final Check |
 | The report changes | Final Check |
 
-This table is the single source for invalidation and rerun; `references/approval-record.md` points here. The three gates are Requirement, Plan (recorded at Tickets), and Report. A brief change invalidates all three. A Code Plan, Spec, or ticket change invalidates Plan and Report. A report change invalidates Report. Each affected stage gets a new fresh-context verifier. Its verification record hashes the affected inputs, so the old record cannot be reused.
+This table is the single source for rerun order; `references/approval-record.md` points here. Each affected stage gets a new fresh-context verifier and, at a gate, a new approval; old verification records hash the affected inputs and cannot be reused.
 
 ## Rules
 
 - List every affected artifact exactly. If you cannot tell whether an artifact is affected, treat it as affected.
-- Invalidate the whole downstream chain, so no active approval covers an artifact whose input changed.
+- Invalidate the whole downstream chain so no active approval covers an artifact whose input changed.
 - A Change Proposal still requires verification and Final Check.
-- An L3 advisory does not open a Change Proposal. Record it in the verification record or the report.
-- After a change, a stage passes only after a new fresh-context verification. An approval gate also needs a new approval.
+- An L3 advisory does not open a Change Proposal; record it in the verification record or the report.
+- After a change, a stage passes only after a new fresh-context verification; an approval gate needs a new approval.
 - Record the reason, not just the diff.

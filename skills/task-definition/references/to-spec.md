@@ -1,48 +1,30 @@
 # Spec Definition
 
-**Goal:** What exactly. Turn each Feature into one Spec that defines observable behavior.
-
-**One Feature, one Spec.** Never merge two Features into one Spec. Never write a Spec for a Feature that is not in the Code Plan.
+**Goal:** One Spec per Feature in the Code Plan, defining observable behavior.
 
 ## Input
 
 - The approved `code-plan.md`: Feature list, boundaries, and order.
-- `requirement-brief.md` for confirmed decisions, assumptions, and open questions.
-- Project context, the applicable rules, the domain glossary, and any ADRs.
+- `requirement-brief.md`: confirmed decisions, assumptions, and open questions.
+- Project context, applicable rules, domain glossary, ADRs.
 
 ## Process
 
 1. For each Feature in Code Plan order, write `specs/FNNN-<slug>.md` from `assets/feature-spec.md`:
-   - define behavior, not implementation: what happens, in which state, on success and on failure,
-   - derive acceptance criteria from the brief's acceptance expectations, make each one observable and verifiable, and number them `AC-01` onward,
-   - sketch the test seams. Prefer existing seams, use the highest seam that works, and propose as few new seams as possible. Confirm them with the user, then record them in Testing Decisions,
-   - ask about any business decision that is still unconfirmed. Do not pick an answer.
-2. Complete the producing-stage loop in `SKILL.md` with the Spec gate in `references/verify/spec.md`. The loop runs one verifier per Spec.
-
-The Plan approval, recorded at Tickets, covers every Spec produced in this stage. A later change to one Spec invalidates the Plan and Report approvals.
+   - Define behavior, not implementation: what happens, in which state, on success and failure.
+   - Derive observable, verifiable acceptance criteria from the brief's expectations; number them `AC-01` onward.
+   - Sketch test seams: prefer existing and highest seams, add as few as possible, confirm with the user, record in Testing Decisions.
+   - Ask about any unconfirmed business decision; never pick an answer.
+2. Run the producing-stage loop in `SKILL.md` for `references/verify/spec.md`; start one verifier per Spec.
 
 ## Rules
 
-- An acceptance criterion describes a user or operator outcome, not a component. "The operator can tell a missing sample from a measured zero" is a criterion. "Add a sampler" is not.
-- Do not design the database, the API transport, or the code. Describe interface behavior only where behavior depends on it.
-- Do not add scope the Code Plan did not give this Feature.
-- If two Specs conflict, report both statements and ask. Do not resolve it by picking one. Final Check also checks the whole set.
+- An acceptance criterion describes a user or operator outcome, not a component ("The operator can tell a missing sample from a measured zero", not "Add a sampler").
+- Do not design the database, API transport, or code; describe interface behavior only where behavior depends on it.
+- If two Specs conflict, report both statements and ask; do not pick one.
 - Technical constraints from the rules belong here only when they change observable behavior.
-- The verifier reads only the Code Plan and its Spec. Keep the brief, the other Specs, and the conversation out of its input.
-- Ask for approval only after every verification passes.
-
-## Gate
-
-- `scripts/check_plan.py --stage specs` passes.
-- Every `metadata/verification/specs/FNNN.md` has `verdict: pass` and matching input hashes.
-- Every Feature has exactly one Spec. The Feature boundary is clear.
-- Behavior is complete: states, errors, and edge cases are defined where the Feature has them.
-- Important business rules are confirmed. Scope and Out of Scope are explicit.
-- Acceptance criteria are numbered and verifiable, and each names what demonstrates it.
-- No contradiction inside a Spec, and each Spec agrees with the Code Plan.
-- No file paths or code snippets. Nothing beyond the Feature boundary.
+- No file paths or code, except a `prototype-derived` decision snippet (state machine, schema, type shape) trimmed to the decision.
 
 ## Output
 
-- `specs/FNNN-<slug>.md` from `assets/feature-spec.md`, one per Feature.
-- `metadata/verification/specs/FNNN.md`, one per Spec.
+`specs/FNNN-<slug>.md` and `metadata/verification/specs/FNNN.md`.
