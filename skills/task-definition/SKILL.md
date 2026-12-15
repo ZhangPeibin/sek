@@ -1,78 +1,51 @@
 ---
 name: task-definition
-description: Turn a requirement into an approved, traceable plan through a plan stage and a review. Use when the user invokes /sek-task-definition or asks for a feature, change, or fix that needs a plan before code.
+description: Turn a requirement into an approved, traceable plan under .sek/planning/ before any code is written, with a fresh-context verify gate at every stage.
+disable-model-invocation: true
 ---
 
 # Task Definition Workflow
 
-Runs a two-stage planning workflow inside the current coding agent. It writes Markdown artifacts into the project. It never writes product code.
-
-## When to start
-
-- The user types `/sek-task-definition`, or
-- the project's `AGENTS.md` says to start this workflow for a feature, change, or fix that needs a plan.
-
-Do not start it for a one-line typo fix, a question, or a change the user asks you to make directly.
+Turn a requirement into an approved, traceable plan under `.sek/planning/`.
+It writes Markdown only and never writes product code.
 
 ## Read order
 
-1. The project's `AGENTS.md`.
-2. `.sek/rules/team/ai-engineering-rules.md` and the general team rules.
-3. `.sek/rules/tech/<stack>/` for the stack in use.
-4. `workflow.yaml` next to this file.
-5. The current stage's reference only: `references/to-plan.md` for Plan, `references/to-check.md` for Review.
-
-Do not load both stage references up front.
+1. `workflow.yaml`.
+2. The current stage's reference and its `verify.guide` files. Read no other stage's material.
 
 ## Workspace
 
-Derive a kebab-case slug from the requirement name and create `.sek/planning/<requirement-slug>/`. If it exists, ask whether to resume it or pick another slug. Never overwrite a workspace. One requirement, one workspace. Feature and Ticket IDs start at `F001` and `T001`.
+Create `.sek/planning/<requirement-slug>/` once per requirement. Derive a kebab-case slug from the requirement name; if the workspace exists, ask whether to resume it or pick another slug. Never overwrite a workspace.
 
-## Stages
+Create `metadata/workflow.yaml` with the initial state in `references/approval-record.md`. Ask once whether specs and tickets go to GitHub, and record `publish: local` or `publish: github`.
 
-Two stages, two approvals.
+## Process
 
-1. **Plan.** Produce the requirement brief, the code plan, every Spec, and every ticket in one pass. Run `scripts/check_plan.py`, fix every failure, then ask once for approval of the whole plan.
-2. **Review.** Run the consistency check. Fix blocking findings through a Change Proposal. Write the report, ask for approval, run `scripts/check_state.py`, then close.
+Run the stages in `workflow.yaml` order. Every stage except `final-check` uses the producing-stage loop below; Final Check runs `references/to-check.md`.
+Run the skill scripts from this skill's directory.
 
-For each stage:
+### Producing-stage loop
 
-1. Read the stage reference.
-2. Check the input artifacts. In Review, check that the plan approval is still valid.
-3. Do the work. Write the artifacts from their templates in `assets/`.
-4. Run the stage Gate and its scripts.
-5. If the stage requires approval, show the artifacts and the gate output, then ask. Never ask on a recommendation alone. Record it per `references/approval-record.md`.
-6. Update `metadata/workflow.yaml`, then move on.
+For each producing stage:
 
-When the stages are done, close the workspace per `references/to-check.md`. The workflow never starts implementation.
+1. When the stage has upstream stages, confirm every upstream gate is complete: run `python3 scripts/check_verify.py --stage <upstream> <workspace>` for each, and check its approval per `references/approval-record.md`.
+2. Do the stage work from its reference and the templates in `assets/`.
+3. Run `python3 scripts/check_plan.py --stage <stage> <workspace>` until it exits 0.
+4. Start a fresh-context subagent for each verifier the stage reference specifies. Give it only the workspace path, the files in `verify.guide` and `verify.input`, and the `verify.record` path. It writes the record and returns its verdict.
+5. Act on the verdict per `references/verify/protocol.md`. Repeat steps 3-5 until the verdict is `pass`.
+6. Run `python3 scripts/check_verify.py --stage <stage> <workspace>` and continue only when it exits 0.
+7. If `approval: required`, ask the user, then record the approval with `scripts/record_approval.py` per `references/approval-record.md`.
+8. Start the next stage only when this stage's gate is complete: an approval for an approval gate, a passing verify gate otherwise.
 
-## Hard rules
+### Final Check
 
-- Classify every statement as `confirmed`, `derived`, or `unconfirmed`. Ask about unconfirmed business decisions. Never record an inference as a fact.
+Run `references/to-check.md`. The workflow ends only when the report is approved and `python3 scripts/check_state.py <workspace>` exits 0.
+
+## Rules
+
+- Change an approved artifact only through a Change Proposal (`references/change-proposal.md`).
 - Engineering rules constrain implementation. They never change a business requirement. On conflict, report it and ask.
-- Specs and Tickets contain no file paths and no code. The only exception is a decision-encoding snippet from a prototype (state machine, schema, type shape), trimmed to the decision and marked `prototype-derived`.
-- One plan approval covers the brief, the code plan, every Spec, and every ticket. The report has its own approval.
-- A blocking consistency finding stops Development Ready.
-- On resume, the files are the state. Trust them over conversation history.
-- Report a workspace finished only after `scripts/check_state.py` passes on `status: done`. Write `done` first and keep it while fixing a failed check; revert to `in-progress` if you stop. Do not reopen a stage without a Change Proposal.
-- Never repeat a sentence or a status line to fill a turn. When nothing is left to do, say so and stop.
-- Never edit an approved artifact silently. Write a Change Proposal first (`references/change-proposal.md`).
-
-## Publish
-
-At plan creation, ask once whether specs and tickets go to GitHub. Default to `local`. Record `publish: local` or `publish: github` in `metadata/workflow.yaml`.
-
-When the report is approved and the plan says `github`, run:
-
-```sh
-sek publish github --workspace <requirement-slug>
-```
-
-Show the created, updated, and closed issues. Publishing mirrors the files; it never replaces an approval. The files under `.sek/planning/<slug>/` stay the source of truth.
-
-## Failure
-
-- Missing input artifact: stop at that stage. Do not improvise it.
-- Invalid approval: return that stage to pending.
-- Cycle in a Feature or Ticket graph: stop and report the cycle.
-- A reviewer did not finish: the review is incomplete, never passed.
+- On resume, the files are the state. Trust the artifact hashes and verification input hashes over conversation history.
+- A missing input stops the stage; name what is missing.
+- If the host cannot provide a fresh context, stop and say so.

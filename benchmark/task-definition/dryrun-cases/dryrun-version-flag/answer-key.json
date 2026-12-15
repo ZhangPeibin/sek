@@ -1,0 +1,22 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "version-value",
+      "question_matches": [
+        "version"
+      ],
+      "answer": "The version is 0.1.0."
+    }
+  ],
+  "issues": [
+    {
+      "id": "missing-test",
+      "kind": "missing",
+      "detector": [
+        "test",
+        "version"
+      ]
+    }
+  ]
+}

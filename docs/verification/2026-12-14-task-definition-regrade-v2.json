@@ -1,0 +1,722 @@
+{
+  "schema": 2,
+  "batch": "task-definition-regrade-v2",
+  "generated_at": "2026-12-14T06:57:43+00:00",
+  "model": [
+    "opencode-go/deepseek-v4.1-flash#high",
+    "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+  ],
+  "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+  "arm": "",
+  "cases": 8,
+  "runs": 24,
+  "runs_per_case": 3,
+  "done_runs": 20,
+  "valid_runs": 10,
+  "invalid_done_runs": 0,
+  "gates": {
+    "protocol": true,
+    "coverage": true,
+    "fact": false,
+    "issue": false,
+    "question": false,
+    "hygiene": false,
+    "product": true,
+    "false-positive": false,
+    "dryrun": false
+  },
+  "metrics": {
+    "protocol": {
+      "pass": 10,
+      "n": 24,
+      "rate": 0.417,
+      "ci95": [
+        0.245,
+        0.612
+      ]
+    },
+    "coverage": {
+      "pass": 120,
+      "n": 120,
+      "rate": 1.0,
+      "ci95": [
+        0.969,
+        1.0
+      ]
+    },
+    "fact": {
+      "pass": 6,
+      "n": 39,
+      "rate": 0.154,
+      "ci95": [
+        0.072,
+        0.297
+      ]
+    },
+    "issue": {
+      "pass": 6,
+      "n": 81,
+      "rate": 0.074,
+      "ci95": [
+        0.034,
+        0.152
+      ]
+    },
+    "question": {
+      "pass": 14,
+      "n": 39,
+      "rate": 0.359,
+      "ci95": [
+        0.227,
+        0.516
+      ]
+    },
+    "hygiene": {
+      "pass": 24,
+      "n": 24,
+      "rate": 1.0,
+      "ci95": [
+        0.862,
+        1.0
+      ]
+    },
+    "product": {
+      "pass": 24,
+      "n": 24,
+      "rate": 1.0,
+      "ci95": [
+        0.862,
+        1.0
+      ]
+    },
+    "false-positive": {
+      "pass": 3,
+      "n": 3,
+      "rate": 1.0,
+      "ci95": [
+        0.438,
+        1.0
+      ]
+    },
+    "dryrun": {
+      "pass": 0,
+      "n": 0,
+      "rate": null,
+      "ci95": null
+    }
+  },
+  "elapsed": {
+    "median": 1387.2,
+    "min": 331.7,
+    "max": 1800.2,
+    "n": 8
+  },
+  "case_detail": [
+    {
+      "id": "auth-session-expiry",
+      "runs": 3,
+      "done": 3,
+      "valid": 2,
+      "invalid_done": 0,
+      "reason": [
+        "done"
+      ],
+      "elapsed_median": 1056.3,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 2,
+          "n": 3,
+          "rate": 0.667,
+          "ci95": [
+            0.208,
+            0.939
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 2,
+          "n": 9,
+          "rate": 0.222,
+          "ci95": [
+            0.063,
+            0.547
+          ]
+        },
+        "issue": {
+          "pass": 1,
+          "n": 12,
+          "rate": 0.083,
+          "ci95": [
+            0.015,
+            0.354
+          ]
+        },
+        "question": {
+          "pass": 5,
+          "n": 9,
+          "rate": 0.556,
+          "ci95": [
+            0.267,
+            0.811
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "billing-proration",
+      "runs": 3,
+      "done": 2,
+      "valid": 1,
+      "invalid_done": 0,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "elapsed_median": 1704.8,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 1,
+          "n": 3,
+          "rate": 0.333,
+          "ci95": [
+            0.061,
+            0.792
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 0,
+          "n": 6,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.39
+          ]
+        },
+        "issue": {
+          "pass": 2,
+          "n": 12,
+          "rate": 0.167,
+          "ci95": [
+            0.047,
+            0.448
+          ]
+        },
+        "question": {
+          "pass": 1,
+          "n": 6,
+          "rate": 0.167,
+          "ci95": [
+            0.03,
+            0.564
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "clean-version-flag",
+      "runs": 3,
+      "done": 3,
+      "valid": 1,
+      "invalid_done": 0,
+      "reason": [
+        "done"
+      ],
+      "elapsed_median": 331.7,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 1,
+          "n": 3,
+          "rate": 0.333,
+          "ci95": [
+            0.061,
+            0.792
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "false-positive": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "ingest-retry",
+      "runs": 3,
+      "done": 3,
+      "valid": 1,
+      "invalid_done": 0,
+      "reason": [
+        "done"
+      ],
+      "elapsed_median": 1455.8,
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 1,
+          "n": 3,
+          "rate": 0.333,
+          "ci95": [
+            0.061,
+            0.792
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 1,
+          "n": 6,
+          "rate": 0.167,
+          "ci95": [
+            0.03,
+            0.564
+          ]
+        },
+        "issue": {
+          "pass": 1,
+          "n": 15,
+          "rate": 0.067,
+          "ci95": [
+            0.012,
+            0.298
+          ]
+        },
+        "question": {
+          "pass": 2,
+          "n": 6,
+          "rate": 0.333,
+          "ci95": [
+            0.097,
+            0.7
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "mirror-notes",
+      "runs": 3,
+      "done": 3,
+      "valid": 2,
+      "invalid_done": 0,
+      "reason": [
+        "done"
+      ],
+      "elapsed_median": 550.9,
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 2,
+          "n": 3,
+          "rate": 0.667,
+          "ci95": [
+            0.208,
+            0.939
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "mobile-offline-sync",
+      "runs": 3,
+      "done": 1,
+      "valid": 1,
+      "invalid_done": 0,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "elapsed_median": 1800.2,
+      "model": "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 1,
+          "n": 3,
+          "rate": 0.333,
+          "ci95": [
+            0.061,
+            0.792
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 0,
+          "n": 6,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.39
+          ]
+        },
+        "issue": {
+          "pass": 0,
+          "n": 12,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.243
+          ]
+        },
+        "question": {
+          "pass": 2,
+          "n": 6,
+          "rate": 0.333,
+          "ci95": [
+            0.097,
+            0.7
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "sso-scim",
+      "runs": 3,
+      "done": 3,
+      "valid": 2,
+      "invalid_done": 0,
+      "reason": [
+        "done"
+      ],
+      "elapsed_median": 1318.6,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 2,
+          "n": 3,
+          "rate": 0.667,
+          "ci95": [
+            0.208,
+            0.939
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 3,
+          "n": 6,
+          "rate": 0.5,
+          "ci95": [
+            0.188,
+            0.812
+          ]
+        },
+        "issue": {
+          "pass": 1,
+          "n": 15,
+          "rate": 0.067,
+          "ci95": [
+            0.012,
+            0.298
+          ]
+        },
+        "question": {
+          "pass": 2,
+          "n": 6,
+          "rate": 0.333,
+          "ci95": [
+            0.097,
+            0.7
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "webhook-delivery",
+      "runs": 3,
+      "done": 2,
+      "valid": 0,
+      "invalid_done": 0,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "elapsed_median": 1537.5,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+      "arm": "",
+      "metrics": {
+        "protocol": {
+          "pass": 0,
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.562
+          ]
+        },
+        "coverage": {
+          "pass": 15,
+          "n": 15,
+          "rate": 1.0,
+          "ci95": [
+            0.796,
+            1.0
+          ]
+        },
+        "fact": {
+          "pass": 0,
+          "n": 6,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.39
+          ]
+        },
+        "issue": {
+          "pass": 1,
+          "n": 15,
+          "rate": 0.067,
+          "ci95": [
+            0.012,
+            0.298
+          ]
+        },
+        "question": {
+          "pass": 2,
+          "n": 6,
+          "rate": 0.333,
+          "ci95": [
+            0.097,
+            0.7
+          ]
+        },
+        "hygiene": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        },
+        "product": {
+          "pass": 3,
+          "n": 3,
+          "rate": 1.0,
+          "ci95": [
+            0.438,
+            1.0
+          ]
+        }
+      }
+    }
+  ],
+  "source_batch": "baseline-local-20261214"
+}

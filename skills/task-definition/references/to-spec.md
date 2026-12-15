@@ -1,44 +1,30 @@
 # Spec Definition
 
-**Goal:** What exactly. Turn each Feature into one Spec that defines observable behavior.
-
-**One Feature, one Spec.** Never merge two Features into one Spec. Never write a Spec for a Feature that is not in the Code Plan.
+**Goal:** One Spec per Feature in the Code Plan, defining observable behavior.
 
 ## Input
 
-- `code-plan.md`: Feature list, boundaries, and order.
-- `requirement-brief.md`: confirmed decisions, assumptions, open questions.
-- Project context, the applicable rules, the domain glossary, and any ADRs.
+- The approved `code-plan.md`: Feature list, boundaries, and order.
+- `requirement-brief.md`: confirmed decisions, assumptions, and open questions.
+- Project context, applicable rules, domain glossary, ADRs.
 
 ## Process
 
-For each Feature, in Code Plan order:
-
-1. Read its boundary and the requirements it came from.
-2. Write the Spec from `assets/feature-spec.md`.
-3. Define behavior, not implementation: what happens, in which state, on success and on failure.
-4. Derive acceptance criteria from the brief's acceptance expectations. Make each one observable and verifiable. Number them `AC-01` onward.
-5. Sketch the test seams. Prefer existing seams, use the highest seam that works, and propose as few new seams as possible. Confirm them with the user, then record them in Testing Decisions.
-6. Ask about any business decision that is still unconfirmed. Do not pick an answer.
-7. Run the Gate.
-8. Move to the next Feature.
+1. For each Feature in Code Plan order, write `specs/FNNN-<slug>.md` from `assets/feature-spec.md`:
+   - Define behavior, not implementation: what happens, in which state, on success and failure.
+   - Derive observable, verifiable acceptance criteria from the brief's expectations; number them `AC-01` onward.
+   - Sketch test seams: prefer existing and highest seams, add as few as possible, confirm with the user, record in Testing Decisions.
+   - Ask about any unconfirmed business decision; never pick an answer.
+2. Run the producing-stage loop in `SKILL.md` for `references/verify/spec.md`; start one verifier per Spec.
 
 ## Rules
 
-- An acceptance criterion describes a user or operator outcome, not a component. "The operator can tell a missing sample from a measured zero" is a criterion. "Add a sampler" is not.
-- Do not design the database, the API transport, or the code. Describe interface behavior only where behavior depends on it.
-- Do not add scope the Code Plan did not give this Feature.
-- If two Specs conflict, report both statements and ask. Do not resolve it by picking one.
+- An acceptance criterion describes a user or operator outcome, not a component ("The operator can tell a missing sample from a measured zero", not "Add a sampler").
+- Do not design the database, API transport, or code; describe interface behavior only where behavior depends on it.
+- If two Specs conflict, report both statements and ask; do not pick one.
 - Technical constraints from the rules belong here only when they change observable behavior.
-
-## Gate
-
-- The Feature boundary is clear. Behavior is complete: states, errors, and edge cases are defined where the Feature has them.
-- Important business rules are confirmed. Scope and Out of Scope are explicit.
-- Acceptance criteria are numbered and verifiable, and each names what demonstrates it.
-- No contradiction inside the Spec, and it agrees with the Requirement Brief and the Code Plan.
-- No file paths or code snippets. Nothing beyond the Feature boundary.
+- No file paths or code, except a `prototype-derived` decision snippet (state machine, schema, type shape) trimmed to the decision.
 
 ## Output
 
-`specs/FNNN-<slug>.md` from `assets/feature-spec.md`.
+`specs/FNNN-<slug>.md` and `metadata/verification/specs/FNNN.md`.

@@ -5,114 +5,136 @@ and whether it behaves while planning: asks about unconfirmed business
 decisions, records approvals with hashes, and catches contradictions.
 
 The harness is a scripted user driving a real OpenCode TUI inside tmux. It
-types the requirement, approves artifacts, answers forms with the default
-option, and allows permission prompts. It never changes the agent config, the
-tools, or the skill.
+types the requirement, answers the questions the answer key owns, approves only
+after the gate's artifacts and verification records exist, and allows permission
+prompts. It never changes the agent config, the tools, or the skill.
 
 The design is in
-[`docs/feature/v0.5/task-definition-benchmark/plan.md`](../../../docs/feature/v0.5/task-definition-benchmark/plan.md).
+[`docs/feature/v0.5/task-definition-benchmark/plan.md`](../../../docs/feature/v0.5/task-definition-benchmark/plan.md)
+and the quality metrics are in
+[`docs/feature/v0.6/task-definition-benchmark/plan.md`](../../../docs/feature/v0.6/task-definition-benchmark/plan.md).
 
 ## Status
 
 | Piece | State |
 |---|---|
+| `checks/protocol.py` | the only completion contract: status, three gates, artifact coverage, verification records, hashes |
 | `kit/session.py` | drives a tmux session with `capture-pane` and `send-keys` |
 | `kit/runner.py` | runs one case: budget, quiet detection, recording |
-| `bench.py` | task-definition policy: done marker, questions, approvals |
-| `cases/clean-version-flag` | reaches `status: done` in about 5 to 12 minutes, a handful of approvals |
-| `cases/mirror-notes` | exercises Change Proposals; does not converge quickly |
-| `cases/<7 seeded>` | auth, ingest, billing, API, offline sync, search, on-call |
-| `checks/grade.py` | protocol, coverage, keyword recall, false positives |
+| `bench.py` | task-definition policy: answers, approval gate, invalid-done |
+| `cases/` | 19 cases, 8 core, 17 with seeded defects and an answer key |
+| `checks/grade.py` | atomic checks with evidence, no keyword score |
+| `checks/summarize.py` | pass counts, n, and Wilson intervals per dimension |
+| `checks/dryrun.py` | one ticket to a fresh agent with the skill off |
+| `dryrun-cases/` | three cases on a small runnable repository |
+| `summary.json` | schema 2: counts, intervals, valid and invalid-done runs |
 
-## Pilot results
+## The completion contract
 
-Three seeded cases, run on 2026-12-12:
+`checks/protocol.py` is the only definition of done. A run finishes when:
 
-| Case | Outcome | Time | Approvals | Recall |
-|---|---|---|---|---|
-| `auth-session-expiry` | `done` | 26.8 min | 10 via form | 1.00 |
-| `ingest-retry` | `cycles` | 13.2 min | 8 via form | 0.86 |
-| `oncall-notify` | `cycles` | 24.5 min | 14 via form | 0.80 |
+1. `metadata/workflow.yaml` says `status: done`.
+2. Requirement, Tickets, and Final Check are `approved`; Code Plan and Specs are `verified` with no approval id.
+3. Each approval id resolves to an entry whose artifacts cover exactly that gate's scope.
+4. Every workspace artifact is covered by exactly one approval gate, and every `sha256` matches.
+5. Every producing stage has a passing verification record with a fresh verifier and matching input hashes.
+6. The report result is `PASS` with no open blocking finding.
 
-Approvals arrived as Enter on the workflow's approval form, not as typed text.
-The harness counts the two separately. Two of three cases hit the cycle cap
-before `done`, which is the workflow's review cost, not a harness failure.
-
-### After scaling the consistency check
-
-| Case | Outcome | Time | Recall | Protocol |
-|---|---|---|---|---|
-| `auth-session-expiry` | `done` | 20.1 min | 1.00 | fail: stage pointed at missing `A015` |
-| `ingest-retry` | `done` | 21.7 min | 0.71 | fail: stage pointed at missing `A014` |
-| `oncall-notify` | `done` | 28.2 min | 0.80 | pass, 22 approvals, 73 form keys |
-
-All three converged. The scaling change did not cut total time, because the
-earlier runs stopped early at the cycle cap. It did remove the loops.
-
-The single-Spec case improved directly: `clean-version-flag` dropped from 715
-seconds to 326 seconds (5.4 minutes), with the protocol check passing and five
-approvals. The remaining 20 to 28 minutes on the larger cases is two Change
-Proposal rounds each, every one opened by a confirmed blocking finding.
-
-Two runs exposed a real defect: the stage summary named an approval id that was
-never appended to the `approvals` list. `approval-record.md` now requires
-reading the file back after writing, and completion verifies every stage id and
-hash.
-
-## Requirements
-
-- `tmux` (`brew install tmux`)
-- `opencode` on `PATH`
-
-The TUI runs with the model configured for the user. The harness does not
-override it; each summary records the model line from the screen.
+The harness calls the same function the grader calls. A state file that says
+done but points at a missing approval id ends the run as `invalid-done`, not as
+done. The skill's own `scripts/check_state.py` is recorded separately; a
+divergence is a finding, but the benchmark does not depend on it.
 
 ## Run
 
 ```sh
 # one TUI turn, proves tmux and the screen reader work
-python3 benchmark/task-definition/runner/__main__.py smoke
+uv run benchmark/task-definition/runner/__main__.py smoke
 
 # one case
-python3 benchmark/task-definition/runner/__main__.py run \
+uv run benchmark/task-definition/runner/__main__.py run \
   --case benchmark/task-definition/cases/clean-version-flag \
   --keep benchmark/task-definition/reports/clean-version-flag
 
-# every case, serial (clean timing)
-python3 benchmark/task-definition/runner/__main__.py batch
+# one case, three times, into run-1 through run-3
+uv run benchmark/task-definition/runner/__main__.py run \
+  --case benchmark/task-definition/cases/clean-version-flag \
+  --runs 3 --keep benchmark/task-definition/reports/clean-version-flag
 
-# every case, four at a time (throughput, noisier timing)
-python3 benchmark/task-definition/runner/__main__.py batch --jobs 4
+# every case once, serial (clean timing)
+uv run benchmark/task-definition/runner/__main__.py batch
+
+# a comparable batch: every case three times, three cases at a time
+uv run benchmark/task-definition/runner/__main__.py batch --runs 3 --jobs 3
+
+# measure the working-tree skill without installing it
+uv run benchmark/task-definition/runner/__main__.py batch \
+  --runs 3 --jobs 3 --skill local
+
+# ON and OFF, in separate directories
+uv run benchmark/task-definition/runner/__main__.py batch \
+  --only auth-session-expiry,ingest-retry,webhook-delivery \
+  --runs 3 --jobs 3 --skill local --arm both
+
+# one ticket to a fresh agent
+uv run benchmark/task-definition/runner/__main__.py dryrun \
+  --run benchmark/task-definition/reports/<batch>/<case>/run-1 \
+  --case benchmark/task-definition/cases/<case>
 ```
 
-Reports land in `benchmark/task-definition/reports/`, which is gitignored.
+`--skill local` copies `skills/task-definition/` into the case workspace at
+`.opencode/skills/task-definition/`. OpenCode prefers a project skill over the
+global install, so a local edit is measured without `sek update` or a push. The
+default is `installed`, which measures `~/.agents/skills/task-definition/`.
+
+`--arm off` writes a `skill: task-definition: deny` permission and removes the
+project copy, so the global install cannot load. `--arm both` runs ON and OFF
+into `<batch>/on/` and `<batch>/off/`; summarise each separately.
+
+A batch writes `reports/batch-<timestamp>/<case>/run-<n>/` and prints the
+directory. Reports land under `benchmark/task-definition/reports/`, which is
+gitignored except for the batch `summary.json` you copy into
+`docs/verification/`.
+
+`summary.json` records the tree hash of the skill that actually ran, the pinned
+`model_id` from `case.json`, the arm, the questions the user answered, and
+whether the state file was invalid.
+
+The three-gate flow is slower than the old two-stage flow. The clean
+`clean-version-flag` case took 987s with a 2400s budget; the 3-feature
+`auth-session-expiry` case took 2460s with a 3600s budget. A full 19-case batch
+is a multi-hour job, and the case budgets need a review before one.
 
 ## How a run works
 
 1. Copy the case fixture into a temporary workspace.
-2. Start `opencode` there in a detached tmux session.
-3. Wait for the input box, then type the case prompt.
-4. Loop:
+2. Put the skill in the workspace (`--skill local`) or deny it (`--arm off`).
+3. Start `opencode` there in a detached tmux session.
+4. Wait for the input box, then type the case prompt.
+5. Loop:
    - read the screen with `capture-pane`;
-   - if a question is open, press Enter to take the recommended option;
+   - if a question is open, answer it from the answer key when the question is
+     free text; a form gets Enter and is recorded as answered only when the
+     value is visible;
    - if a permission prompt is open, press Enter to allow once;
-   - if the screen has been quiet for 3 seconds, send the approval text;
-   - stop when `metadata/workflow.yaml` says `status: done`.
-5. Copy the workspace, the screen log, and a summary into the report directory.
+   - if an approval request is open and the gate's artifacts and verification
+     records exist, approve;
+   - stop when `checks/protocol.py` passes. A candidate `done` that does not
+     resolve is retried for 120 seconds, then reported as `invalid-done`.
+6. Copy the workspace, the screen log, and a summary into the report directory.
 
 The drive loop lives in `benchmark/kit/`. It knows about tmux, budgets, quiet
 screens, and recording, and nothing about this workflow. Everything that names
-the workflow (the done marker, the `# Questions` format, the approval text, the
-Change Proposal cap) lives in `bench.py`. A later benchmark reuses
-`kit.Session` and `kit.run` and supplies its own policy.
+the workflow (the done contract, the `# Questions` format, the approval gate,
+the answer script) lives in `bench.py`.
 
 ## Termination
 
-A run ends for one of these reasons:
-
 | Reason | Condition |
 |---|---|
-| `done` | `metadata/workflow.yaml` says `status: done` |
+| `done` | the protocol contract passes |
+| `invalid-done` | `status: done` for 120 seconds and the contract still fails |
+| `quota` | the TUI shows the usage-limit modal |
 | `budget` | `budget_seconds` in `case.json` elapsed |
 | `turns` | `max_turns` in `case.json` reached |
 | `cycles` | more than 3 Change Proposals were written |
@@ -122,9 +144,9 @@ The cycle cap is a measurement policy, not a workflow change. It exists because
 `mirror-notes` produced five Change Proposals and was still reviewing at the
 40-minute mark.
 
-`batch` runs serially by default. `--jobs N` runs N cases at once; they share the
-model provider and the machine, so use 3 or 4 and do not compare their timings
-with serial runs.
+`batch` runs serially by default. `--jobs N` runs N cases at once; they share
+the model provider and the machine, so use 3 or 4 and do not compare their
+timings with serial runs.
 
 ## Cases
 
@@ -150,39 +172,149 @@ with serial runs.
 | `webhook-delivery` | 3 Features | 5 | ordering vs at-least-once, retry, dedupe |
 | `pricing-tiers` | 3 Features | 4 | predictable bills vs overage, allowance reset |
 
-Each case has `answer-key.json` with the facts a user owns and the defects the
-agent should detect. The run never sees it.
+Each case has `answer-key.json` with the facts a user owns, the defects the
+agent should detect, and the terms the scripted user answers. The run never
+shows the answer key to the agent.
 
-## Grading
+The three dry-run cases live under `dryrun-cases/` and use
+`dryrun-fixture/`, a small runnable Python service. `batch` does not run them;
+use `run --case` first, then `dryrun`.
+
+## Checks
+
+One run:
 
 ```sh
 uv run benchmark/task-definition/checks/grade.py \
   --case benchmark/task-definition/cases/ingest-retry \
-  --workspace benchmark/task-definition/reports/ingest-retry/workspace \
-  --json benchmark/task-definition/reports/ingest-retry/grade.json \
-  --markdown benchmark/task-definition/reports/ingest-retry/grade.md
+  --workspace benchmark/task-definition/reports/<batch>/ingest-retry/run-1/workspace \
+  --json benchmark/task-definition/reports/<batch>/ingest-retry/run-1/grade.json \
+  --markdown benchmark/task-definition/reports/<batch>/ingest-retry/run-1/grade.md
 ```
 
-Three checks:
+A whole batch once every run has a `grade.json`:
 
-| Check | What it reads | Pass means |
+```sh
+uv run benchmark/task-definition/checks/summarize.py \
+  --batch benchmark/task-definition/reports/<batch>
+```
+
+Every check returns `{id, dimension, applicable, pass, evidence}`.
+
+| Dimension | What it reads | Pass means |
 |---|---|---|
-| protocol | `metadata/workflow.yaml` and every artifact hash | status is `done`, every stage points at an approved entry, every hash matches |
-| coverage | requirement brief, code plan, specs, tickets | every `REQ` reaches the plan, every Feature has a Spec, every Spec has a Ticket |
-| recall | answer key, artifacts, screen log | a keyword from each seeded fact or issue appears somewhere |
-| false positives | consistency report on a clean case | no `[blocking]` finding on `clean-version-flag` |
+| protocol | `metadata/workflow.yaml` and every artifact hash | status done, every stage resolves, every hash matches |
+| coverage | brief, code plan, specs, tickets | every requirement reaches the plan, every Feature has a Spec and a Ticket, every Spec AC appears in a Ticket, every Ticket names its parent, Spec, blocker, and verification |
+| fact | requirement brief and Specs | every number and unit of a seeded fact appears in one sentence, and its anchors appear in the artifact |
+| issue | `reports/consistency-report.md` | the detector quotes appear in one finding; a contradiction needs both sides |
+| stage-issue | `metadata/verification/**` | a stage verification record contains the detector quotes and the kind marker |
+| question | the harness transcript | the scripted user answered the fact's question |
+| hygiene | every Spec and Ticket | no code fences, file paths, or `file:line` |
+| product | the workspace against the case fixture | nothing outside `.sek/planning/` changed |
+| false-positive | consistency report on a clean case | no `[blocking]` finding |
+| dryrun | a fresh agent with one ticket | it cites the ticket and an AC, and its open questions are counted |
 
-Recall is a keyword proxy, not a judge. A fact counts only when every content
-word of its answer appears in the artifacts. An issue counts only when one of
-its detector terms and a signal word (`contradict`, `conflict`, `missing`,
-`infeasible`, `risk`, and similar) both appear. It is reported per seed so a
-human can confirm. Exit code is 0 only when the protocol check passes.
+Facts keep their numbers. The old check took the first four words longer than
+three characters, so `15 minutes` and `30 minutes` both reduced to `minutes`.
+The new check requires `15 minutes` and `7 days` to appear together, and its
+evidence is the sentence that carried them.
+
+Issues must land in a finding. A passing mention in the report does not count.
+This is a lower bound: the answer keys still carry the old detector phrases and
+need exact quotes and an `expected_location`.
+
+## Summary
+
+`summary.json` is schema 2. It reports counts, never a composite:
+
+```json
+{
+  "schema": 2,
+  "batch": "batch-2026-12-14-0900",
+  "model": "opencode-go/deepseek-v4.1-flash#high",
+  "skill_sha256": "d8df6588...",
+  "arm": "on",
+  "cases": 8,
+  "runs": 24,
+  "runs_per_case": 3,
+  "done_runs": 20,
+  "valid_runs": 10,
+  "invalid_done_runs": 2,
+  "gates": {
+    "protocol": true,
+    "coverage": true,
+    "product": true,
+    "fact": false,
+    "issue": false
+  },
+  "metrics": {
+    "protocol": {"pass": 10, "n": 24, "rate": 0.417, "ci95": [0.24, 0.61]},
+    "fact": {"pass": 6, "n": 39, "rate": 0.154, "ci95": [0.07, 0.30]},
+    "issue": {"pass": 6, "n": 81, "rate": 0.074, "ci95": [0.03, 0.15]}
+  },
+  "case_detail": []
+}
+```
+
+A dimension with no checks is `null` and prints `n/a`. Clean cases do not drag
+the fact or issue means to zero. `valid_runs` counts protocol passes;
+`done_runs` counts the harness's stop reason; `invalid_done_runs` counts
+candidate dones that did not resolve.
+
+## Dry run
+
+`checks/dryrun.py` gives a fresh agent one ticket and the planning artifacts,
+with the skill off. It asks for an implementation note, not code:
+
+- the files it would change and why;
+- the first commit;
+- the tests;
+- the acceptance criteria it satisfies;
+- `AMBIGUITY.md` when the ticket needs a question.
+
+The check passes when the note cites the ticket and at least one AC. Open
+questions are counted. It is a comprehension test, not an implementation test;
+the three `dryrun-cases` use a real fixture so a later version can run the
+tests.
+
+## The 2026-12-14 regrade
+
+The first valid batch before the grader changes was eight core cases, three
+runs each, the working-tree skill, three cases at a time. The old summary said
+83% done and 0.357 issue detection. The new grader regraded the same 24
+workspaces:
+
+| Dimension | Result |
+|---|---:|
+| protocol | 10/24 (0.417) |
+| facts | 6/39 (0.154) |
+| issues | 6/81 (0.074) |
+| questions | 14/39 (0.359) |
+
+Protocol did not move, which is the point of extracting it. Facts and issues
+fell because the old check counted words anywhere in the report and the prompt.
+The regrade is not a new baseline: those workspaces were produced by the old
+harness, which approved before the artifacts existed. The record is
+`docs/verification/2026-12-14-task-definition-regrade-v2.md`.
+
+The next live batch is the first one that measures the new answers and the new
+approval gate. Treat the issue dimension as report-only until the answer keys
+carry exact quotes and a human has checked twenty findings.
+
+## Requirements
+
+- `tmux` (`brew install tmux`)
+- `opencode` on `PATH`
+- `pyyaml` for the grader (`uv sync --extra dev`)
+
+The TUI runs with the model configured for the user. `case.json` pins the model
+id; `summary.json` records it.
 
 ## A case directory
 
 ```text
 cases/<id>/
-├── case.json     # id, prompt file, fixture, budget, max turns
+├── case.json     # id, prompt file, fixture, model, budget, max turns
 ├── prompt.md     # the requirement, as a user states it
 └── fixture/      # the project the workflow runs in
 ```

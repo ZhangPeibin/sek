@@ -29,7 +29,7 @@ What changes for the user or the business when this works.
 
 ## Assumptions
 
-- <something derived, not confirmed>
+- <a non-behavioral detail you derived; a behavior-changing rule belongs in Confirmed Decisions or Open Questions>
 
 ## Open Questions
 

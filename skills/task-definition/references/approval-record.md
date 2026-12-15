@@ -1,93 +1,124 @@
 # Approval Record
 
-Approval happens in the conversation. The user does not run a command.
+The user answers in chat; the agent runs `scripts/record_approval.py` and records the entry.
+
+Verification and approval are separate. A verification is a fresh-context gate with its own record under `metadata/verification/`. An approval is the user's confirmation of a stage artifact, recorded with a hash. A failed verification blocks approval.
+
+## Gates
+
+Three approval gates:
+
+| Gate | Recorded at | Covers |
+|---|---|---|
+| Requirement | Requirement | `requirement-brief.md` |
+| Plan | Tickets | `code-plan.md`, every Spec, every ticket |
+| Report | Final Check | `reports/consistency-report.md` |
+
+Code Plan and Specs are verify-only: their status is `verified`, they have no approval id, and the Plan approval covers their artifacts.
 
 ## State file
 
-`.sek/planning/<slug>/metadata/workflow.yaml` holds the approvals. Each approval is an entry with an `id`. A stage summary points at the entries that authorize it. Use `approval_id` for one entry and `approval_ids` for several.
-
-There are two stages, so at most two entries are active: one for the plan, one for the review report.
+`.sek/planning/<slug>/metadata/workflow.yaml` holds the stage states and approvals. Start with every stage `pending`:
 
 ```yaml
+workflow: task-definition@3
 status: in-progress
+publish: local
 
 stages:
-  plan:
+  requirement:
+    status: pending
+  code-plan:
+    status: pending
+  specs:
+    status: pending
+  tickets:
+    status: pending
+  final-check:
+    status: pending
+```
+
+With approvals recorded, one complete entry looks like this:
+
+```yaml
+stages:
+  requirement:
     status: approved
-    artifacts:
-      - requirement-brief.md
-      - code-plan.md
-      - specs/F001-phone-login.md
-      - specs/F002-email-login.md
-      - tickets/T001-phone-login.md
     approval_id: A001
-  review:
+  code-plan:
+    status: verified
+  specs:
+    status: verified
+  tickets:
     status: approved
-    artifacts: [reports/consistency-report.md]
     approval_id: A002
+  final-check:
+    status: approved
+    approval_id: A003
 
 approvals:
   - id: A001
-    stage: plan
+    stage: requirement
     status: approved
     artifacts:
       - artifact: requirement-brief.md
         sha256: 201b12...
-      - artifact: code-plan.md
-        sha256: 77c0aa...
-    approved_at: 2026-12-10T09:05:00+08:00
-    said: "The plan is fine, continue."
-
-  - id: A002
-    stage: review
-    status: approved
-    artifacts:
-      - artifact: reports/consistency-report.md
-        sha256: 08a5d9...
-    approved_at: 2026-12-10T09:22:00+08:00
-    said: "The report is fine."
+    approved_at: 2026-12-14T09:05:00+08:00
+    said: "The requirement is right."
 ```
 
-- The plan approval is one entry covering every plan artifact. Do not split it per Spec or per ticket.
-- An `invalidated` entry is history. Keep it, keep `invalidated_by`, and omit `artifacts` if needed.
+- Stage summaries do not list `artifacts`; `check_state.py` derives the inventory from the workspace.
+- The Plan approval sits on the Tickets stage (`stage: tickets`, `A002`) and covers the Code Plan, every Spec, and every ticket. The Report approval sits on the Final Check stage (`stage: final-check`, `A003`) and covers the report.
+- Every artifact has exactly one active approval entry; `check_state.py` compares their union with the workspace inventory.
+- Keep `invalidated` entries as history with `invalidated_by`; do not reference them.
 
 ## Recording
 
-1. Compute each artifact's digest: `shasum -a 256 <artifact>` (`sha256sum` on Linux).
-2. Append an entry with the next free `A-NNN` id, the stage, `status: approved`, the artifacts with digests, the time, and the user's exact words.
-3. Point the stage summary at the new entry. Keep the old entry as history.
-4. Read the file back and confirm the id in the stage summary exists in the `approvals` list. A stage must never name an id that has no entry, and the plan and review stages must not share one.
-5. Quote the user's words exactly. Do not strengthen them.
+Use the script:
 
-One user confirmation produces one entry, even when it covers several artifacts.
+```sh
+python3 scripts/record_approval.py <workspace> --stage requirement --id A001 --said "The requirement is right."
+python3 scripts/record_approval.py <workspace> --stage tickets --id A002 --said "The plan is right."
+python3 scripts/record_approval.py <workspace> --stage final-check --id A003 --said "The report is fine."
+```
+
+It refuses to record a gate before its verification passes or a later gate before the earlier gate is approved, and refuses a `done` workspace. It computes the hashes, writes the entry, removes old stage `artifacts`, and updates the stage summary.
+
+Show the user this prompt shape:
+
+```text
+Approval: <Requirement | Plan | Report>
+Artifacts:
+- <path> (<sha256>)
+Verification: pass (<counts; L3 notes>)
+<show the artifact or point to it>
+Say yes to approve, or tell me what to change.
+```
+
+Record only after verification passes; one confirmation produces one entry. Quote the user's words exactly, with their original strength.
 
 ## Checking
 
-Before the review uses the approved plan:
+Before the next stage starts:
 
-1. Resolve the stage's `approval_id` or `approval_ids`.
-2. Each referenced entry must be `approved`.
-3. Recompute each digest and compare it with the entry.
-4. The entry must cover the stage's current artifact list.
+1. Every approval gate has an `approval_id` whose entry is `approved` and names that stage; Code Plan and Specs are `verified` with no approval id.
+2. Each entry covers exactly its gate's artifacts: Requirement the brief; Plan the Code Plan, every Spec, and every ticket; Report the report. Every workspace artifact is covered by exactly one active entry.
+3. Recompute each hash and compare it with the entry.
 
-If a check fails, return the stage to pending. Tell the user which artifact changed, and mark the entry `invalidated` with `invalidated_by` naming the change or the Change Proposal.
+If a check fails, return the affected stage and every downstream stage to `pending`, tell the user which artifact changed, and mark the entry `invalidated` with `invalidated_by` naming the change or the Change Proposal.
 
 ## Invalidation
 
-1. Set the entry to `status: invalidated` and add `invalidated_by`.
-2. Remove its id from the stage summary and set the stage to `pending`.
-
-Never delete an entry.
+A changed artifact invalidates the earliest affected approval gate and every downstream gate; `references/change-proposal.md` owns the rerun order. For each affected entry, set `status: invalidated` and add `invalidated_by`, remove its id from the stage summary, and set the stage to `pending`. Keep every entry as history.
 
 ## Completion
 
-A workspace is done when the consistency report is approved and no blocking finding is open. Record it in the same state file:
+A workspace is done when the three gates are approved, every verification is fresh, the report result is `PASS`, and the report is approved.
 
-1. Set the top-level `status: done`. The flag is a candidate until the check passes.
-2. From the skill directory, run `python3 scripts/check_state.py <workspace>`. It verifies every stage id, every hash, and that the plan and review stages do not share an entry.
-3. If it fails, fix the state or the hash and run it again, leaving `status: done` in place. Reverting first makes the check fail on the status alone. Revert to `in-progress` only if you stop without fixing it.
-4. Keep every stage and approval entry as it stands. Completion is a separate flag, not another approval.
-5. On resume, rerun `check_state.py`; `status: done` and a passing check mean the workflow is finished. Do not reopen a stage without a Change Proposal.
+1. Set `status: done`; it is a candidate until the check passes.
+2. Run `python3 scripts/check_state.py <workspace>`.
+3. If it fails, fix the state or artifact and run it again, leaving `status: done` in place. Revert to `in-progress` only if you stop without fixing it.
+4. Report the workspace as done only after the check passes.
 
 ## Limit
 

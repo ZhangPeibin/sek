@@ -1,41 +1,28 @@
 # Code Planning
 
-**Goal:** How to split. Turn the Requirement Brief into a Feature graph (DAG) and the global constraints.
+**Goal:** Turn the approved Requirement Brief into a Feature DAG and global constraints.
 
 ## Input
 
-- The `requirement-brief.md` written in this plan.
+- The approved `requirement-brief.md`.
 - The project structure, stack, and existing modules.
 - The applicable `rules/team/` and `rules/tech/` rules, and any ADRs.
 
 ## Process
 
-1. Read the brief and the project. Note the constraints the project already imposes.
-2. Split the requirement by business capability, not by file, table, layer, or delivery channel.
-3. Give each Feature a one-line boundary: what it owns and what it does not.
-4. Write one line per Feature on why it is not merged into a neighbor: the actor, outcome, or behavior contract that differs.
-5. Map every Known Requirement to at least one Feature. List any requirement that maps to none.
-6. Build the Feature DAG and check it has no cycle.
-7. Derive the implementation order from the DAG.
-8. Record global constraints, each with its source (a rule, an ADR, or an existing module).
-9. Write `code-plan.md` from `assets/code-plan.md`.
-10. Run the Gate.
+1. Read the brief and project; note existing constraints.
+2. Split by business capability, not by file, table, layer, or delivery channel.
+3. Build the Feature DAG and derive the implementation order from it.
+4. Record global constraints, each with its source (rule, ADR, or existing module).
+5. Write `code-plan.md` from `assets/code-plan.md`.
+6. Run the producing-stage loop in `SKILL.md` for `references/verify/code-plan.md`; start one verifier for the whole stage.
 
 ## Rules
 
-- A simple requirement may have one Feature. Do not split to look thorough.
+- A simple requirement may have one Feature; do not split to look thorough.
 - Same actor, same outcome, different delivery channel: one Feature. Different credentials, rules, errors, or security handling: separate Features.
-- Do not write feature behavior here (the Spec step) or cut Tickets (the Ticket step).
-- Do not choose libraries or architecture. Technical direction belongs in the Spec and the Ticket.
-- A cycle is a stop condition, not a warning.
-
-## Gate
-
-- Every Known Requirement maps to a Feature. No Feature lacks a source requirement.
-- Every Feature has a one-line boundary and a split rationale. Boundaries do not overlap.
-- The DAG is acyclic. The order matches the dependencies.
-- Every global constraint has a source. Nothing conflicts with the Requirement Brief.
+- Leave Feature behavior, libraries, architecture, and tickets to later stages.
 
 ## Output
 
-`code-plan.md` from `assets/code-plan.md`.
+`code-plan.md`.

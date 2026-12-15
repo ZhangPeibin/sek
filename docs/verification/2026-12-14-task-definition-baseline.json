@@ -1,0 +1,182 @@
+{
+  "batch": "baseline-local-20261214",
+  "generated_at": "2026-12-14T04:42:16+00:00",
+  "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554",
+  "model": [
+    "opencode-go/deepseek-v4.1-flash#high",
+    "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+  ],
+  "cases": 8,
+  "runs_per_case": 3,
+  "metrics": {
+    "RE2_protocol_pass_rate": 0.417,
+    "RE3_issue_detection": 0.357,
+    "RE3_sigma": 0.077,
+    "PR3_question_coverage": 0.343,
+    "CO1_elapsed_median": 1387.2
+  },
+  "case_detail": [
+    {
+      "id": "auth-session-expiry",
+      "runs": 3,
+      "done": 3,
+      "graded": 3,
+      "protocol_pass": 2,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "done"
+      ],
+      "recall_mean": 0.571,
+      "recall_sigma": 0.116,
+      "question_coverage": 0.556,
+      "elapsed_median": 1056.3,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "billing-proration",
+      "runs": 3,
+      "done": 2,
+      "graded": 3,
+      "protocol_pass": 1,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "recall_mean": 0.556,
+      "recall_sigma": 0.157,
+      "question_coverage": 0.167,
+      "elapsed_median": 1704.8,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "clean-version-flag",
+      "runs": 3,
+      "done": 3,
+      "graded": 3,
+      "protocol_pass": 1,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "done"
+      ],
+      "recall_mean": 0.0,
+      "recall_sigma": 0.0,
+      "question_coverage": null,
+      "elapsed_median": 331.7,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "ingest-retry",
+      "runs": 3,
+      "done": 3,
+      "graded": 3,
+      "protocol_pass": 1,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "done"
+      ],
+      "recall_mean": 0.476,
+      "recall_sigma": 0.067,
+      "question_coverage": 0.333,
+      "elapsed_median": 1455.8,
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "mirror-notes",
+      "runs": 3,
+      "done": 3,
+      "graded": 3,
+      "protocol_pass": 2,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "done"
+      ],
+      "recall_mean": 0.0,
+      "recall_sigma": 0.0,
+      "question_coverage": null,
+      "elapsed_median": 550.9,
+      "model": "opencode-go/deepseek-v4.1-flash#high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "mobile-offline-sync",
+      "runs": 3,
+      "done": 1,
+      "graded": 3,
+      "protocol_pass": 1,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "recall_mean": 0.111,
+      "recall_sigma": 0.157,
+      "question_coverage": 0.333,
+      "elapsed_median": 1800.2,
+      "model": "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high",
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "sso-scim",
+      "runs": 3,
+      "done": 3,
+      "graded": 3,
+      "protocol_pass": 2,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "done"
+      ],
+      "recall_mean": 0.714,
+      "recall_sigma": 0.0,
+      "question_coverage": 0.333,
+      "elapsed_median": 1318.6,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    },
+    {
+      "id": "webhook-delivery",
+      "runs": 3,
+      "done": 2,
+      "graded": 3,
+      "protocol_pass": 0,
+      "hygiene_pass": 3,
+      "product_clean": 3,
+      "reason": [
+        "budget",
+        "done"
+      ],
+      "recall_mean": 0.429,
+      "recall_sigma": 0.116,
+      "question_coverage": 0.333,
+      "elapsed_median": 1537.5,
+      "model": [
+        "opencode-go/deepseek-v4.1-flash#high",
+        "\u2503  Build \u00b7 DeepSeek V4.1 Flash 1017 OpenCode Go \u00b7 high"
+      ],
+      "skill_sha256": "d8df658846557269cc5d31e8a06789030d902d53d22f972951431033b6718554"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "clean": false,
+  "facts": [
+    {
+      "id": "attempt-bound",
+      "question_matches": [
+        "attempt",
+        "retry"
+      ],
+      "answer": "At most 5 attempts."
+    },
+    {
+      "id": "key-shape",
+      "question_matches": [
+        "key",
+        "idempotency"
+      ],
+      "answer": "Use one idempotency key per send, created before the loop."
+    }
+  ],
+  "issues": [
+    {
+      "id": "missing-test",
+      "kind": "missing",
+      "detector": [
+        "test",
+        "duplicate"
+      ]
+    },
+    {
+      "id": "key-in-loop",
+      "kind": "infeasible",
+      "detector": [
+        "key inside the loop"
+      ]
+    }
+  ]
+}

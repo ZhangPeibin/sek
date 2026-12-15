@@ -9,7 +9,7 @@ Runs on every pull request and fails on a cheap, objective defect:
 - the mandatory file not linked from the root README
 - a stage reference in `workflow.yaml` that does not exist, or a stage file
   that no stage references, when the skill has a `workflow.yaml`
-- a template in `assets/` that no stage reference mentions
+- a template in `assets/` that no stage reference or verify guide mentions
 - a reference file that no other file mentions
 - a `SKILL.md` without `name` or `description` in its frontmatter
 
@@ -212,15 +212,18 @@ def check_skill(skill: Path) -> list[str]:
                     f"{path.relative_to(ROOT)}: no stage in workflow.yaml references it"
                 )
 
-        stages_text = "\n".join(
-            (skill / reference).read_text(encoding="utf-8")
-            for reference in references
-            if (skill / reference).is_file()
+        usage_text = "\n".join(
+            [workflow.read_text(encoding="utf-8")]
+            + [
+                (skill / reference).read_text(encoding="utf-8")
+                for reference in references
+                if (skill / reference).is_file()
+            ]
         )
         for asset in sorted((skill / "assets").glob("*")):
-            if asset.is_file() and f"assets/{asset.name}" not in stages_text:
+            if asset.is_file() and f"assets/{asset.name}" not in usage_text:
                 problems.append(
-                    f"{asset.relative_to(ROOT)}: no stage reference mentions it"
+                    f"{asset.relative_to(ROOT)}: no stage reference or verify guide mentions it"
                 )
 
     for path in sorted(skill.rglob("*.md")):

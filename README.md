@@ -374,7 +374,10 @@ There is no `projects/` directory. Project rules live with the project.
 ## Skills
 
 - `task-definition` turns a requirement into an approved, traceable plan under
-  `.sek/planning/`: a requirement brief, specs, tickets, and recorded approvals.
+  `.sek/planning/`. It runs Requirement, Code Plan, Specs, Tickets, and Final
+  Check in order. Each stage passes a fresh-context verify gate. Requirement,
+  Plan, and Report are the three approval gates; Code Plan and Specs are
+  verify-only.
 - `code-review` reviews a pull request against the team's standards, with
   parallel reviewers and validated findings.
 - `tech-select` reads the codebase and compares implementation routes for
@@ -389,11 +392,10 @@ There is no `projects/` directory. Project rules live with the project.
 - `verify-resource-cleanup` checks that files, connections, locks, and processes
   are released on every path.
 
-Each skill's `SKILL.md` says when to use it. Planning is a separate path: when a
-change needs an approved plan before code, the `task-definition` skill writes its
-artifacts under `.sek/planning/`, and the rules still constrain how the work is
-implemented. The planning benchmark under `benchmark/task-definition/` runs that
-workflow end to end.
+Each skill's `SKILL.md` states what it does. `task-definition` is user-invoked:
+you start it by name, and it writes its plan under `.sek/planning/`. The rules
+still constrain how the planned work is implemented. The planning benchmark under
+`benchmark/task-definition/` runs that workflow end to end.
 
 ## Stack expectations
 
