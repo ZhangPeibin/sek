@@ -77,7 +77,9 @@ QUOTA_MARKERS = (
     "extra usage",
     "switch to a free model",
 )
-APPROVAL_MARKERS = ("approve", "ready for review", "sign off", "sign-off")
+APPROVAL_MARKERS = (
+    "approve", "approval", "say yes", "ready for review", "sign off", "sign-off",
+)
 CHANGE_MARKERS = ("change proposal", "cp-00", "cp-0")
 GATES = {
     "requirement": "requirement",
@@ -96,19 +98,23 @@ def _box(line: str) -> str | None:
 def form_panel(screen: str) -> dict[str, object] | None:
     """Parse the active question-tool panel, or None when none is open.
 
-    An open panel is a bordered box headed `Questions` or `# Questions`
-    whose footer carries the `enter submit` hint. A transcript echo of a
-    closed question has neither the footer nor numbered options and is not
-    a panel.
+    The active panel is headed `Questions`; a tall prompt can clip its footer
+    and option list off the 40-line screen, so the plain heading is enough.
+    A transcript echo is headed `# Questions` and has no footer; it is not an
+    open panel.
     """
-    if "enter submit" not in screen:
-        return None
     lines = screen.splitlines()
     start = None
+    header = ""
     for index, line in enumerate(lines):
-        if _box(line) in ("Questions", "# Questions"):
+        content = _box(line)
+        if content in ("Questions", "# Questions"):
             start = index
+            header = content
     if start is None:
+        return None
+    footer = "enter submit" in screen
+    if header == "# Questions" and not footer:
         return None
     prompt: list[str] = []
     options: list[tuple[int, str]] = []
@@ -126,10 +132,13 @@ def form_panel(screen: str) -> dict[str, object] | None:
             continue
         if not options:
             prompt.append(content)
+    editing = "esc close" in screen or (
+        footer and "↑↓ select" not in screen
+    )
     return {
         "prompt": " ".join(prompt).strip(),
         "options": options,
-        "editing": "esc close" in screen or "↑↓ select" not in screen,
+        "editing": editing,
     }
 
 
@@ -283,10 +292,10 @@ class TaskDefinitionBench:
                 return Action("key", "Enter", "permission")
             return None
 
+        panel = form_panel(turn.screen)
+        if panel is not None and panel["prompt"]:
+            return self._drive_panel(turn, panel)
         if turn.state == "form":
-            panel = form_panel(turn.screen)
-            if panel is not None and panel["prompt"]:
-                return self._drive_panel(turn, panel)
             if now - self._last_action >= ACTION_COOLDOWN:
                 self._last_action = now
                 return Action("key", "Enter", "form")

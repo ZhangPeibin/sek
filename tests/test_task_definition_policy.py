@@ -92,8 +92,25 @@ def test_real_fixtures_parse_into_panels() -> None:
     assert free["editing"] is False
     assert free["options"] == [(1, "Type your own answer")]
 
+    clipped = form_panel(fixture("question_clipped.txt"))
+    assert clipped is not None
+    assert clipped["prompt"].startswith("Approval: Plan")
+    assert clipped["editing"] is False
+    assert clipped["options"] == []
+
     assert form_panel(fixture("transcript_echo.txt")) is None
     assert form_panel(fixture("home_splash.txt")) is None
+
+
+def test_clipped_approval_panel_is_answered_with_enter(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    action = ask(bench, fixture("question_clipped.txt"), state="reply")
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "approval"
 
 
 def test_done_requires_the_protocol_contract(tmp_path: Path) -> None:

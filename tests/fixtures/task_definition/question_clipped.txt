@@ -1,0 +1,40 @@
+ ? Payment webhook ingestion and +
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Approval: Plan
+  ┃  Artifacts:
+  ┃  - `code-plan.md` (`c4f507ef875d1a55dda38b803335f0b88326d43496a35374b7820880c13da141`)
+  ┃  - `specs/F001-authenticated-webhook-admission.md` (
+  ┃  `adaa8080a45b28b5ddae27142d8a8a7ee86d542dc8e883a0f84d361f3dc755a7`)
+  ┃  - `specs/F002-durable-deduplicated-event-acceptance.md` (
+  ┃  `c091f19eacf7c5d86dadfb4ae0c753cf4b796693936ca997fbca029ad2e09674`)
+  ┃  - `specs/F003-full-window-retry-and-dead-lettering.md` (
+  ┃  `eb7269e8c617fc070a6b487d22eff04c0cfb54d21c6b993db3f78a57dcf44213`)
+  ┃  - `specs/F004-operator-dead-letter-inspection-and-replay.md` (
+  ┃  `cf29e084cb1641fbf938ea81b92421618c3936a12b9399d7b224ff2a518de628`)
+  ┃  - `tickets/T001-authenticated-webhook-admission.md` (
+  ┃  `9a805043aa6269752732abe9600147e8bcde75ded1dea11ee11547503e6d22a4`)
+  ┃  - `tickets/T002-accept-new-events-once-with-durable-work.md` (
+  ┃  `5021dcddf9b7741e5ae0ddc3f594d6a10699f532de6a2cfa7dfb0b49c13c9547`)
+  ┃  - `tickets/T003-flag-changed-duplicate-payloads.md` (
+  ┃  `2773415b9e2a439fa7d4a0eed85d88e5c1ff8f1bb25b6254767aa33338c095af`)
+  ┃  - `tickets/T004-expire-dedupe-after-seven-days.md` (
+  ┃  `a6315bf6e06cd968941054a53ffaa1c8292187ebee63da992ab827fdbaa81c27`)
+  ┃  - `tickets/T005-keep-dead-lettered-events-stable-on-duplicates.md` (
+  ┃  `bafd392bd8a55a1e2b571d7f8eb41d421d361cfa7c7469d30c32aca4479f4dc6`)
+  ┃  - `tickets/T006-full-window-retry-and-dead-lettering.md` (
+  ┃  `deb111e54e908887236373a2cd553db771c0adc2ee857660f77a37e81ab374b0`)
+  ┃  - `tickets/T007-replay-dead-lettered-event-with-fresh-window.md` (
+  ┃  `fbc76d26bf8824cabc72896e490be9ce40fbbd6964fc7715347f5a4b5f7705b3`)
+  ┃  - `tickets/T008-operator-dead-letter-inspection.md` (
+  ┃  `a9ff7987d3471c76b42cacec21c734aeae895371282d882bae40d5b4cf0c3962`)
+  ┃  - `tickets/T009-operator-mismatch-view.md` (
+  ┃  `c9da2c124e42ec428fbe7776f0c5314e5c985123f678785267519958b4cacd15`)
+  ┃  - `tickets/T010-explicit-operator-replay.md` (
+  ┃  `cc03fc6ffeb98c4bf384f9c249360c13ec6c54a2791ff58b421c15d747ec27d5`)
+  ┃  Verification: pass (Code Plan; 4 specs with 30 acceptance criteria; 10 tickets; 30 covered, 0 excluded; no
+  ┃  findings).
+  ┃
+  ┃  The plan is under `.sek/planning/webhook-ingestion/` (`code-plan.md`, `specs/`, `tickets/`). Say yes to
