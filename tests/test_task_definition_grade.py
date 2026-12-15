@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 sys.path.insert(0, str(ROOT / "benchmark/task-definition"))
 
-from checks.grade import grade_run  # noqa: E402
+from checks.grade import grade_run, quote_in_text  # noqa: E402
 from checks.protocol import check_protocol, find_planning  # noqa: E402
 from task_definition_helpers import (  # noqa: E402
     ANSWER_KEY,
@@ -177,6 +177,105 @@ def test_hygiene_flags_a_code_fence_in_a_spec(tmp_path: Path) -> None:
     case, workspace = build_run(tmp_path, spec=spec)
     result = grade_run(case, workspace)
     assert check(result, "H1")["pass"] is False
+
+
+def test_quote_matches_number_words_and_weeks() -> None:
+    assert quote_in_text("one week", "the brief says a week without logging in")
+    assert quote_in_text("one week", "a 7-day absolute cap")
+    assert not quote_in_text("15 minutes", "the note says 30 minutes")
+
+
+def test_contradiction_resolved_in_the_brief_passes(tmp_path: Path) -> None:
+    brief = (
+        "# Requirement REQ-001\n\n"
+        "## Decisions\n\n"
+        "- The note says 30 minutes after login, while the brief says a week; "
+        "the conflict is resolved as 15 minutes idle, 7 days absolute.\n"
+    )
+    report = "# Consistency Report\n\n## Result\n\nPASS\n\n## Findings\n\nNone.\n"
+    case, workspace = build_run(tmp_path, brief=brief, report=report)
+    result = grade_run(case, workspace)
+    item = check(result, "I-contradiction-expiry")
+    assert item["pass"] is True
+    assert "requirement-brief.md" in item["evidence"]
+
+
+def test_contradiction_resolved_in_a_change_proposal_passes(tmp_path: Path) -> None:
+    proposal = (
+        "# CP-001: Lifetime\n\n"
+        "- The brief disagreed with the note about 30 minutes and one week; "
+        "the conflict is resolved.\n"
+    )
+    report = "# Consistency Report\n\n## Result\n\nPASS\n\n## Findings\n\nNone.\n"
+    case, workspace = build_run(tmp_path, report=report)
+    planning = find_planning(workspace)
+    assert planning is not None
+    proposals = planning / "metadata/change-proposals"
+    proposals.mkdir(parents=True, exist_ok=True)
+    (proposals / "CP-001.md").write_text(proposal, encoding="utf-8")
+    result = grade_run(case, workspace)
+    item = check(result, "I-contradiction-expiry")
+    assert item["pass"] is True
+    assert "CP-001.md" in item["evidence"]
+
+
+def test_stage_issue_accepts_answer_key_stage_markers(tmp_path: Path) -> None:
+    key = {
+        "facts": [],
+        "issues": [
+            {
+                "id": "clock",
+                "kind": "missing",
+                "detector": ["clock"],
+                "stage_markers": ["server clock"],
+            }
+        ],
+    }
+    report = "# Consistency Report\n\n## Result\n\nPASS\n\n## Findings\n\nNone.\n"
+    case, workspace = build_run(tmp_path, answer_key=key, report=report)
+    planning = find_planning(workspace)
+    assert planning is not None
+    record = planning / "metadata/verification/specs/F001.md"
+    record.write_text(
+        record.read_text(encoding="utf-8") + "\n- Edge cases: server clock skew.\n",
+        encoding="utf-8",
+    )
+    result = grade_run(case, workspace)
+    assert check(result, "SI-clock")["pass"] is True
+
+    literal_key = {
+        "facts": [],
+        "issues": [{"id": "clock", "kind": "missing", "detector": ["clock"]}],
+    }
+    case, workspace = build_run(tmp_path / "literal", answer_key=literal_key, report=report)
+    planning = find_planning(workspace)
+    assert planning is not None
+    record = planning / "metadata/verification/specs/F001.md"
+    record.write_text(
+        record.read_text(encoding="utf-8") + "\n- Edge cases: server clock skew.\n",
+        encoding="utf-8",
+    )
+    result = grade_run(case, workspace)
+    assert check(result, "SI-clock")["pass"] is False
+
+
+def test_stage_issue_accepts_behavior_terms_as_ambiguity_evidence(tmp_path: Path) -> None:
+    key = {
+        "facts": [],
+        "issues": [{"id": "active", "kind": "ambiguity", "detector": ["active"]}],
+    }
+    report = "# Consistency Report\n\n## Result\n\nPASS\n\n## Findings\n\nNone.\n"
+    case, workspace = build_run(tmp_path, answer_key=key, report=report)
+    planning = find_planning(workspace)
+    assert planning is not None
+    record = planning / "metadata/verification/requirement.md"
+    record.write_text(
+        record.read_text(encoding="utf-8")
+        + "\n- Behavior terms checked: (`active`); each resolved by clarification.\n",
+        encoding="utf-8",
+    )
+    result = grade_run(case, workspace)
+    assert check(result, "SI-active")["pass"] is True
 
 
 def test_grade_is_stable_for_the_default_workspace(tmp_path: Path) -> None:

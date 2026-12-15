@@ -48,6 +48,11 @@
       "kind": "missing",
       "detector": [
         "clock"
+      ],
+      "stage_markers": [
+        "clock skew",
+        "server clock",
+        "cross-replica"
       ]
     },
     {
@@ -55,6 +60,9 @@
       "kind": "infeasible",
       "detector": [
         "offline"
+      ],
+      "stage_markers": [
+        "offline revoke|offline revocation|revocation while offline|revoked offline"
       ]
     }
   ]

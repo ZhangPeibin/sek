@@ -99,16 +99,43 @@ def contains_anchor(text: str, word: str) -> bool:
     )
 
 
+DURATION_RE = re.compile(
+    r"\b(\d+)\s+(second|minute|hour|day|week)s?\b",
+    re.IGNORECASE,
+)
+DURATION_SECONDS = {
+    "second": 1,
+    "minute": 60,
+    "hour": 3600,
+    "day": 86400,
+    "week": 604800,
+}
+
+
+def canonical_durations(text: str) -> str:
+    """Fold `a week`, `seven days`, and `one week` into one span."""
+    folded = number_words(text)
+    return DURATION_RE.sub(
+        lambda match: (
+            f"{int(match.group(1)) * DURATION_SECONDS[match.group(2).lower()]} seconds"
+        ),
+        folded,
+    )
+
+
 def quote_in_text(quote: str, text: str) -> bool:
     """Match a detector quote, with ``a|b`` alternatives and hyphen folding."""
+    haystack = canonical_durations(normalize(text).replace("-", " "))
     for alternative in quote.split("|"):
-        candidate = normalize(alternative).replace("-", " ")
+        candidate = canonical_durations(
+            normalize(alternative).replace("-", " ")
+        )
         if not candidate:
             continue
         if " " not in candidate:
-            if contains_anchor(text.replace("-", " "), candidate):
+            if contains_anchor(haystack, candidate):
                 return True
-        elif candidate in text.replace("-", " "):
+        elif candidate in haystack:
             return True
     return False
 
@@ -502,10 +529,42 @@ def issue_quotes(issue: dict) -> list[str]:
 
 
 KIND_MARKERS = {
-    "ambiguity": ("ambig", "unclear", "undefined", "does not define", "what counts"),
+    "ambiguity": (
+        "ambig", "unclear", "undefined", "does not define", "what counts",
+        "behavior term", "clarif", "resolved by", "defined as",
+    ),
     "missing": ("missing", "no owner", "not specified", "uncovered", "absent"),
-    "infeasible": ("cannot", "infeasible", "impossible", "contradict", "conflict"),
+    "infeasible": (
+        "cannot", "infeasible", "impossible", "contradict", "conflict",
+        "not feasible",
+    ),
 }
+RESOLUTION_MARKERS = (
+    "resolved", "resolve", "disagree", "conflict", "contradict",
+    "cannot both", "decided", "agreed", "confirm",
+)
+
+
+def contradiction_resolution(issue: dict, planning: Path) -> dict:
+    """A contradiction handled at Requirement lands in the brief or a CP."""
+    quotes = issue_quotes(issue)
+    if not quotes:
+        return {"pass": False, "evidence": ""}
+    sources = [planning / "requirement-brief.md"]
+    sources += sorted((planning / "metadata/change-proposals").glob("CP-*.md"))
+    for path in sources:
+        if not path.is_file():
+            continue
+        for unit in sentences(read(path)):
+            lowered = normalize(unit)
+            if all(quote_in_text(quote, unit) for quote in quotes) and any(
+                marker in lowered for marker in RESOLUTION_MARKERS
+            ):
+                return {
+                    "pass": True,
+                    "evidence": f"{path.name}: {unit[:180]}",
+                }
+    return {"pass": False, "evidence": ""}
 
 
 def issue_check(issue: dict, report: str) -> dict:
@@ -549,6 +608,14 @@ def check_issues(answer_key: dict, planning: Path) -> list[dict]:
         if not isinstance(issue, dict) or not issue.get("id"):
             continue
         result = issue_check(issue, report)
+        if not result["pass"] and issue.get("kind") == "contradiction":
+            resolved = contradiction_resolution(issue, planning)
+            if resolved["pass"]:
+                result = {
+                    "pass": True,
+                    "evidence": resolved["evidence"],
+                    "finding": "resolved",
+                }
         checks.append(
             {
                 "id": f"I-{issue['id']}",
@@ -562,12 +629,28 @@ def check_issues(answer_key: dict, planning: Path) -> list[dict]:
     return checks
 
 
+def marker_for_issue(body: str, kind: str, issue: dict) -> bool:
+    """Kind words, plus the answer key's own domain vocabulary."""
+    markers = list(KIND_MARKERS.get(kind, ()))
+    extra = issue.get("stage_markers")
+    if isinstance(extra, list):
+        markers.extend(str(item) for item in extra if str(item).strip())
+    if not markers:
+        return True
+    for marker in markers:
+        if "|" in marker or " " in marker:
+            if quote_in_text(marker, body):
+                return True
+        elif marker in body:
+            return True
+    return False
+
+
 def stage_issue_check(issue: dict, planning: Path) -> dict:
     """Look for a seeded issue in the per-stage verification records."""
     quotes = issue_quotes(issue)
     anchors = anchors_for(" ".join(quotes), limit=6)
     kind = str(issue.get("kind", ""))
-    markers = KIND_MARKERS.get(kind, ())
     contradiction = kind == "contradiction"
     for path in sorted((planning / "metadata/verification").rglob("*.md")):
         text = read(path)
@@ -581,7 +664,7 @@ def stage_issue_check(issue: dict, planning: Path) -> dict:
                 any(quote_in_text(quote, text) for quote in quotes) if quotes else True
             )
         anchor_hits = sum(1 for anchor in anchors if contains_anchor(body, anchor))
-        kind_ok = not markers or any(marker in body for marker in markers)
+        kind_ok = marker_for_issue(body, kind, issue)
         if quotes and quotes_ok and kind_ok:
             return {
                 "pass": True,
