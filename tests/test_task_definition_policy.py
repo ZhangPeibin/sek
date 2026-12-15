@@ -164,6 +164,28 @@ def test_unmatched_question_accepts_the_recommended_option(tmp_path: Path) -> No
     assert action.note == "question-recommended"
 
 
+def test_follow_up_reusing_a_settled_fact_accepts_the_recommendation(
+    tmp_path: Path,
+) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    first = form_screen(
+        "How long until a session is idle?",
+        ["15 minutes idle, 7 days absolute. (Recommended)", "30 minutes"],
+    )
+    assert ask(bench, first, state="form", at=10.0) is not None
+    follow_up = form_screen(
+        "Should an idle session also warn the user first?",
+        ["Warn before expiry (Recommended)", "No warning"],
+    )
+    action = ask(bench, follow_up, state="form", at=40.0)
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-recommended"
+
+
 def test_echoed_question_without_a_form_is_ignored(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)

@@ -269,6 +269,8 @@ class TaskDefinitionBench:
         self._invalid_done = False
         self._questions: list[dict[str, object]] = []
         self._seen_questions: set[str] = set()
+        self._facts_answered: set[str] = set()
+        self._answered_prompts: set[str] = set()
         self._approved: set[str] = set()
         self._approval_attempts: dict[str, int] = {}
 
@@ -392,9 +394,20 @@ class TaskDefinitionBench:
             return None
 
         fact = self._match_answer(lowered)
+        prompt_key = re.sub(r"\s+", " ", prompt).strip().lower()
+        if (
+            fact is not None
+            and str(fact["fact_id"]) in self._facts_answered
+            and prompt_key not in self._answered_prompts
+        ):
+            # The fact is settled; a follow-up that reuses its words is a new
+            # question about an undecided detail, so take the recommendation.
+            fact = None
         if fact is None:
             self._record_question(prompt, "", "", False)
-            return self._form_select(first, "question-recommended", editing)
+            return self._form_select(
+                self._recommended_index(options), "question-recommended", editing
+            )
 
         fact_id = str(fact["fact_id"])
         reply = str(fact["reply"])
@@ -438,6 +451,13 @@ class TaskDefinitionBench:
                 index = number
                 break
         return self._form_select(index, kind, False)
+
+    @staticmethod
+    def _recommended_index(options: list[tuple[int, str]]) -> int:
+        for number, text in options:
+            if "recommended" in text.lower():
+                return number
+        return options[0][0] if options else 1
 
     @staticmethod
     def _form_select(index: int, kind: str, editing: bool) -> Action:
@@ -559,6 +579,9 @@ class TaskDefinitionBench:
         key = re.sub(r"\s+", " ", text).strip().lower()
         if not key or key in {"┃", "#", "questions"}:
             return
+        if fact_id and answered:
+            self._facts_answered.add(fact_id)
+            self._answered_prompts.add(key)
         if key in self._seen_questions:
             return
         self._seen_questions.add(key)
