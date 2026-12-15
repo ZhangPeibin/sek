@@ -113,21 +113,22 @@ is a multi-hour job, and the case budgets need a review before one.
 4. Wait for the input box, then type the case prompt.
 5. Loop:
    - read the screen with `capture-pane`;
-   - if a question form is open, answer it from the answer key: pick the option
+   - if a question panel is open, answer it from the answer key: pick the option
      that states the answer value, or choose the free-text option and type the
-     value; an unknown question accepts the recommended option. The `# Questions`
-     echo in the transcript after a form closes is not answered again;
+     value; an unknown question accepts the recommended option. An approval
+     panel is answered only after that gate's artifacts and verification
+     records exist. A transcript echo of a closed question has no panel footer
+     and is ignored;
    - if a permission prompt is open, press Enter to allow once;
-   - if an approval request is open and the gate's artifacts and verification
-     records exist, approve;
+   - the scripted user never types into the chat composer;
    - stop when `checks/protocol.py` passes. A candidate `done` that does not
      resolve is retried for 120 seconds, then reported as `invalid-done`.
 6. Copy the workspace, the screen log, and a summary into the report directory.
 
 The drive loop lives in `benchmark/kit/`. It knows about tmux, budgets, quiet
 screens, and recording, and nothing about this workflow. Everything that names
-the workflow (the done contract, the `# Questions` format, the approval gate,
-the answer script) lives in `bench.py`.
+the workflow (the done contract, the question panel, the approval gate, the
+answer script) lives in `bench.py`.
 
 ## Termination
 

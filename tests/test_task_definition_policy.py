@@ -9,20 +9,29 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 sys.path.insert(0, str(ROOT / "benchmark/task-definition"))
 
-from bench import APPROVAL, TaskDefinitionBench  # noqa: E402
+from bench import TaskDefinitionBench, form_panel  # noqa: E402
 from kit.runner import Counts  # noqa: E402
 from kit.turn import Turn  # noqa: E402
-from task_definition_helpers import ANSWER_KEY, build_run  # noqa: E402
+from task_definition_helpers import build_run  # noqa: E402
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures/task_definition"
 
 
-def make_bench(tmp_path: Path) -> TaskDefinitionBench:
+def fixture(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def make_bench(tmp_path: Path, answer_key: dict | None = None) -> TaskDefinitionBench:
     case = tmp_path / "case"
     case.mkdir(exist_ok=True)
     (case / "case.json").write_text(
         json.dumps({"id": "demo", "prompt": "prompt.md", "model": "pinned/model"}),
         encoding="utf-8",
     )
-    (case / "answer-key.json").write_text(json.dumps(ANSWER_KEY), encoding="utf-8")
+    (case / "answer-key.json").write_text(
+        json.dumps(answer_key or {"facts": []}),
+        encoding="utf-8",
+    )
     return TaskDefinitionBench(case_dir=case)
 
 
@@ -42,14 +51,14 @@ def turn(
 def ask(
     bench: TaskDefinitionBench,
     screen: str,
-    state: str = "reply",
+    state: str = "form",
     at: float = 10.0,
 ):
     bench.act(turn(screen, state=state, elapsed=at))
     return bench.act(turn(screen, state=state, elapsed=at + 10.0))
 
 
-def form_screen(prompt: str, options: list[str], *, editing: bool = False) -> str:
+def panel_screen(prompt: str, options: list[str], *, editing: bool = False) -> str:
     lines = ["  ┃  Questions", "  ┃", f"  ┃  {prompt}", "  ┃"]
     for number, text in enumerate(options, 1):
         lines.append(f"  ┃  {number}. {text}")
@@ -61,6 +70,30 @@ def form_screen(prompt: str, options: list[str], *, editing: bool = False) -> st
     )
     lines.append(f"  ┃  {footer}")
     return "\n".join(lines)
+
+
+def test_real_fixtures_parse_into_panels() -> None:
+    select = form_panel(fixture("question_select.txt"))
+    assert select is not None
+    assert select["prompt"].startswith("When should an accepted event's retry window start?")
+    assert select["editing"] is False
+    assert len(select["options"]) == 3
+    assert select["options"][0][1] == "From acceptance (Recommended)"
+    assert select["options"][2][1] == "Type your own answer"
+
+    edit = form_panel(fixture("question_edit.txt"))
+    assert edit is not None
+    assert edit["editing"] is True
+    assert edit["prompt"].startswith("The requirement brief is verified")
+    assert edit["options"][0][1] == "Explicit page acknowledgement (Recommended)"
+
+    free = form_panel(fixture("question_free_text.txt"))
+    assert free is not None
+    assert free["editing"] is False
+    assert free["options"] == [(1, "Type your own answer")]
+
+    assert form_panel(fixture("transcript_echo.txt")) is None
+    assert form_panel(fixture("home_splash.txt")) is None
 
 
 def test_done_requires_the_protocol_contract(tmp_path: Path) -> None:
@@ -82,139 +115,189 @@ def test_idle_screen_is_not_an_approval(tmp_path: Path) -> None:
     assert bench.act(turn("Build · model\nctrl+p commands", elapsed=30.0)) is None
 
 
-def test_prose_approval_is_detected_after_the_artifacts_exist(tmp_path: Path) -> None:
+def test_transcript_echo_is_ignored(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = "Approval: Requirement\nThis one approval covers the brief. Say yes."
-    action = bench.act(turn(screen, elapsed=10.0, quiet=4.0))
-    assert action is not None
-    assert action.value == APPROVAL
-    assert bench.act(turn(screen, elapsed=20.0, quiet=4.0)) is None
+    assert ask(bench, fixture("transcript_echo.txt"), state="reply") is None
+    assert bench.summary(Counts(texts=0, keys=0))["questions"] == []
 
 
-def test_form_question_types_the_answer_key_value_and_records_it(tmp_path: Path) -> None:
+def test_real_select_panel_accepts_the_recommended_option(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    prompt = "How long until a session is idle?"
-    select = form_screen(prompt, ["30 minutes (Recommended)", "Type your own answer"])
-    action = ask(bench, select, state="form", at=10.0)
-    assert action is not None
-    assert action.kind == "keys"
-    assert action.value == "Down,Enter"
-
-    edit = form_screen(
-        prompt, ["30 minutes (Recommended)", "Type your own answer"], editing=True
-    )
-    action = ask(bench, edit, state="form", at=40.0)
-    assert action is not None
-    assert action.kind == "text"
-    assert action.value == "15 minutes idle, 7 days absolute."
-    questions = bench.summary(Counts(texts=1, keys=1))["questions"]
-    assert questions[0]["fact_id"] == "idle-timeout"
-    assert questions[0]["answered"] is True
-
-
-def test_form_question_matching_an_option_selects_it(tmp_path: Path) -> None:
-    bench = make_bench(tmp_path)
-    _, workspace = build_run(tmp_path)
-    bench.done(workspace)
-    screen = form_screen(
-        "How long until a session is idle?",
-        ["15 minutes idle, 7 days absolute. (Recommended)", "30 minutes"],
-    )
-    action = ask(bench, screen, state="form")
-    assert action is not None
-    assert action.kind == "key"
-    assert action.value == "Enter"
-    questions = bench.summary(Counts(texts=0, keys=1))["questions"]
-    assert questions[0]["fact_id"] == "idle-timeout"
-    assert questions[0]["answered"] is True
-
-
-def test_form_question_without_the_value_is_marked_unanswered(tmp_path: Path) -> None:
-    bench = make_bench(tmp_path)
-    _, workspace = build_run(tmp_path)
-    bench.done(workspace)
-    screen = form_screen(
-        "How long until a session is idle?",
-        ["30 minutes (Recommended)", "1 hour"],
-    )
-    action = ask(bench, screen, state="form")
-    assert action is not None
-    assert action.kind == "key"
-    assert action.note == "question-unmatched"
-    questions = bench.summary(Counts(texts=0, keys=1))["questions"]
-    assert questions[0]["answered"] is False
-
-
-def test_unmatched_question_accepts_the_recommended_option(tmp_path: Path) -> None:
-    bench = make_bench(tmp_path)
-    _, workspace = build_run(tmp_path)
-    bench.done(workspace)
-    screen = form_screen(
-        "May the Specs use these test seams?",
-        ["Use these seams (Recommended)", "Name another seam"],
-    )
-    action = ask(bench, screen, state="form")
+    action = ask(bench, fixture("question_select.txt"))
     assert action is not None
     assert action.kind == "key"
     assert action.value == "Enter"
     assert action.note == "question-recommended"
+    questions = bench.summary(Counts(texts=0, keys=1))["questions"]
+    assert questions[0]["fact_id"] == ""
+    assert questions[0]["answered"] is False
+
+
+def test_real_select_panel_matches_the_first_answer_option(tmp_path: Path) -> None:
+    key = {
+        "facts": [
+            {
+                "id": "retry-window",
+                "question_matches": ["retry window"],
+                "answer": "From acceptance",
+            }
+        ]
+    }
+    bench = make_bench(tmp_path, key)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    action = ask(bench, fixture("question_select.txt"))
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-form"
+    item = bench.summary(Counts(texts=0, keys=1))["questions"][0]
+    assert item["fact_id"] == "retry-window"
+    assert item["answered"] is True
+    assert item["reply"] == "From acceptance (Recommended)"
+
+
+def test_real_select_panel_arrows_to_a_later_answer_option(tmp_path: Path) -> None:
+    key = {
+        "facts": [
+            {
+                "id": "retry-window",
+                "question_matches": ["retry window"],
+                "answer": "From provider event time",
+            }
+        ]
+    }
+    bench = make_bench(tmp_path, key)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    action = ask(bench, fixture("question_select.txt"))
+    assert action is not None
+    assert action.kind == "keys"
+    assert action.value == "Down,Enter"
+    assert action.note == "question-form"
+    item = bench.summary(Counts(texts=0, keys=1))["questions"][0]
+    assert item["answered"] is True
+    assert item["reply"] == "From provider event time"
+
+
+def test_free_text_panel_opens_custom_answer_then_types_it(tmp_path: Path) -> None:
+    key = {
+        "facts": [
+            {
+                "id": "idle-timeout",
+                "question_matches": ["idle"],
+                "answer": "15 minutes idle, 7 days absolute.",
+            }
+        ]
+    }
+    bench = make_bench(tmp_path, key)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    action = ask(bench, fixture("question_free_text.txt"), at=10.0)
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-form"
+
+    editing = fixture("question_free_text.txt").replace(
+        "↑↓ select  enter submit  esc dismiss", "enter submit  esc close"
+    )
+    action = ask(bench, editing, at=40.0)
+    assert action is not None
+    assert action.kind == "text"
+    assert action.value == "15 minutes idle, 7 days absolute."
+    item = bench.summary(Counts(texts=1, keys=1))["questions"][0]
+    assert item["fact_id"] == "idle-timeout"
+    assert item["answered"] is True
+
+
+def test_real_edit_panel_types_the_answer_key_value(tmp_path: Path) -> None:
+    key = {
+        "facts": [
+            {
+                "id": "acknowledgement",
+                "question_matches": ["acknowledg"],
+                "answer": "Use an explicit Acknowledge action on the page itself.",
+            }
+        ]
+    }
+    bench = make_bench(tmp_path, key)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    action = ask(bench, fixture("question_edit.txt"))
+    assert action is not None
+    assert action.kind == "text"
+    assert action.value == "Use an explicit Acknowledge action on the page itself."
+    item = bench.summary(Counts(texts=1, keys=0))["questions"][0]
+    assert item["fact_id"] == "acknowledgement"
+    assert item["answered"] is True
 
 
 def test_follow_up_reusing_a_settled_fact_accepts_the_recommendation(
     tmp_path: Path,
 ) -> None:
-    bench = make_bench(tmp_path)
+    key = {
+        "facts": [
+            {
+                "id": "idle-timeout",
+                "question_matches": ["idle"],
+                "answer": "15 minutes idle, 7 days absolute.",
+            }
+        ]
+    }
+    bench = make_bench(tmp_path, key)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    first = form_screen(
+    first = panel_screen(
         "How long until a session is idle?",
         ["15 minutes idle, 7 days absolute. (Recommended)", "30 minutes"],
     )
-    assert ask(bench, first, state="form", at=10.0) is not None
-    follow_up = form_screen(
+    assert ask(bench, first, at=10.0) is not None
+    follow_up = panel_screen(
         "Should an idle session also warn the user first?",
         ["Warn before expiry (Recommended)", "No warning"],
     )
-    action = ask(bench, follow_up, state="form", at=40.0)
+    action = ask(bench, follow_up, at=40.0)
     assert action is not None
     assert action.kind == "key"
     assert action.value == "Enter"
     assert action.note == "question-recommended"
 
 
-def test_echoed_question_without_a_form_is_ignored(tmp_path: Path) -> None:
+def test_question_about_a_change_proposal_is_not_an_approval(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = (
-        "  ┃  # Questions\n"
-        "  ┃\n"
-        "  ┃  How long until a session is idle?\n"
-        "  ┃  30 minutes (Recommended)\n"
+    screen = panel_screen(
+        "Should I adopt these defaults through a change proposal and update the plan?",
+        ["Adopt the defaults (Recommended)", "Keep the questions open"],
     )
-    assert ask(bench, screen) is None
-    assert bench.summary(Counts(texts=0, keys=0))["questions"] == []
+    action = ask(bench, screen)
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Enter"
+    assert action.note == "question-recommended"
 
 
-def test_approval_form_needs_artifacts_on_disk(tmp_path: Path) -> None:
+def test_approval_form_needs_gate_artifacts(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     empty = tmp_path / "empty"
     empty.mkdir()
     bench.done(empty)
-    screen = form_screen(
+    screen = panel_screen(
         "Do you approve the Requirement brief as written?",
         ["Approve requirement (Recommended)", "Request changes"],
     )
-    assert ask(bench, screen, state="form") is None
+    assert ask(bench, screen) is None
 
     _, workspace = build_run(tmp_path / "valid")
     bench = make_bench(tmp_path / "valid")
     bench.done(workspace)
-    action = ask(bench, screen, state="form", at=40.0)
+    action = ask(bench, screen, at=40.0)
     assert action is not None
     assert action.kind == "key"
     assert action.value == "Enter"
@@ -225,43 +308,45 @@ def test_approval_form_selects_a_non_first_approve_option(tmp_path: Path) -> Non
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
     bench.done(workspace)
-    screen = form_screen(
+    screen = panel_screen(
         "Do you approve the Plan as written?",
         ["Request changes", "Approve plan"],
     )
-    action = ask(bench, screen, state="form")
+    action = ask(bench, screen)
     assert action is not None
     assert action.kind == "keys"
     assert action.value == "Down,Enter"
     assert action.note == "approval"
 
 
+def test_change_proposal_form_needs_the_draft_file(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = panel_screen(
+        "Final Check confirmed a finding. Do you approve CP-001?",
+        ["Approve CP-001", "Decline CP-001"],
+    )
+    assert ask(bench, screen) is None
+
+
 def test_change_proposal_form_gets_a_specific_approval(tmp_path: Path) -> None:
     bench = make_bench(tmp_path)
     _, workspace = build_run(tmp_path)
+    planning = workspace / ".sek/planning/demo"
+    proposals = planning / "metadata/change-proposals"
+    proposals.mkdir(parents=True, exist_ok=True)
+    (proposals / "CP-001.md").write_text("# CP-001: wording\n", encoding="utf-8")
     bench.done(workspace)
-    screen = form_screen(
-        "Approve Change Proposal CP-001?",
-        ["Approve (Recommended)", "Decline"],
+    screen = panel_screen(
+        "Final Check confirmed a finding. Do you approve CP-001?",
+        ["Approve CP-001", "Decline CP-001"],
     )
-    action = ask(bench, screen, state="form")
-    assert action is not None
-    assert action.note == "change-proposal"
-
-
-def test_question_about_a_change_proposal_is_not_an_approval(tmp_path: Path) -> None:
-    bench = make_bench(tmp_path)
-    _, workspace = build_run(tmp_path)
-    bench.done(workspace)
-    screen = form_screen(
-        "Should I adopt these defaults through a change proposal and update the plan?",
-        ["Adopt the defaults (Recommended)", "Keep the questions open"],
-    )
-    action = ask(bench, screen, state="form")
+    action = ask(bench, screen)
     assert action is not None
     assert action.kind == "key"
     assert action.value == "Enter"
-    assert action.note == "question-recommended"
+    assert action.note == "change-proposal"
 
 
 def test_quota_in_agent_output_is_ignored(tmp_path: Path) -> None:

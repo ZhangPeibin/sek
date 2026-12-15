@@ -1,0 +1,39 @@
+ ? Payment webhook ingestion and +
+  ┃  Approved. Record my exact words: "Approved, continue." Continue with the next step.
+  ┃
+
+     + 1 command, 2 edits, 5 thoughts, 2 reads, 1 tool
+
+  ┃
+  ┃  Approved. Record my exact words: "Approved, continue." Continue with the next step.
+  ┃
+
+     + 2 thoughts, 1 tool
+
+     The requirement approval is recorded with your exact words, and the code plan is drafted. A fresh verifier is
+     checking it now.
+
+     Build · DeepSeek V4.1 Flash 1214 · 1m 12s · 116.6 tok/s
+
+     ↳ General finished · Verify code plan
+
+     + 1 command, 3 thoughts, 3 reads
+
+     → Asked 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  When should an accepted event's retry window start? Provider retries are measured from the provider's first
+  ┃  attempt, but an event can reach us late in that window.
+  ┃
+  ┃  1. From acceptance (Recommended)
+  ┃     Give every accepted event one full configured window of service-side retries from when we store it. A late
+  ┃     arrival still gets a full window; an event may be retried longer than the provider would have.
+  ┃  2. From provider event time
+  ┃     Use the provider's event time plus its retry window. A late arrival gets only the remaining time before the
+  ┃     same deadline the provider uses.
+  ┃  3. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃
