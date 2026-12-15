@@ -110,9 +110,9 @@ def run(
             # On a cold start the welcome screen can swallow the Enter. A
             # submitted prompt switches the status line to the busy marker.
             for _ in range(3):
-                deadline = time.monotonic() + 5.0
+                wait_until = time.monotonic() + 5.0
                 submitted = False
-                while time.monotonic() < deadline:
+                while time.monotonic() < wait_until:
                     time.sleep(POLL_SECONDS)
                     if tui.interrupted(normalize(tui.capture())):
                         submitted = True
