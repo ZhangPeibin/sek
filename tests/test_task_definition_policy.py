@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 sys.path.insert(0, str(ROOT / "benchmark/task-definition"))
 
-from bench import TaskDefinitionBench, form_panel  # noqa: E402
+from bench import APPROVAL, TaskDefinitionBench, form_panel  # noqa: E402
 from kit.runner import Counts  # noqa: E402
 from kit.turn import Turn  # noqa: E402
 from task_definition_helpers import build_run  # noqa: E402
@@ -347,6 +347,27 @@ def test_change_proposal_form_gets_a_specific_approval(tmp_path: Path) -> None:
     assert action.kind == "key"
     assert action.value == "Enter"
     assert action.note == "change-proposal"
+
+
+def test_prose_approval_is_answered_after_gate_artifacts_exist(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    bench.done(empty)
+    screen = (
+        "Approval: Requirement\n"
+        "This one approval covers the brief. Say yes to approve, or tell me what to change."
+    )
+    assert bench.act(turn(screen, state="reply", elapsed=10.0, quiet=4.0)) is None
+
+    _, workspace = build_run(tmp_path / "valid")
+    bench = make_bench(tmp_path / "valid")
+    bench.done(workspace)
+    action = bench.act(turn(screen, state="reply", elapsed=10.0, quiet=4.0))
+    assert action is not None
+    assert action.kind == "text"
+    assert action.value == APPROVAL
+    assert action.note == "approval"
 
 
 def test_quota_in_agent_output_is_ignored(tmp_path: Path) -> None:

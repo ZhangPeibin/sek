@@ -6,6 +6,7 @@ what a finished workflow looks like; the benchmark's `Bench` decides that.
 
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 import time
@@ -22,10 +23,16 @@ from .turn import Action, Turn
 
 
 STALL_SECONDS = 900.0
+SPINNER_RE = re.compile(r"[\u2800-\u28ff\u25a0-\u25ff\u2590-\u259f]")
 
 
 class RunError(RuntimeError):
     pass
+
+
+def _stable_screen(screen: str) -> str:
+    """The screen without spinner frames, so animation alone is not progress."""
+    return SPINNER_RE.sub("", screen)
 
 
 def _latest_mtime(root: Path) -> float:
@@ -122,6 +129,7 @@ def run(
                 tui.send_key("Enter")
 
             previous = normalize(tui.capture())
+            previous_stable = _stable_screen(previous)
             changed_at = time.monotonic()
             last_logged = changed_at
             active_at = changed_at
@@ -142,6 +150,9 @@ def run(
                 changed = screen != previous
                 if changed:
                     changed_at = now
+                stable = _stable_screen(screen)
+                if stable != previous_stable:
+                    previous_stable = stable
                     active_at = now
                 newest = _latest_mtime(workspace)
                 if newest > last_file_mtime:

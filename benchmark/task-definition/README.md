@@ -120,7 +120,9 @@ is a multi-hour job, and the case budgets need a review before one.
      records exist. A transcript echo of a closed question has no panel footer
      and is ignored;
    - if a permission prompt is open, press Enter to allow once;
-   - the scripted user never types into the chat composer;
+   - if the skill prints its prose approval prompt and that gate's artifacts
+     and verification records exist, answer with the approval words; no other
+     chat text is typed;
    - stop when `checks/protocol.py` passes. A candidate `done` that does not
      resolve is retried for 120 seconds, then reported as `invalid-done`.
 6. Copy the workspace, the screen log, and a summary into the report directory.

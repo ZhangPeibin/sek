@@ -1,10 +1,11 @@
 """Task-definition v3 scripted user policy for the shared TUI harness.
 
-The v3 skill routes every user interaction through the OpenCode question
-tool: business decisions and approvals both arrive as question panels. The
-scripted user acts only on real controls, an open question panel or a
-permission prompt, and never types into the chat composer. A closed
-question's transcript echo therefore cannot be mistaken for an open panel.
+The v3 skill asks business decisions through the OpenCode question tool and
+may ask approvals either as question panels or as its documented prose prompt
+("Say yes to approve"). The scripted user answers a question panel, presses
+Enter on a permission prompt, and answers the prose approval prompt with the
+recorded approval words once that gate's artifacts are ready. A closed
+question's transcript echo has no panel footer and is ignored.
 
 Gate readiness and completion come from the workspace contract in
 ``checks.protocol``, the same definition the grader reads.
@@ -42,6 +43,11 @@ except ImportError:  # loaded as a top-level module
 
 SKILL_PATH = Path.home() / ".agents/skills/task-definition"
 REPO_SKILL = Path(__file__).resolve().parents[2] / "skills/task-definition"
+
+APPROVAL = (
+    'Approved. Record my exact words: "Approved, continue." Continue with the '
+    "next step."
+)
 
 CHANGE_PROPOSALS = ".sek/planning/*/metadata/change-proposals/CP-*.md"
 ACTION_COOLDOWN = 2.0
@@ -137,6 +143,18 @@ def is_approval_panel(prompt: str, options: list[tuple[int, str]]) -> bool:
 def is_change_proposal(prompt: str) -> bool:
     lowered = prompt.lower()
     return any(marker in lowered for marker in CHANGE_MARKERS)
+
+
+def approval_request(screen: str) -> bool:
+    """The skill's prose approval prompt, outside the bordered question box."""
+    lines = [line for line in screen.splitlines() if "┃" not in line]
+    tail = "\n".join(lines).lower()
+    if "approval" not in tail:
+        return False
+    return any(
+        marker in tail
+        for marker in ("say yes", "approve", "ready for review", "review report")
+    )
 
 
 def tree_hash(root: Path) -> str:
@@ -274,9 +292,28 @@ class TaskDefinitionBench:
                 return Action("key", "Enter", "form")
             return None
 
+        if (
+            approval_request(turn.screen)
+            and turn.quiet_for >= QUESTION_QUIET
+            and now - self._last_action >= ACTION_COOLDOWN
+        ):
+            gate = self._gate_for(turn.screen.lower())
+            if self._gate_ready(gate):
+                return self._approve_prose(gate, turn)
+
         # No open control. A transcript question echo and an idle screen are
-        # both left alone; the skill asks through the question tool.
+        # both left alone; the skill asks questions through the question tool.
         return None
+
+    def _approve_prose(self, gate: str, turn: Turn) -> Action | None:
+        planning = find_planning(self._workspace) if self._workspace else None
+        key = f"prose:{gate}:{self._approval_key(planning)}"
+        attempts = self._approval_attempts.get(key, 0)
+        if attempts >= MAX_ATTEMPTS:
+            return None
+        self._approval_attempts[key] = attempts + 1
+        self._last_action = turn.elapsed
+        return Action("text", APPROVAL, "approval")
 
     def _drive_panel(self, turn: Turn, panel: dict[str, object]) -> Action | None:
         prompt = str(panel["prompt"])

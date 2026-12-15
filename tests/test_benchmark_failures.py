@@ -131,6 +131,24 @@ class _StaticSession:
         pass
 
 
+class _SpinnerSession(_StaticSession):
+    frame = 0
+
+    def capture(self):
+        frames = "⠋⠙⠹⠸⠼⠴⠦⠧"
+        char = frames[_SpinnerSession.frame % len(frames)]
+        _SpinnerSession.frame += 1
+        return f"{char} Build · test\nctrl+p commands"
+
+
+def test_spinner_animation_alone_does_not_prevent_stall(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(runner, "Session", _SpinnerSession)
+    outcome = runner.run(
+        _case(budget=5), _SilentBench(), stall_seconds=0.3
+    )
+    assert outcome.reason == "stalled"
+
+
 def test_quiet_screen_ends_as_stalled(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(runner, "Session", _StaticSession)
     outcome = runner.run(
