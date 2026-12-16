@@ -24,6 +24,37 @@ from .turn import Action, Turn
 
 STALL_SECONDS = 900.0
 SPINNER_RE = re.compile(r"[\u2800-\u28ff\u25a0-\u25ff\u2590-\u259f]")
+MENTION_RE = re.compile(r"^(@[a-z0-9][a-z0-9-]*)\s+(.*)$", re.DOTALL)
+
+
+def _submit_prompt(tui: Session, prompt: str) -> None:
+    """Type the prompt, accepting a leading @skill mention from the popup.
+
+    Plain text `@name` is not a skill invocation in the TUI: the popup entry
+    must be accepted with Enter, which attaches the skill to the message.
+    """
+    match = MENTION_RE.match(prompt)
+    if match is None:
+        tui.send_text(prompt)
+        tui.send_key("Enter")
+        return
+    mention, rest = match.group(1), match.group(2)
+    tui.send_text(mention)
+    typed = False
+    wait_until = time.monotonic() + 5.0
+    while time.monotonic() < wait_until:
+        time.sleep(POLL_SECONDS)
+        if re.search(r"\bskill\b", tui.capture()):
+            typed = True
+            break
+    if not typed:
+        tui.send_text(" " + rest)
+        tui.send_key("Enter")
+        return
+    tui.send_key("Enter")
+    time.sleep(POLL_SECONDS)
+    tui.send_text(rest)
+    tui.send_key("Enter")
 
 
 class RunError(RuntimeError):
@@ -111,8 +142,7 @@ def run(
         else:
             model_line = tui.model_line()
             tui.wait_stable(quiet=2.0, timeout=30.0)
-            tui.send_text(case.prompt)
-            tui.send_key("Enter")
+            _submit_prompt(tui, case.prompt)
             recorder.event(0.0, "[user] " + " ".join(case.prompt.split()))
             # On a cold start the welcome screen can swallow the Enter. A
             # submitted prompt switches the status line to the busy marker.

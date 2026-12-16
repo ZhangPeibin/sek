@@ -110,7 +110,9 @@ is a multi-hour job, and the case budgets need a review before one.
 1. Copy the case fixture into a temporary workspace.
 2. Put the skill in the workspace (`--skill local`) or deny it (`--arm off`).
 3. Start `opencode` there in a detached tmux session.
-4. Wait for the input box, then type the case prompt.
+4. Wait for the input box, then type the case prompt. A leading
+   `@skill-id` is accepted from the autocomplete popup before the rest of the
+   prompt is typed, so the skill is actually attached to the message.
 5. Loop:
    - read the screen with `capture-pane`;
    - if a question panel is open, answer it from the answer key: pick the option

@@ -77,6 +77,11 @@ skill change.
   gate and blocked on a missing Final Check report, deadlocking the run.
 - A cold-start welcome screen swallowed the submitted prompt Enter.
 - A clipped approval panel lost its footer and options off screen.
+- The leading `@task-definition` was typed as plain text, so the TUI never
+  attached the skill from its mention popup. Some runs only worked because
+  the model looked up `.opencode/skills/task-definition/SKILL.md` by itself;
+  others answered without the workflow. The runner now accepts the mention
+  from the popup before typing the rest of the prompt.
 - `stalled` never fired while the spinner glyph animated on an otherwise
   unchanged screen.
 - The first rewrite dropped the skill's prose approval prompt, which one
