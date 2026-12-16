@@ -51,6 +51,7 @@ Both complete runs used the rewritten policy and the fixed runner.
 | 6 | `oncall-notify` | `done` | 1681s | pass | 11/18 |
 | 10 | `ingest-retry` | `done` | 2299s | pass | 13/22 |
 | 12 | `clean-version-flag` | `done` | 473s | pass | 9/9 |
+| 13 | `auth-session-expiry` | `done` | 1902s | pass | 16/22 |
 
 Dimension results:
 
@@ -73,6 +74,13 @@ on 10 questions, and passed all 9 clean checks including no false blocking
 finding. It ran after the runner learned to accept the leading
 `@task-definition` mention from the TUI popup; before that fix the skill was
 attached only when the model looked it up on its own.
+`auth-session-expiry` used 15 panel actions, typed all three fact answers
+(`idle-timeout`, `refresh-rotation`, `revoke-latency`), approved Change
+Proposals during Final Check, and passed 16/22 with all three facts and all
+three question checks. Its 1902s is 860s faster than the 2026-12-14 run.
+
+All other case budgets were raised with the same rule: 1200 seconds per
+Feature plus 1200, from 4800s for three Features to 7200s for five.
 
 ## Failures found during the rounds
 

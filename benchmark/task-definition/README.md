@@ -100,10 +100,10 @@ gitignored except for the batch `summary.json` you copy into
 `model_id` from `case.json`, the arm, the questions the user answered, and
 whether the state file was invalid.
 
-The three-gate flow is slower than the old two-stage flow. The clean
-`clean-version-flag` case took 987s with a 2400s budget; the 3-feature
-`auth-session-expiry` case took 2460s with a 3600s budget. A full 19-case batch
-is a multi-hour job, and the case budgets need a review before one.
+The three-gate flow is slower than the old two-stage flow. Measured completed
+runs take 473s for one Feature, 1681s for two, 1902s for three, and 2299s for
+four. Each case budget is 1200 seconds per Feature plus 1200, from 2400s for
+one Feature to 7200s for five. A full 19-case batch is a multi-hour job.
 
 ## How a run works
 
