@@ -54,9 +54,12 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 - Code style rules: `team/code-style.md`.
 - `tools/lint/check_rules.py` and `.github/workflows/rules-lint.yml`: an objective check for file names, headings, required sections, relative links, and the mandatory-file reference, run on every pull request.
 - `tools/lint/check_rules.py` fails when a `skills/*/` directory is not named in `README.md`, so a skill cannot ship undocumented.
+- `docs/verification/2026-12-16-task-definition-benchmark-rewrite.md`: the v3 task-definition harness rewrite and the first two complete seeded runs, `oncall-notify` (1681s, 11/18) and `ingest-retry` (2299s, 13/22), both `done` with protocol pass.
 
 ### Fixed
 
+- The task-definition scripted user answers question tool panels through their options or free-text mode, reads clipped panels without a visible footer, answers the skill's prose approval prompt with the approved words, and refuses stage and Change Proposal approvals until the gate drafts exist. The runner confirms the prompt started the session, ignores spinner animation when detecting stalls, and ends silent runs as `stalled` after 900s.
+- The task-definition grader credits contradictions resolved in the brief or a Change Proposal, reads answer-key `stage_markers` for `stage-issue`, and folds duration synonyms such as `one week` and `7-day`.
 - The task-definition benchmark grades facts with their numbers and units, requires issues to land in a finding, reads questions from the harness transcript, and reports clean cases as `n/a`. The summary is schema 2 with pass counts and Wilson intervals per dimension; it no longer averages facts and issues into one score or turns a clean case into `0.0`.
 - The scripted user no longer approves a quiet screen. It answers a question with the answer key's value and approves only after the stage's artifacts exist, so the benchmark stops pre-authorising the decisions it measures.
 - `pyyaml` is a dev dependency, so `uv sync --extra dev` installs the grader's parser.
@@ -79,6 +82,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Changed
 
+- `benchmark/task-definition/bench.py` is rewritten around the v3 skill's real controls: question panels, permission prompts, stage approval gates, and Change Proposal drafts. Policy tests use screen fixtures captured from real OpenCode runs. `oncall-notify` and `ingest-retry` budgets are 3600s and 6000s.
 - `task-definition` is user-invoked only: `SKILL.md` sets `disable-model-invocation: true`, the description states what the skill does instead of when to trigger it, the `## When to start` section and the `AGENTS.md` trigger are removed, and the trigger benchmark is dropped.
 - `skills/task-definition/SKILL.md` is restructured into Read order, Workspace, Process, and Rules. The producing-stage loop points to `verify/protocol.md` and `approval-record.md` instead of repeating their rules. Publishing moves to `to-check.md`, the no-code rule moves to `to-spec.md` and `to-ticket.md`, and the verdict-disagreement rule moves to `verify/protocol.md`.
 - `skills/task-definition/` references are trimmed to one source per rule: stage references drop duplicated Gate sections and point to verify guides, verify guides share `verify/protocol.md`, `reviewers.md` and `synthesizer.md` drop repeated sections, `approval-record.md` keeps one approval entry example, and `change-proposal.md` points to it for state invalidation instead of repeating it. `slice` is removed from `workflow.yaml`; each stage reference states its own verifier count.
