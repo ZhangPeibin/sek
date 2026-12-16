@@ -50,6 +50,7 @@ Both complete runs used the rewritten policy and the fixed runner.
 |---|---|---|---:|---|---:|
 | 6 | `oncall-notify` | `done` | 1681s | pass | 11/18 |
 | 10 | `ingest-retry` | `done` | 2299s | pass | 13/22 |
+| 12 | `clean-version-flag` | `done` | 473s | pass | 9/9 |
 
 Dimension results:
 
@@ -63,10 +64,15 @@ Dimension results:
 | hygiene | pass | pass |
 | product | pass | pass |
 
-Both runs recorded all three approval gates and no `invalid-done`.
+All three runs recorded every approval gate and no `invalid-done`.
 `oncall-notify` used 19 panel actions and one typed fact answer.
 `ingest-retry` used 19 panel actions, two typed fact answers, and approved
 two Change Proposals during Final Check before finishing.
+`clean-version-flag` used 13 panel actions, accepted the recommended option
+on 10 questions, and passed all 9 clean checks including no false blocking
+finding. It ran after the runner learned to accept the leading
+`@task-definition` mention from the TUI popup; before that fix the skill was
+attached only when the model looked it up on its own.
 
 ## Failures found during the rounds
 
