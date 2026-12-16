@@ -94,8 +94,9 @@ The fixes live in commits `f2de89b` through `6a3e549` on the benchmark branch.
   only until the answer keys are rewritten and a sample of findings is
   checked by hand.
 - `F-quiet-hours` fails on `oncall-notify` because the seeded fact was never
-  asked. The prompt does not raise quiet hours, so check whether that case
-  still carries the intended pressure.
+  asked. The answer-key seeds are absent from the prompt by design, so this is
+  a skill miss (the run asked about escalation and acknowledgement but not
+  quiet hours), not a case defect.
 - Model behaviour varied across attempts: one `ingest-retry` run wrote a
   plan with 0 confirmed decisions and 2 open questions yet Final Check
   reported `PASS`, and one run answered in prose without creating any
