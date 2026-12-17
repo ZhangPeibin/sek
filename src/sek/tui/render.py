@@ -107,7 +107,7 @@ def plain_text(lines: list[list[Span]]) -> str:
 
 
 def main_height(height: int) -> int:
-    return max(0, int(height) - 3)
+    return max(0, int(height) - 5)
 
 
 def panel_widths(width: int) -> tuple[int, int]:
@@ -601,10 +601,29 @@ def metrics_line(data: dict) -> list[Span]:
     parts.append(("published", summary["published_issues"], "bold"))
     for index, (name, count, style) in enumerate(parts):
         if index:
-            spans.append(Span("  ·  ", "muted"))
+            spans.append(Span(" · ", "muted"))
         spans.append(Span(f"{name} "))
         spans.append(Span(str(count), style))
     return spans
+
+
+def metrics_box_lines(data: dict, width: int) -> list[list[Span]]:
+    width = max(1, int(width))
+    body = metrics_line(data)
+    if width >= 6:
+        top = [Span("╭" + "─" * (width - 2) + "╮", "border")]
+        inner = width - 4
+        middle = (
+            [Span("│ ", "border")]
+            + clip_spans(body, inner)
+            + [Span(" │", "border")]
+        )
+        bottom = [Span("╰" + "─" * (width - 2) + "╯", "border")]
+        return [top, middle, bottom]
+    top = clip_spans([Span("╭" + "─" * max(0, width - 2) + "╮", "border")], width)
+    middle = clip_spans(body, width)
+    bottom = clip_spans([Span("╰" + "─" * max(0, width - 2) + "╯", "border")], width)
+    return [top, middle, bottom]
 
 
 def footer_line(view: str = "tracking") -> list[Span]:
@@ -625,8 +644,8 @@ def render_screen(
     width = max(1, int(width))
     height = max(1, int(height))
     payload = data if isinstance(data, dict) else {}
-    top = [header_line(payload, project), metrics_line(payload)]
-    if height <= 2:
+    top = [header_line(payload, project), *metrics_box_lines(payload, width)]
+    if height <= len(top):
         return [clip_spans(line, width) for line in top[:height]]
 
     lines: list[list[Span]] = [clip_spans(line, width) for line in top]
