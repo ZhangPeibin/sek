@@ -116,6 +116,70 @@ def test_uninstall_refuses_modified_copy(cli: Runner, remote: Path) -> None:
     assert (cli.home / ".sek" / "skills.json").is_file()
 
 
+def test_install_ignores_installed_pycache(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    cache = (
+        cli.home
+        / ".agents"
+        / "skills"
+        / "task-definition"
+        / "scripts"
+        / "__pycache__"
+    )
+    cache.mkdir(parents=True)
+    (cache / "check_state.cpython-314.pyc").write_bytes(b"pyc")
+
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    state = json.loads((cli.home / ".sek" / "skills.json").read_text())
+    recorded = state["skills"]["task-definition"]["files"]
+    assert not any("__pycache__" in name or name.endswith(".pyc") for name in recorded)
+
+
+def test_install_ignores_pycache_in_cached_skill(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    cache = (
+        cli.home
+        / ".sek"
+        / "cache"
+        / "skills"
+        / "task-definition"
+        / "scripts"
+        / "__pycache__"
+    )
+    cache.mkdir(parents=True)
+    (cache / "check_state.cpython-314.pyc").write_bytes(b"pyc")
+
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    state = json.loads((cli.home / ".sek" / "skills.json").read_text())
+    recorded = state["skills"]["task-definition"]["files"]
+    assert "SKILL.md" in recorded
+    assert not any(name.endswith(".pyc") for name in recorded)
+
+
+def test_install_copy_ignores_pycache(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
+    copy = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    cache = copy / "scripts" / "__pycache__"
+    cache.mkdir(parents=True)
+    (cache / "planning_common.cpython-314.pyc").write_bytes(b"pyc")
+
+    assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
+    assert copy.is_dir() and not copy.is_symlink()
+
+
+def test_install_still_rejects_extra_file(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    extra = cli.home / ".agents" / "skills" / "task-definition" / "scripts" / "extra.py"
+    extra.parent.mkdir(parents=True, exist_ok=True)
+    extra.write_text("print('extra')\n", encoding="utf-8")
+
+    assert cli.run("skills", "install", "--agent", "opencode") == 3
+    assert extra.is_file()
+
+
 def test_reinstall_replaces_managed_install(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode") == 0

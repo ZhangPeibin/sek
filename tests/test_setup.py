@@ -22,6 +22,23 @@ def test_setup_installs_skills_and_rules(cli: Runner, remote: Path) -> None:
     assert ".sek/rules/team/security.md" in (cli.project / "AGENTS.md").read_text()
 
 
+def test_setup_ignores_skill_pycache(cli: Runner, remote: Path) -> None:
+    prepare(cli, remote)
+    assert cli.run("setup", "--team-only") == 0
+    cache = (
+        cli.home
+        / ".agents"
+        / "skills"
+        / "task-definition"
+        / "scripts"
+        / "__pycache__"
+    )
+    cache.mkdir(parents=True)
+    (cache / "check_state.cpython-314.pyc").write_bytes(b"pyc")
+
+    assert cli.run("setup", "--team-only") == 0
+
+
 def test_setup_team_only(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("setup", "--team-only") == 0

@@ -54,7 +54,16 @@ def _frontmatter(path: Path) -> dict[str, str]:
 
 
 def _files(root: Path) -> list[str]:
-    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+    """List skill files, ignoring Python bytecode caches created by scripts."""
+    files: list[str] = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root)
+        if "__pycache__" in relative.parts or path.suffix in {".pyc", ".pyo"}:
+            continue
+        files.append(relative.as_posix())
+    return sorted(files)
 
 
 def select_agents(raw: str | None, home: Path) -> list[str]:
