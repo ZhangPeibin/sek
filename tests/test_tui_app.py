@@ -201,6 +201,8 @@ def test_pty_g_toggles_graph_view_and_refresh_keeps_it(tmp_path: Path) -> None:
         os.write(master, b"g")
         graph_output = read_until(master, b"Ticket flow")
         assert b"Ticket flow" in graph_output
+        if b"tracking" not in graph_output:
+            graph_output += read_until(master, b"tracking", timeout=3.0)
         assert b"tracking" in graph_output
         drain(master)
         os.write(master, b"r")
