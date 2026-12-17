@@ -13,7 +13,7 @@ dependencies = []
 sek = "sek.cli:main"
 
 [project.optional-dependencies]
-desktop = ["PySide6>=6.6"]
+desktop = ["PySide6-Essentials>=6.6"]
 dev = ["pytest==9.2.0", "pyyaml==6.0.4"]
 
 [tool.setuptools.packages.find]
