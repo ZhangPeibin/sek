@@ -198,6 +198,33 @@ def test_header_has_compact_top_bar_and_one_boxed_metrics_line() -> None:
         assert expected in metrics
 
 
+def test_main_area_has_outer_frame_and_vertical_split() -> None:
+    lines = render.render_screen(
+        sample_data(), project="/tmp/project", selected_slug="alpha", width=120, height=20
+    )
+    texts = render.plain_text(lines).splitlines()
+    assert len(texts) == 20
+    frame_top = texts[4]
+    frame_bottom = texts[18]
+    assert frame_top.startswith("╭") and frame_top.endswith("╮")
+    assert "┬" in frame_top
+    assert frame_bottom.startswith("╰") and frame_bottom.endswith("╯")
+    assert "┴" in frame_bottom
+    assert render.display_width(frame_top) == 120
+    assert render.display_width(frame_bottom) == 120
+    assert all(span.style == "border" for span in lines[4])
+    assert all(span.style == "border" for span in lines[18])
+    for text in texts[5:18]:
+        assert text.startswith("│")
+        assert text.endswith("│")
+        assert text.count("│") >= 3
+        assert render.display_width(text) == 120
+    divider_column = render.display_width(frame_top.split("┬", 1)[0])
+    assert divider_column > 1
+    for text in texts[5:18]:
+        assert render.display_width("│" + text[1:].split("│", 1)[0]) == divider_column
+
+
 def test_header_and_metrics_span_colors() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
@@ -391,7 +418,7 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 9
+    assert render.main_height(14) == 7
     content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
     later = screen(data, scroll=8, height=14)
