@@ -168,26 +168,34 @@ def test_project_status_aggregation() -> None:
     assert render.project_status({"workspaces": [in_progress]}) == "in-progress"
 
 
-def test_header_has_compact_top_bar_and_one_metrics_line() -> None:
+def test_header_has_compact_top_bar_and_one_boxed_metrics_line() -> None:
     data = sample_data()
     text = screen(data)
-    first_two = "\n".join(text.splitlines()[:2])
-    assert "/tmp/project" in first_two
-    assert first_two.count("/tmp/project") == 1
-    assert "awaiting-approval" in first_two
-    assert "[r] Refresh" in first_two
-    assert "updated 2026-12-17T10:00:00Z" in first_two
+    lines = text.splitlines()
+    top_bar = lines[0]
+    assert "/tmp/project" in top_bar
+    assert "awaiting-approval" in top_bar
+    assert "[r] Refresh" in top_bar
+    assert "updated 2026-12-17T10:00:00Z" in top_bar
     assert "Overview" not in text
-    assert "workspaces 2" not in first_two
+    assert "workspaces 2" not in "\n".join(lines[:4])
     assert "Workspaces (2)" in text
-    assert "done 1" in first_two
-    assert "in-progress 1" in first_two
-    assert "invalid-done 0" in first_two
-    assert "invalid 0" in first_two
-    assert "attention 1" in first_two
-    assert "features 2" in first_two
-    assert "tickets 2" in first_two
-    assert "published 1" in first_two
+    assert render.display_width(lines[1]) == 140
+    assert lines[1].startswith("╭") and lines[1].endswith("╮")
+    assert lines[2].startswith("│ ") and lines[2].endswith(" │")
+    assert lines[3].startswith("╰") and lines[3].endswith("╯")
+    metrics = lines[2]
+    for expected in (
+        "done 1",
+        "in-progress 1",
+        "invalid-done 0",
+        "invalid 0",
+        "attention 1",
+        "features 2",
+        "tickets 2",
+        "published 1",
+    ):
+        assert expected in metrics
 
 
 def test_header_and_metrics_span_colors() -> None:
@@ -196,9 +204,13 @@ def test_header_and_metrics_span_colors() -> None:
     )
     header = lines[0]
     assert any(span.text == "awaiting-approval" and span.style == "yellow" for span in header)
-    metrics = lines[1]
+    box_top = lines[1]
+    assert all(span.style == "border" for span in box_top)
+    metrics = lines[2]
     assert any(span.text == "1" and span.style == "green" for span in metrics)
     assert any(span.text == "1" and span.style == "blue" for span in metrics)
+    box_bottom = lines[3]
+    assert all(span.style == "border" for span in box_bottom)
 
 
 def test_sidebar_and_workspace_detail() -> None:
@@ -379,7 +391,7 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 11
+    assert render.main_height(14) == 9
     content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
     later = screen(data, scroll=8, height=14)
