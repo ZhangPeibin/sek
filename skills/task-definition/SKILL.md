@@ -25,6 +25,8 @@ Create `metadata/workflow.yaml` with the initial state in `references/approval-r
 Run the stages in `workflow.yaml` order. Every stage except `final-check` uses the producing-stage loop below; Final Check runs `references/to-check.md`.
 Run the skill scripts from this skill's directory.
 
+After creating the workspace, give the user one short roadmap: this workflow has three approval checkpoints (Requirement, Plan, Report) and asks questions only for decisions that change behavior.
+
 ### Producing-stage loop
 
 For each producing stage:

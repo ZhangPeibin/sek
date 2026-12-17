@@ -46,3 +46,4 @@ Write the record to the path the orchestrator gave you, in the shape of `assets/
 - Report each point once, against the artifact that owns it.
 - When unsure, record the point as checked and clean.
 - A verdict stands as written; on disagreement the author requests a second fresh-context verifier, and two disagreeing verdicts are L1.
+- Ask an L1 decision in plain business language: state the decision, the recommendation, and the reason in a few sentences. Do not include file paths, hashes, or the word `artifacts`.
