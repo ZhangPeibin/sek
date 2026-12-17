@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, desktop, fs, importer, publish, rules, skills, status
+from . import __version__, cache, config, fs, importer, publish, rules, skills, status, tui
 from .errors import SekError
 
 
@@ -165,15 +165,17 @@ def _status(args: argparse.Namespace) -> int:
 
 
 def _dashboard(_args: argparse.Namespace) -> int:
-    if not desktop.can_open():
-        raise SekError(1, desktop.install_hint())
-    return desktop.launch(Path.cwd())
+    if not tui.interactive():
+        raise SekError(
+            1,
+            "sek dashboard needs an interactive terminal; run `sek status` for text output.",
+        )
+    return tui.launch(Path.cwd())
 
 
 def _bare(_args: argparse.Namespace) -> int:
-    if desktop.can_open():
-        return desktop.launch(Path.cwd())
-    print(desktop.install_hint(), file=sys.stderr)
+    if tui.interactive():
+        return tui.launch(Path.cwd())
     return _status(argparse.Namespace(json=False))
 
 
@@ -257,7 +259,7 @@ def build() -> Parser:
     status_cmd.add_argument("--json", action="store_true", help="print JSON")
     status_cmd.set_defaults(handler=_status)
 
-    dashboard = commands.add_parser("dashboard", help="open the sek desktop interface")
+    dashboard = commands.add_parser("dashboard", help="open the terminal planning tracker")
     dashboard.set_defaults(handler=_dashboard)
 
     version = commands.add_parser("version", help="print the CLI version")

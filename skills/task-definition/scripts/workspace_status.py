@@ -34,6 +34,7 @@ from pathlib import Path
 
 from check_state import check as check_state_workspace, parse_state
 from planning_common import (
+    FEATURE,
     STAGES,
     check_all,
     check_brief,
@@ -43,8 +44,16 @@ from planning_common import (
     check_tickets,
     check_verifications,
     digest,
+    feature_rows,
     parse_verification,
     read,
+    section,
+    spec_feature,
+    specs,
+    ticket_blocked_by,
+    ticket_id,
+    ticket_parent,
+    tickets,
 )
 
 SCHEMA = 1
@@ -274,6 +283,174 @@ def _published(workspace: Path) -> dict | None:
     }
 
 
+CHECKBOX = re.compile(r"^\s*[-*]\s+\[([ xX])\](?:\s|$)")
+SPEC_HEADING = re.compile(r"^#\s+(?:Feature Spec\s+)?(F\d{3})\s*[:—–-]\s*(.+?)\s*$")
+
+
+def _spec_title(text: str, feature_id: str) -> str:
+    for line in text.splitlines():
+        match = SPEC_HEADING.match(line.strip())
+        if match and match.group(1) == feature_id:
+            return match.group(2)
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return feature_id
+
+
+def _ticket_title(text: str, ticket: str) -> str:
+    for line in text.splitlines():
+        if not line.startswith("# "):
+            continue
+        heading = line[2:].strip()
+        match = re.match(rf"^{re.escape(ticket)}\s*[:—–-]?\s*(.*?)\s*$", heading)
+        if match:
+            return match.group(1)
+        return heading
+    return ""
+
+
+def _checkbox_progress(text: str) -> dict:
+    body = section(text, "Acceptance Criteria")
+    checked = 0
+    total = 0
+    for line in body.splitlines():
+        match = CHECKBOX.match(line)
+        if not match:
+            continue
+        total += 1
+        if match.group(1) in ("x", "X"):
+            checked += 1
+    return {"checked": checked, "total": total}
+
+
+def _ticket_status(progress: dict) -> str:
+    checked = int(progress.get("checked", 0))
+    total = int(progress.get("total", 0))
+    if total > 0 and checked == total:
+        return "done"
+    if 0 < checked < total:
+        return "in-progress"
+    return "pending"
+
+
+def _spec_ready(workspace: Path, feature_id: str, spec_path: Path) -> bool:
+    record = workspace / "metadata" / "verification" / "specs" / f"{feature_id}.md"
+    if not record.is_file():
+        return False
+    parsed = parse_verification(record)
+    if parsed["stage"] != "specs" or parsed["feature"] != feature_id:
+        return False
+    if "fresh" not in parsed["verifier"].lower():
+        return False
+    if parsed["verdict"] != "pass":
+        return False
+    if not parsed["checked"] or not parsed["findings"]:
+        return False
+    expected = {
+        "code-plan.md": workspace / "code-plan.md",
+        spec_path.relative_to(workspace).as_posix(): spec_path,
+    }
+    if set(parsed["inputs"]) != set(expected):
+        return False
+    for name, path in expected.items():
+        if not path.is_file() or digest(path) != parsed["inputs"][name].lower():
+            return False
+    return True
+
+
+def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], list[dict]]:
+    rows = feature_rows(read(workspace / "code-plan.md"))
+    spec_paths: dict[str, Path] = {}
+    spec_titles: dict[str, str] = {}
+    for path in specs(workspace):
+        text = read(path)
+        feature_id = spec_feature(text)
+        if not feature_id:
+            match = FEATURE.search(path.name)
+            feature_id = match.group(0) if match else ""
+        if not feature_id or feature_id in spec_paths:
+            continue
+        spec_paths[feature_id] = path
+        spec_titles[feature_id] = _spec_title(text, feature_id)
+
+    features: list[dict] = []
+    by_feature: dict[str, dict] = {}
+    for feature_id in sorted(set(rows) | set(spec_paths)):
+        title = rows[feature_id][0] if feature_id in rows and rows[feature_id] else ""
+        if not title:
+            title = spec_titles.get(feature_id) or feature_id
+        spec_path = spec_paths.get(feature_id)
+        feature = {
+            "id": feature_id,
+            "title": title,
+            "spec_ready": bool(spec_path and _spec_ready(workspace, feature_id, spec_path)),
+            "tickets": [],
+        }
+        features.append(feature)
+        by_feature[feature_id] = feature
+
+    published_map: dict[tuple[str, str], int] = {}
+    if isinstance(published, dict):
+        for issue in published.get("issues", []) or []:
+            if isinstance(issue, dict) and isinstance(issue.get("number"), int):
+                published_map[
+                    (str(issue.get("kind", "")), str(issue.get("id", "")))
+                ] = issue["number"]
+
+    ticket_entries: list[dict] = []
+    for path in tickets(workspace):
+        ticket = ticket_id(path)
+        if not ticket:
+            continue
+        text = read(path)
+        parent = ticket_parent(text) or ""
+        progress = _checkbox_progress(text)
+        entry = {
+            "id": ticket,
+            "title": _ticket_title(text, ticket),
+            "feature": parent,
+            "status": _ticket_status(progress),
+            "blocked_by": sorted(ticket_blocked_by(text)),
+            "acceptance": progress,
+            "issue": published_map.get(("ticket", ticket)),
+        }
+        ticket_entries.append(entry)
+        if parent in by_feature:
+            by_feature[parent]["tickets"].append(ticket)
+
+    ticket_entries.sort(key=lambda item: item["id"])
+    for feature in features:
+        feature["tickets"].sort()
+    return features, ticket_entries
+
+
+def _summary(workspaces: list[dict]) -> dict:
+    by_status = {"done": 0, "invalid-done": 0, "in-progress": 0, "invalid": 0}
+    attention = 0
+    features = 0
+    ticket_count = 0
+    published_issues = 0
+    for item in workspaces:
+        status = str(item.get("status", ""))
+        by_status[status] = by_status.get(status, 0) + 1
+        if item.get("attention"):
+            attention += 1
+        features += len(item.get("features") or [])
+        ticket_count += len(item.get("tickets") or [])
+        published = item.get("published")
+        if isinstance(published, dict):
+            published_issues += len(published.get("issues") or [])
+    return {
+        "workspaces": len(workspaces),
+        "by_status": by_status,
+        "attention": attention,
+        "features": features,
+        "tickets": ticket_count,
+        "published_issues": published_issues,
+    }
+
+
 def _stage_message(stage: dict) -> str:
     if stage["verification_failed"]:
         for record in stage["verification"]["records"]:
@@ -365,6 +542,8 @@ def workspace_status(workspace: Path) -> dict:
         "done",
     )
     brief = read(workspace / "requirement-brief.md")
+    published = _published(workspace)
+    features, ticket_entries = _hierarchy(workspace, published)
     return {
         "slug": workspace.name,
         "title": _title(brief),
@@ -376,7 +555,9 @@ def workspace_status(workspace: Path) -> dict:
         "attention": _attention(overall, stages, state_checks, problems, current),
         "problems": problems,
         "stages": stages,
-        "published": _published(workspace),
+        "features": features,
+        "tickets": ticket_entries,
+        "published": published,
         "updated_at": _updated_at(workspace),
     }
 
@@ -387,7 +568,7 @@ def collect(planning_dir: Path) -> dict:
         for path in sorted(planning_dir.iterdir(), key=lambda item: item.name)
         if path.is_dir()
     ]
-    return {"schema": SCHEMA, "workspaces": workspaces}
+    return {"schema": SCHEMA, "summary": _summary(workspaces), "workspaces": workspaces}
 
 
 def render_text(data: dict) -> str:

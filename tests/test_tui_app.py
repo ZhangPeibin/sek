@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import fcntl
+import os
+import pty
+import select
+import signal
+import struct
+import subprocess
+import sys
+import termios
+import time
+from pathlib import Path
+
+import pytest
+
+from test_task_definition_checks import build_workspace
+
+ROOT = Path(__file__).resolve().parents[1]
+pytestmark = [
+    pytest.mark.skipif(os.name != "posix", reason="pty is POSIX"),
+    pytest.mark.integration,
+]
+
+
+def set_size(fd: int, rows: int, cols: int) -> None:
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+
+def _become_session_leader() -> None:
+    os.setsid()
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
+def spawn(project: Path, extra_env: dict[str, str] | None = None):
+    master, slave = pty.openpty()
+    set_size(master, 30, 100)
+    env = dict(os.environ)
+    env["TERM"] = "xterm-256color"
+    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    env["SEK_TASK_DEFINITION_SCRIPTS"] = str(
+        ROOT / "skills" / "task-definition" / "scripts"
+    )
+    if extra_env:
+        env.update(extra_env)
+    proc = subprocess.Popen(
+        [sys.executable, "-c", "from sek.cli import main; raise SystemExit(main())"],
+        cwd=project,
+        env=env,
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        close_fds=True,
+        preexec_fn=_become_session_leader,
+    )
+    os.close(slave)
+    return proc, master
+
+
+def read_until(master: int, needle: bytes, timeout: float = 8.0) -> bytes:
+    data = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select([master], [], [], 0.1)
+        if not ready:
+            continue
+        try:
+            chunk = os.read(master, 8192)
+        except OSError:
+            break
+        if not chunk:
+            break
+        data += chunk
+        if needle in data:
+            break
+    return data
+
+
+def wait_exit(proc: subprocess.Popen[bytes], master: int, timeout: float = 8.0) -> tuple[int, bytes]:
+    data = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            break
+        ready, _, _ = select.select([master], [], [], 0.1)
+        if ready:
+            try:
+                chunk = os.read(master, 8192)
+            except OSError:
+                chunk = b""
+            if chunk:
+                data += chunk
+    code = proc.wait(timeout=2)
+    return code, data
+
+
+def close_pty(master: int | None) -> None:
+    if master is None:
+        return
+    try:
+        os.close(master)
+    except OSError:
+        pass
+
+
+def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        data = read_until(master, b"login")
+        assert b"login" in data
+        assert b"Workspaces" in data
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_ctrl_c_exits_cleanly(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"login" in read_until(master, b"login")
+        os.write(master, b"\x03")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_missing_status_script_shows_error_and_stays_open(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    (project / ".sek" / "planning" / "demo").mkdir(parents=True)
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    proc, master = spawn(project, extra_env={"SEK_TASK_DEFINITION_SCRIPTS": str(scripts)})
+    try:
+        data = read_until(master, b"Status error")
+        assert b"Status error" in data
+        assert b"not installed" in data
+        assert proc.poll() is None
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_resize_redraws_without_exiting(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        initial = read_until(master, b"login")
+        assert b"login" in initial
+        set_size(master, 12, 48)
+        os.kill(proc.pid, signal.SIGWINCH)
+        resized = read_until(master, b"Features", timeout=4.0)
+        assert resized
+        assert proc.poll() is None
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_closing_terminal_ends_process(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"login" in read_until(master, b"login")
+        os.close(master)
+        master = None
+        assert proc.wait(timeout=8) is not None
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
