@@ -105,7 +105,7 @@ def _loop(screen, session: Session) -> int:
     try:
         while True:
             height, width = screen.getmaxyx()
-            main_rows = render.main_height(height)
+            main_rows = render.main_height(height, width)
             left_width, right_width = render.panel_widths(width)
             content_width = right_width if left_width else width
             if session.view == "graph":

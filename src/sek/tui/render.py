@@ -106,17 +106,25 @@ def plain_text(lines: list[list[Span]]) -> str:
     return "\n".join("".join(span.text for span in line) for line in lines)
 
 
-def main_height(height: int) -> int:
-    return max(0, int(height) - 5)
+def main_height(height: int, width: int = 100) -> int:
+    height = max(0, int(height))
+    if height < 5:
+        return 0
+    if int(width) < 10:
+        return max(0, height - 5)
+    if height < 7:
+        return 0
+    return height - 7
 
 
 def panel_widths(width: int) -> tuple[int, int]:
     width = max(1, int(width))
-    if width < 4:
+    if width < 10:
         return (0, width)
-    left_width = min(32, max(1, width // 3))
-    left_width = min(left_width, width - 3)
-    right_width = width - left_width - 1
+    usable = width - 7
+    left_width = min(32, max(1, usable // 3))
+    left_width = min(left_width, usable - 1)
+    right_width = usable - left_width
     return (left_width, right_width)
 
 
@@ -649,39 +657,60 @@ def render_screen(
         return [clip_spans(line, width) for line in top[:height]]
 
     lines: list[list[Span]] = [clip_spans(line, width) for line in top]
-    main_rows = main_height(height)
-    if main_rows > 0:
-        left_width, right_width = panel_widths(width)
-        content_width = right_width if left_width else width
-        if view == "graph":
-            detail = graph_lines(
-                payload,
-                selected_slug,
-                error=error,
-                width=content_width,
+    if height < 7:
+        if height > 5:
+            lines.append(clip_spans([], width))
+        lines.append(clip_spans(footer_line(view), width))
+        return lines[:height]
+
+    left_width, right_width = panel_widths(width)
+    content_width = right_width if left_width else width
+    if view == "graph":
+        detail = graph_lines(
+            payload,
+            selected_slug,
+            error=error,
+            width=content_width,
+        )
+    else:
+        detail = detail_lines(
+            payload,
+            selected_slug,
+            error=error,
+            width=content_width,
+        )
+    side = sidebar_lines(payload, selected_slug)
+    main_rows = main_height(height, width)
+    offset = max(0, min(int(scroll), max(0, len(detail) - main_rows)))
+    if not left_width:
+        for row in range(main_rows):
+            detail_row = detail[offset + row] if offset + row < len(detail) else []
+            lines.append(clip_spans(detail_row, width))
+    else:
+        lines.append(
+            [Span("╭", "border")]
+            + [Span("─" * (left_width + 2), "border")]
+            + [Span("┬", "border")]
+            + [Span("─" * (right_width + 2), "border")]
+            + [Span("╮", "border")]
+        )
+        for row in range(main_rows):
+            left = side[row] if row < len(side) else []
+            detail_row = detail[offset + row] if offset + row < len(detail) else []
+            combined = (
+                [Span("│ ", "border")]
+                + clip_spans(left, left_width)
+                + [Span(" │ ", "border")]
+                + clip_spans(detail_row, right_width)
+                + [Span(" │", "border")]
             )
-        else:
-            detail = detail_lines(
-                payload,
-                selected_slug,
-                error=error,
-                width=content_width,
-            )
-        side = sidebar_lines(payload, selected_slug)
-        offset = max(0, min(int(scroll), max(0, len(detail) - main_rows)))
-        if not left_width:
-            for row in range(main_rows):
-                detail_row = detail[offset + row] if offset + row < len(detail) else []
-                lines.append(clip_spans(detail_row, width))
-        else:
-            for row in range(main_rows):
-                left = side[row] if row < len(side) else []
-                detail_row = detail[offset + row] if offset + row < len(detail) else []
-                combined = (
-                    clip_spans(left, left_width)
-                    + [Span("│", "border")]
-                    + clip_spans(detail_row, right_width)
-                )
-                lines.append(clip_spans(combined, width))
+            lines.append(clip_spans(combined, width))
+        lines.append(
+            [Span("╰", "border")]
+            + [Span("─" * (left_width + 2), "border")]
+            + [Span("┴", "border")]
+            + [Span("─" * (right_width + 2), "border")]
+            + [Span("╯", "border")]
+        )
     lines.append(clip_spans(footer_line(view), width))
     return lines[:height]
