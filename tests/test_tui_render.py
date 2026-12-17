@@ -168,31 +168,35 @@ def test_project_status_aggregation() -> None:
     assert render.project_status({"workspaces": [in_progress]}) == "in-progress"
 
 
-def test_header_and_overview_show_required_counts_and_time() -> None:
-    text = screen()
-    first_three = text.splitlines()[:3]
-    joined = "\n".join(first_three)
-    assert "/tmp/project" in joined
-    assert "awaiting-approval" in joined
-    assert "[r] Refresh" in joined
-    assert "updated 2026-12-17T10:00:00Z" in joined
-    assert "Overview" in joined
-    assert "workspaces 2" in joined
-    assert "done 1" in joined
-    assert "in-progress 1" in joined
-    assert "attention 1" in joined
-    assert "features 2" in joined
-    assert "tickets 2" in joined
-    assert "published 1" in joined
+def test_header_has_compact_top_bar_and_one_metrics_line() -> None:
+    data = sample_data()
+    text = screen(data)
+    first_two = "\n".join(text.splitlines()[:2])
+    assert "/tmp/project" in first_two
+    assert first_two.count("/tmp/project") == 1
+    assert "awaiting-approval" in first_two
+    assert "[r] Refresh" in first_two
+    assert "updated 2026-12-17T10:00:00Z" in first_two
+    assert "Overview" not in text
+    assert "workspaces 2" not in first_two
+    assert "Workspaces (2)" in text
+    assert "done 1" in first_two
+    assert "in-progress 1" in first_two
+    assert "invalid-done 0" in first_two
+    assert "invalid 0" in first_two
+    assert "attention 1" in first_two
+    assert "features 2" in first_two
+    assert "tickets 2" in first_two
+    assert "published 1" in first_two
 
 
-def test_header_and_overview_span_colors() -> None:
+def test_header_and_metrics_span_colors() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
     header = lines[0]
     assert any(span.text == "awaiting-approval" and span.style == "yellow" for span in header)
-    metrics = lines[2]
+    metrics = lines[1]
     assert any(span.text == "1" and span.style == "green" for span in metrics)
     assert any(span.text == "1" and span.style == "blue" for span in metrics)
 
@@ -285,7 +289,8 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
     }
     text = screen(empty, selected_slug=None)
     assert "No planning workspaces in this project." in text
-    assert "workspaces 0" in text
+    assert "done 0" in text
+    assert "published 0" in text
 
     workspace = beta_workspace(features=[], tickets=[])
     data = {
@@ -348,23 +353,25 @@ def test_error_and_sanitization_are_inert() -> None:
     assert "Tick meta" in text
 
 
-def test_narrow_and_short_terminals_render_without_crashing() -> None:
-    for width in (1, 2, 3, 4, 10, 20, 40):
-        for height in (1, 2, 3, 4, 6, 10):
-            lines = render.render_screen(
-                sample_data(),
-                project="/tmp/project",
-                selected_slug="alpha",
-                width=width,
-                height=height,
-            )
-            assert len(lines) == height
-            for line in lines:
-                assert render.display_width("".join(span.text for span in line)) == width
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(width, height) for width in (1, 2, 3, 4, 10, 20, 40) for height in (1, 2, 3, 4, 6, 10)],
+)
+def test_narrow_and_short_terminals_render_without_crashing(width: int, height: int) -> None:
+    lines = render.render_screen(
+        sample_data(),
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=width,
+        height=height,
+    )
+    assert len(lines) == height
+    for line in lines:
+        assert render.display_width("".join(span.text for span in line)) == width
 
 
 def test_scroll_and_detail_content_height() -> None:
-    workspace = alpha_workspace()
+    workspace = alpha_workspace(attention=None)
     workspace["stages"] = [stage(f"stage-{index}", "pending") for index in range(30)]
     data = {
         "schema": 1,
@@ -372,17 +379,120 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 10
-    content = render.detail_lines(data, "alpha")
+    assert render.main_height(14) == 11
+    content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
     later = screen(data, scroll=8, height=14)
     assert top != later
     assert "stage-0" in top
     assert "stage-0" not in later
-    assert "stage-1" in later
+    assert "stage-4" in later
     beyond = screen(data, scroll=10_000, height=14)
     assert "stage-0" not in beyond
     assert len(content) > 30
+
+
+def test_feature_cards_have_aligned_borders_and_contain_ticket_rows() -> None:
+    data = sample_data()
+    lines = render.detail_lines(data, "alpha", width=80)
+    texts = ["".join(span.text for span in line) for line in lines]
+    top_index = next(i for i, text in enumerate(texts) if text.startswith("╭─ F001"))
+    bottom_index = next(
+        i for i in range(top_index, len(texts)) if texts[i].startswith("╰")
+    )
+    card_lines = lines[top_index : bottom_index + 1]
+    card_text = "\n".join(texts[top_index : bottom_index + 1])
+    assert "Alpha feature" in card_text
+    assert "[spec ready]" in card_text
+    assert "Alpha ticket" in card_text
+    assert "acceptance 2/2" in card_text
+    assert "https://github.com/ZhangPeibin/sek/issues/12" in card_text
+    for line in card_lines:
+        assert render.display_width("".join(span.text for span in line)) == 80
+    assert texts[top_index].startswith("╭─ ")
+    assert texts[top_index].endswith(" ╮")
+    assert texts[bottom_index].startswith("╰")
+    assert texts[bottom_index].endswith("╯")
+    for text in texts[top_index + 1 : bottom_index]:
+        assert text.startswith("│ ")
+        assert text.endswith(" │")
+
+
+def test_feature_card_with_no_tickets_shows_empty_state() -> None:
+    data = sample_data()
+    alpha = data["workspaces"][0]
+    alpha["features"] = [
+        {
+            "id": "F001",
+            "title": "Empty feature",
+            "spec_ready": False,
+            "tickets": [],
+        }
+    ]
+    lines = render.detail_lines(data, "alpha", width=80)
+    text = render.plain_text(lines)
+    assert "Empty feature" in text
+    assert "[spec not ready]" in text
+    assert "(no tickets)" in text
+    assert any(line_text.startswith("╭─ F001") for line_text in text.splitlines())
+
+
+def test_ticket_without_optional_fields_omits_extra_lines() -> None:
+    data = sample_data()
+    data["workspaces"][0]["tickets"] = [
+        {
+            "id": "T001",
+            "title": "Minimal ticket",
+            "feature": "F001",
+            "status": "pending",
+            "blocked_by": [],
+            "acceptance": None,
+            "issue": None,
+        }
+    ]
+    lines = render.detail_lines(data, "alpha", width=80)
+    text = render.plain_text(lines)
+    assert "Minimal ticket" in text
+    assert "acceptance" not in text.lower()
+    assert "blocked by" not in text.lower()
+    assert "link" not in text.lower()
+    assert "issue #" not in text.lower()
+
+
+def test_attention_highlight_uses_yellow_for_approval_and_red_otherwise() -> None:
+    approval = sample_data()
+    lines = render.detail_lines(approval, "alpha", width=80)
+    attention_spans = [
+        span for line in lines for span in line if "Attention" in span.text
+    ]
+    assert attention_spans
+    assert all(span.style == "yellow" for span in attention_spans)
+    assert any(
+        span.style == "yellow" and "approval" in span.text
+        for line in lines
+        for span in line
+    )
+
+    other = sample_data()
+    other["workspaces"][0]["attention"] = {
+        "kind": "verification",
+        "stage": "specs",
+        "message": "Verification failed",
+    }
+    lines = render.detail_lines(other, "alpha", width=80)
+    attention_spans = [
+        span for line in lines for span in line if "Attention" in span.text
+    ]
+    assert attention_spans
+    assert all(span.style == "red" for span in attention_spans)
+    assert any(
+        span.style == "red" and "verification" in span.text
+        for line in lines
+        for span in line
+    )
+
+    absent = render.detail_lines(sample_data(), "beta", width=80)
+    assert "Attention" not in render.plain_text(absent)
 
 
 def test_plain_text_and_display_width() -> None:

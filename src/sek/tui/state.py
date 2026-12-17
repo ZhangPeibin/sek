@@ -17,6 +17,7 @@ KEY_ACTIONS = {
     "up": "up",
     "pgup": "page-up",
     "pgdn": "page-down",
+    "g": "toggle-view",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
@@ -85,7 +86,9 @@ class Session:
         self._loader = status.collect if loader is None else loader
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
+        self.view = "tracking"
         self.scroll = 0
+        self.graph_scroll = 0
         self.error: str | None = None
         self.refresh()
 
@@ -106,6 +109,7 @@ class Session:
         self.selected_slug = choose_slug(workspace_slugs(data), previous)
         if self.selected_slug != previous:
             self.scroll = 0
+            self.graph_scroll = 0
         return True
 
     def selected_workspace(self) -> dict | None:
@@ -123,9 +127,24 @@ class Session:
         if selected != self.selected_slug:
             self.selected_slug = selected
             self.scroll = 0
+            self.graph_scroll = 0
+
+    def toggle_view(self) -> None:
+        self.view = "graph" if self.view == "tracking" else "tracking"
+
+    def active_scroll(self) -> int:
+        return self.graph_scroll if self.view == "graph" else self.scroll
 
     def scroll_by(self, delta: int, page: int) -> None:
-        self.scroll = max(0, self.scroll + delta * max(1, page))
+        value = max(0, self.active_scroll() + delta * max(1, page))
+        if self.view == "graph":
+            self.graph_scroll = value
+        else:
+            self.scroll = value
 
     def clamp_scroll(self, viewport_height: int, content_height: int) -> None:
-        self.scroll = clamp_scroll(self.scroll, content_height, viewport_height)
+        value = clamp_scroll(self.active_scroll(), content_height, viewport_height)
+        if self.view == "graph":
+            self.graph_scroll = value
+        else:
+            self.scroll = value
