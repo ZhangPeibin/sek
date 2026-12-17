@@ -80,7 +80,14 @@ QUOTA_MARKERS = (
 APPROVAL_MARKERS = (
     "approve", "approval", "say yes", "ready for review", "sign off", "sign-off",
 )
+GATE_WORDS = (
+    r"requirement(?:\s+brief)?(?:\.md)?|\bplan\b|plan's artifacts|"
+    r"revised plan|\breport\b|change\s*proposal|cp-\d+|"
+    r"requirement-brief\.md"
+)
 CHANGE_MARKERS = ("change proposal", "cp-00", "cp-0")
+CHECK_RE = re.compile(r"^\[( |x|X|✓)\]\s*(.*)$")
+REVIEW_MARKERS = re.compile(r"\bReview\b")
 GATES = {
     "requirement": "requirement",
     "plan": "tickets",
@@ -118,35 +125,69 @@ def form_panel(screen: str) -> dict[str, object] | None:
         return None
     prompt: list[str] = []
     options: list[tuple[int, str]] = []
+    checked: set[int] = set()
+    multiple = "enter toggle" in screen
     for line in lines[start:]:
         content = _box(line)
         if content is None or not content:
             continue
         if content in ("Questions", "# Questions"):
             continue
-        if "enter submit" in content or content.startswith(("↑↓", "esc ")):
+        if "enter submit" in content or content.startswith(("↑↓", "⇆", "esc ")):
+            continue
+        if not options and content.endswith("Submit"):
             continue
         match = OPTION_RE.match(content)
         if match:
-            options.append((int(match.group(1)), match.group(2).strip()))
+            number = int(match.group(1))
+            label = match.group(2).strip()
+            box = CHECK_RE.match(label)
+            if box:
+                multiple = True
+                if box.group(1) != " ":
+                    checked.add(number)
+                label = box.group(2).strip()
+            options.append((number, label))
             continue
         if not options:
             prompt.append(content)
     editing = "esc close" in screen or (
-        footer and "↑↓ select" not in screen
+        footer and "↑↓ select" not in screen and "enter toggle" not in screen
     )
     return {
         "prompt": " ".join(prompt).strip(),
         "options": options,
         "editing": editing,
+        "multiple": multiple,
+        "checked": checked,
+        "review": bool(REVIEW_MARKERS.search(screen))
+        and not options
+        and "enter submit" in screen,
     }
 
 
 def is_approval_panel(prompt: str, options: list[tuple[int, str]]) -> bool:
-    lowered = prompt.lower()
-    if any(marker in lowered for marker in APPROVAL_MARKERS):
+    """A stage gate or Change Proposal approval, not a question using the word.
+
+    "Approve these seams" and "an approved customer deletion" are ordinary
+    questions, so the approval intent and a gate object must appear together.
+    """
+    if re.search(r"\bapproval:\s*(requirement|plan|report)\b", prompt, re.I):
         return True
-    return any("approve" in label.lower() for _, label in options)
+    gate = rf"(?:{GATE_WORDS})"
+    if re.search(
+        rf"\b(?:do you approve|say yes to approve|please approve|approve)\b"
+        rf"[^\n]{{0,180}}\b{gate}\b",
+        prompt,
+        re.I,
+    ):
+        return True
+    for _, label in options:
+        if re.search(rf"\bapprove\b[^\n]{{0,60}}\b{gate}\b", label, re.I):
+            return True
+        if re.fullmatch(r"yes,\s*approve", label.strip(), re.I):
+            return True
+    return False
 
 
 def is_change_proposal(prompt: str) -> bool:
@@ -330,6 +371,9 @@ class TaskDefinitionBench:
         key = ("edit:" if editing else "select:") + re.sub(
             r"\s+", " ", prompt
         ).strip().lower()
+        if panel.get("multiple"):
+            checked = sorted(panel.get("checked", set()))  # type: ignore[union-attr]
+            key += f"|multi|{checked}"
         now = turn.elapsed
         if key != self._panel:
             self._panel = key
@@ -351,6 +395,12 @@ class TaskDefinitionBench:
         options: list[tuple[int, str]] = list(panel["options"])  # type: ignore[arg-type]
         editing = bool(panel["editing"])
         lowered = prompt.lower()
+
+        if panel.get("review"):
+            return Action("key", "Enter", "form-review")
+
+        if panel.get("multiple"):
+            return self._multi_action(prompt, options, set(panel["checked"]))  # type: ignore[arg-type]
 
         if is_approval_panel(prompt, options):
             if is_change_proposal(prompt):
@@ -407,6 +457,27 @@ class TaskDefinitionBench:
         )
         self._record_question(prompt, fact_id, chosen, False)
         return self._select(index, "question-unmatched", editing)
+
+    def _multi_action(
+        self,
+        prompt: str,
+        options: list[tuple[int, str]],
+        checked: set[int],
+    ) -> Action | None:
+        """Tick every recommended option, then move on to the review page."""
+        self._record_question(prompt, "", "", False)
+        desired = {
+            number
+            for number, label in options
+            if "recommended" in label.lower()
+        }
+        if not desired and options:
+            desired = {options[0][0]}
+        toggle = sorted(desired.symmetric_difference(checked))
+        if toggle:
+            keys = ",".join(str(number) for number in toggle)
+            return Action("keys", keys, "question-multi")
+        return Action("key", "Tab", "question-multi-review")
 
     def _approve_form(self, gate: str, kind: str, index: int) -> Action | None:
         planning = find_planning(self._workspace) if self._workspace else None

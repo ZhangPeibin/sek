@@ -117,10 +117,12 @@ one Feature to 7200s for five. A full 19-case batch is a multi-hour job.
    - read the screen with `capture-pane`;
    - if a question panel is open, answer it from the answer key: pick the option
      that states the answer value, or choose the free-text option and type the
-     value; an unknown question accepts the recommended option. An approval
-     panel is answered only after that gate's artifacts and verification
-     records exist. A transcript echo of a closed question has no panel footer
-     and is ignored;
+     value; an unknown question accepts the recommended option. A multi-select
+     panel ticks every recommended option, presses Tab to reach Review, then
+     submits. An approval panel is answered only after that gate's artifacts
+     and verification records exist, and only when the approval intent names a
+     gate or Change Proposal. A transcript echo of a closed question has no
+     panel footer and is ignored;
    - if a permission prompt is open, press Enter to allow once;
    - if the skill prints its prose approval prompt and that gate's artifacts
      and verification records exist, answer with the approval words; no other

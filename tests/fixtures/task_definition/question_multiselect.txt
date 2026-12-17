@@ -1,0 +1,39 @@
+ ? Workspace data export and imp +
+     + 1 thought
+
+  ┃
+  ┃  # Questions
+  ┃
+  ┃  If an import fails after it has started (for example, the file is truncated or a stored file cannot be written)
+  ┃  , what must be true of the target workspace afterward?
+  ┃  All-or-nothing (Recommended)
+  ┃
+
+     + 1 thought
+
+     → Asked 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Years-old workspaces  Submit
+  ┃
+  ┃  “Some of them have been running for years” can mean different things for this feature. Which must be true for
+  ┃  those workspaces? Select all that apply.
+  ┃
+  ┃  1. [✓] Legacy records (Recommended)
+  ┃         Older workspaces may contain records created by earlier releases. Export must carry them and import
+  ┃         must restore them without data loss.
+  ┃  2. [ ] Large, long operations (Recommended)
+  ┃         Exports can be large and take a long time. Do not assume a small workspace or a single short request;
+  ┃         export and import must cope with size.
+  ┃  3. [ ] Future format compatibility
+  ┃         An export written today must still import into later versions of the product after the data model
+  ┃         changes.
+  ┃  4. [ ] Only current data shapes
+  ┃         Years of use only means accumulated volume of ordinary current-format data; no special legacy or
+  ┃         compatibility behavior is needed.
+  ┃  5. [ ] Type your own answer
+  ┃
+  ┃  ⇆ tab  ↑↓ select  enter toggle  esc dismiss
+  ┃

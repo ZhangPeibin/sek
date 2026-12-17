@@ -23,7 +23,7 @@ def fixture(name: str) -> str:
 
 def make_bench(tmp_path: Path, answer_key: dict | None = None) -> TaskDefinitionBench:
     case = tmp_path / "case"
-    case.mkdir(exist_ok=True)
+    case.mkdir(parents=True, exist_ok=True)
     (case / "case.json").write_text(
         json.dumps({"id": "demo", "prompt": "prompt.md", "model": "pinned/model"}),
         encoding="utf-8",
@@ -98,8 +98,60 @@ def test_real_fixtures_parse_into_panels() -> None:
     assert clipped["editing"] is False
     assert clipped["options"] == []
 
+    multi = form_panel(fixture("question_multiselect.txt"))
+    assert multi is not None
+    assert multi["prompt"].startswith("“Some of them have been running for years”")
+    assert multi["multiple"] is True
+    assert multi["checked"] == {1}
+    assert multi["options"][1][1] == "Large, long operations (Recommended)"
+
     assert form_panel(fixture("transcript_echo.txt")) is None
     assert form_panel(fixture("home_splash.txt")) is None
+
+
+def test_word_approved_is_not_an_approval_gate(tmp_path: Path) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = panel_screen(
+        "After an admin starts an approved customer deletion, when should the "
+        "customer data be removed?",
+        ["Immediately in the same operation (Recommended)", "After a grace period"],
+    )
+    action = ask(bench, screen)
+    assert action is not None
+    assert action.note == "question-recommended"
+
+    seams = panel_screen(
+        "Before I verify the Specs: do these test seams work for you?",
+        ["Approve these seams (Recommended)", "Change the seams"],
+    )
+    bench = make_bench(tmp_path / "seams")
+    bench.done(workspace)
+    action = ask(bench, seams)
+    assert action is not None
+    assert action.note == "question-recommended"
+
+
+def test_multiselect_panel_ticks_recommended_options_then_reviews(
+    tmp_path: Path,
+) -> None:
+    bench = make_bench(tmp_path)
+    _, workspace = build_run(tmp_path)
+    bench.done(workspace)
+    screen = fixture("question_multiselect.txt")
+    action = ask(bench, screen, at=10.0)
+    assert action is not None
+    assert action.kind == "keys"
+    assert action.value == "2"
+    assert action.note == "question-multi"
+
+    ticked = screen.replace("2. [ ]", "2. [✓]")
+    action = ask(bench, ticked, at=40.0)
+    assert action is not None
+    assert action.kind == "key"
+    assert action.value == "Tab"
+    assert action.note == "question-multi-review"
 
 
 def test_clipped_approval_panel_is_answered_with_enter(tmp_path: Path) -> None:
