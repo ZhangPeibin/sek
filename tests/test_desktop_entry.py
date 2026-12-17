@@ -30,7 +30,8 @@ def test_bare_sek_without_desktop_prints_hint_and_status(
 
     assert cli.run() == 0
     captured = capsys.readouterr()
-    assert "uv tool install 'sek-cli[desktop]'" in captured.err
+    assert "Re-run the sek installer (install.sh)" in captured.err
+    assert "PySide6-Essentials" in captured.err
     assert "login: done REQ-001" in captured.out
 
 
@@ -50,7 +51,8 @@ def test_dashboard_without_desktop_exits_one(cli: Runner, monkeypatch, capsys) -
 
     assert cli.run("dashboard") == 1
     captured = capsys.readouterr()
-    assert "uv tool install 'sek-cli[desktop]'" in captured.err
+    assert "Re-run the sek installer (install.sh)" in captured.err
+    assert "PySide6-Essentials" in captured.err
     assert "Traceback" not in captured.err
 
 

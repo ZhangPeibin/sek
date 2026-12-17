@@ -133,15 +133,18 @@ and tickets.
 | `sek version` | Print the CLI version. |
 
 The core CLI uses only the Python standard library. The desktop interface is an
-optional extra: `uv tool install "sek-cli[desktop]"`. `sek status` delegates
-stage and gate judgments to `skills/task-definition/scripts/workspace_status.py`
-so the checks have one implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to
-override the script directory.
+optional extra backed by `PySide6-Essentials`: `install.sh` adds it by default on
+macOS and graphical Linux (`SEK_DESKTOP=0` skips it), and a checkout can install
+it with `uv tool install ".[desktop]"`. `sek status` delegates stage and gate
+judgments to `skills/task-definition/scripts/workspace_status.py` so the checks
+have one implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to override the
+script directory.
 
 ### Install
 
 The install script installs `uv` when missing, removes an older package named
-`sek` if present, and installs the CLI:
+`sek` if present, and installs the CLI with the desktop interface on macOS and
+graphical Linux (`SEK_DESKTOP=0` skips it, `SEK_DESKTOP=1` forces it):
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
@@ -158,12 +161,14 @@ From a checkout:
 
 ```sh
 uv tool install .
+uv tool install ".[desktop]"   # include the desktop interface
 ```
 
 Without the script, with `uv` already installed:
 
 ```sh
 uv tool install "git+https://github.com/ZhangPeibin/sek"
+uv tool install "git+https://github.com/ZhangPeibin/sek" --with "PySide6-Essentials>=6.6"
 ```
 
 From PyPI, once published as `sek-cli`:

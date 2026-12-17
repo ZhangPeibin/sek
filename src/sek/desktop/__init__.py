@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..errors import SekError
 
-EXTRA = "sek-cli[desktop]"
+EXTRA = "PySide6-Essentials"
 
 
 def available() -> bool:
@@ -34,7 +34,8 @@ def install_hint() -> str:
     if not available():
         return (
             "The sek desktop interface is not installed. "
-            f"Install it with: uv tool install '{EXTRA}'"
+            "Re-run the sek installer (install.sh) to add it, or install "
+            f"{EXTRA} into the sek tool environment."
         )
     return "No graphical display is available, so the sek desktop interface cannot open."
 
