@@ -54,7 +54,7 @@ Every confirmed blocking finding here is L1. Write a Change Proposal per `refere
 
 ### 7. Write and approve the report
 
-Write `reports/consistency-report.md` from `assets/consistency-report.md`. Show it to the user and record approval per `references/approval-record.md`.
+Write `reports/consistency-report.md` from `assets/consistency-report.md`. Show the `Approval: Report` prompt from `references/approval-record.md` (result, blocking findings, advisory count) and record approval per that reference.
 
 When the report is approved and `metadata/workflow.yaml` says `publish: github`, run:
 

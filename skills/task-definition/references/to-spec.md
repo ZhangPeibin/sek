@@ -13,7 +13,7 @@
 1. For each Feature in Code Plan order, write `specs/FNNN-<slug>.md` from `assets/feature-spec.md`:
    - Define behavior, not implementation: what happens, in which state, on success and failure.
    - Derive observable, verifiable acceptance criteria from the brief's expectations; number them `AC-01` onward.
-   - Sketch test seams: prefer existing and highest seams, add as few as possible, confirm with the user, record in Testing Decisions.
+   - Choose test seams: prefer existing and highest seams, add as few as possible, record them in Testing Decisions, and show them in the Plan approval summary. Ask the user separately only when adding a new seam or when the choice changes scope or behavior.
    - Ask about any unconfirmed business decision; never pick an answer.
 2. Run the producing-stage loop in `SKILL.md` for `references/verify/spec.md`; start one verifier per Spec.
 

@@ -45,7 +45,7 @@ A finding before the owning stage is approved stays inside that stage's unapprov
 2. <stage>
 ```
 
-3. Show it to the user and wait for an explicit decision.
+3. Show the proposal in the chat and wait for an explicit decision. Give the title, a short Reason, what changes, the affected files, and the approvals it invalidates in plain language. A path to the proposal file is supplementary, never the only thing shown.
 4. On approval, edit only the affected artifacts, update `metadata/workflow.yaml` per `references/approval-record.md` Invalidation, and rerun the stages in the order below, ending with Final Check again.
 5. Record the outcome through the approval entries; the proposal file stays as history.
 

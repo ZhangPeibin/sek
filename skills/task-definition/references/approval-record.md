@@ -84,16 +84,27 @@ python3 scripts/record_approval.py <workspace> --stage final-check --id A003 --s
 
 It refuses to record a gate before its verification passes or a later gate before the earlier gate is approved, and refuses a `done` workspace. It computes the hashes, writes the entry, removes old stage `artifacts`, and updates the stage summary.
 
-Show the user this prompt shape:
+Show the user this prompt shape. Summarize what is being approved in plain
+language; never paste file hashes or the word `artifacts` into the chat. The
+script writes hashes into the state file.
 
 ```text
 Approval: <Requirement | Plan | Report>
-Artifacts:
-- <path> (<sha256>)
+What you are approving:
+- <3 to 5 plain bullets: the outcome, scope, and any open questions>
+Changed since last approval:       (only when an approved artifact changed)
+- <what changed in plain words and why>
+Files: <plain file names or links>
 Verification: pass (<counts; L3 notes>)
-<show the artifact or point to it>
 Say yes to approve, or tell me what to change.
 ```
+
+- Requirement: name the problem, the confirmed business rules, and any open questions.
+- Plan: give each Feature in one line, the Spec and Ticket counts, and any open questions carried into the plan.
+- Report: give the result, every blocking finding, and the advisory count.
+- After a Change Proposal or revision, fill `Changed since last approval` with the proposal id and one bullet per changed item, and say which previous approval it replaces.
+- A path or link is supplementary. Never answer an approval with only a file path, a hash list, or "see the file".
+- Keep the prompt short enough to read in the chat without opening another file.
 
 Record only after verification passes; one confirmation produces one entry. Quote the user's words exactly, with their original strength.
 
