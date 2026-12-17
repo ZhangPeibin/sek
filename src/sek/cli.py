@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, fs, importer, publish, rules, skills
+from . import __version__, cache, config, desktop, fs, importer, publish, rules, skills, status
 from .errors import SekError
 
 
@@ -154,6 +155,28 @@ def _publish_github(args: argparse.Namespace) -> int:
     return 0
 
 
+def _status(args: argparse.Namespace) -> int:
+    data = status.collect(Path.cwd())
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(status.render_text(data))
+    return 0
+
+
+def _dashboard(_args: argparse.Namespace) -> int:
+    if not desktop.can_open():
+        raise SekError(1, desktop.install_hint())
+    return desktop.launch(Path.cwd())
+
+
+def _bare(_args: argparse.Namespace) -> int:
+    if desktop.can_open():
+        return desktop.launch(Path.cwd())
+    print(desktop.install_hint(), file=sys.stderr)
+    return _status(argparse.Namespace(json=False))
+
+
 def _setup(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
@@ -228,6 +251,15 @@ def build() -> Parser:
     github.add_argument("--dry-run", action="store_true", help="print the plan without writing")
     github.set_defaults(handler=_publish_github)
 
+    status_cmd = commands.add_parser(
+        "status", help="show planning workspace status for this project"
+    )
+    status_cmd.add_argument("--json", action="store_true", help="print JSON")
+    status_cmd.set_defaults(handler=_status)
+
+    dashboard = commands.add_parser("dashboard", help="open the sek desktop interface")
+    dashboard.set_defaults(handler=_dashboard)
+
     version = commands.add_parser("version", help="print the CLI version")
     version.set_defaults(handler=lambda args: (print(__version__), 0)[1])
     return parser
@@ -240,8 +272,11 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
     if not getattr(args, "handler", None):
-        parser.print_help()
-        return 1
+        if getattr(args, "command", None) is None:
+            args.handler = _bare
+        else:
+            parser.print_help()
+            return 1
     try:
         return int(args.handler(args))
     except SekError as exc:

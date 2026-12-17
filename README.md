@@ -113,10 +113,14 @@ conflict shows the rule is wrong, open a pull request here.
 ## CLI
 
 `sek` keeps a local rules cache, installs the skills once per user, imports the
-applicable rules into each project, and publishes specs and tickets.
+applicable rules into each project, shows planning status, and publishes specs
+and tickets.
 
 | Command | Purpose |
 |---|---|
+| `sek` | Open the desktop interface when the optional `desktop` extra and a display are available; otherwise print the install hint and planning status. |
+| `sek dashboard` | Open the desktop interface. |
+| `sek status` | Show planning workspace status for the current project; `--json` prints the schema 1 document. |
 | `sek update` | Refresh `~/.sek/cache` from the configured repository. |
 | `sek setup` | Install skills, then import rules into the current project. |
 | `sek rules install` | Import rules into the current project. |
@@ -127,6 +131,12 @@ applicable rules into each project, and publishes specs and tickets.
 | `sek skills uninstall` | Remove the canonical copy, links, and state. |
 | `sek publish github` | Mirror specs and tickets as GitHub issues. |
 | `sek version` | Print the CLI version. |
+
+The core CLI uses only the Python standard library. The desktop interface is an
+optional extra: `uv tool install "sek-cli[desktop]"`. `sek status` delegates
+stage and gate judgments to `skills/task-definition/scripts/workspace_status.py`
+so the checks have one implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to
+override the script directory.
 
 ### Install
 
@@ -312,7 +322,7 @@ rules_ref = "main"
 | 0 | Success. |
 | 1 | General error: configuration, a missing `git` or `gh`, or no subcommand. |
 | 2 | Rules cache missing or incomplete (run `sek update`), or invalid command-line arguments. |
-| 3 | Conflict: an unmanaged or locally modified path, a malformed `AGENTS.md` block, or an unsafe symlink. |
+| 3 | Conflict or invalid data: an unmanaged or locally modified path, a malformed `AGENTS.md` block, an unsafe symlink, or malformed workspace status output. |
 
 ## Repository layout
 
@@ -325,7 +335,8 @@ sek/
 ├── LICENSE
 ├── install.sh
 ├── pyproject.toml
-├── src/sek/                   # the CLI
+├── src/sek/                   # CLI core (standard library)
+│   └── desktop/               # optional PySide6 desktop interface
 ├── tests/                     # CLI tests at the entry seam
 ├── skills/
 │   ├── task-definition/
