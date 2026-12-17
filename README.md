@@ -118,8 +118,8 @@ and tickets.
 
 | Command | Purpose |
 |---|---|
-| `sek` | Open the desktop interface when the optional `desktop` extra and a display are available; otherwise print the install hint and planning status. |
-| `sek dashboard` | Open the desktop interface. |
+| `sek` | Open the terminal planning tracker in an interactive terminal; otherwise print planning status text. |
+| `sek dashboard` | Alias that opens the terminal planning tracker in an interactive terminal. |
 | `sek status` | Show planning workspace status for the current project; `--json` prints the schema 1 document. |
 | `sek update` | Refresh `~/.sek/cache` from the configured repository. |
 | `sek setup` | Install skills, then import rules into the current project. |
@@ -132,19 +132,16 @@ and tickets.
 | `sek publish github` | Mirror specs and tickets as GitHub issues. |
 | `sek version` | Print the CLI version. |
 
-The core CLI uses only the Python standard library. The desktop interface is an
-optional extra backed by `PySide6-Essentials`: `install.sh` adds it by default on
-macOS and graphical Linux (`SEK_DESKTOP=0` skips it), and a checkout can install
-it with `uv tool install ".[desktop]"`. `sek status` delegates stage and gate
-judgments to `skills/task-definition/scripts/workspace_status.py` so the checks
-have one implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to override the
-script directory.
+The core CLI and terminal tracker use only the Python standard library; there
+is no GUI toolkit dependency. `sek status` delegates stage and gate judgments
+to `skills/task-definition/scripts/workspace_status.py` so the checks have one
+implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to override the script
+directory.
 
 ### Install
 
 The install script installs `uv` when missing, removes an older package named
-`sek` if present, and installs the CLI with the desktop interface on macOS and
-graphical Linux (`SEK_DESKTOP=0` skips it, `SEK_DESKTOP=1` forces it):
+`sek` if present, and installs the CLI:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
@@ -161,14 +158,12 @@ From a checkout:
 
 ```sh
 uv tool install .
-uv tool install ".[desktop]"   # include the desktop interface
 ```
 
 Without the script, with `uv` already installed:
 
 ```sh
 uv tool install "git+https://github.com/ZhangPeibin/sek"
-uv tool install "git+https://github.com/ZhangPeibin/sek" --with "PySide6-Essentials>=6.6"
 ```
 
 From PyPI, once published as `sek-cli`:
@@ -340,8 +335,8 @@ sek/
 ├── LICENSE
 ├── install.sh
 ├── pyproject.toml
-├── src/sek/                   # CLI core (standard library)
-│   └── desktop/               # optional PySide6 desktop interface
+├── src/sek/                   # CLI core and terminal UI (standard library)
+│   └── tui/                   # terminal planning tracker
 ├── tests/                     # CLI tests at the entry seam
 ├── skills/
 │   ├── task-definition/

@@ -56,6 +56,33 @@ def test_done_workspace_status(tmp_path: Path) -> None:
     assert item["requirement"] == "REQ-001"
     assert item["title"].startswith("Requirement REQ-001")
     assert item["updated_at"].endswith("Z")
+    assert data["summary"] == {
+        "workspaces": 1,
+        "by_status": {"done": 1, "invalid-done": 0, "in-progress": 0, "invalid": 0},
+        "attention": 0,
+        "features": 1,
+        "tickets": 1,
+        "published_issues": 0,
+    }
+    assert item["features"] == [
+        {
+            "id": "F001",
+            "title": "Password login",
+            "spec_ready": True,
+            "tickets": ["T001"],
+        }
+    ]
+    assert item["tickets"] == [
+        {
+            "id": "T001",
+            "title": "Password login",
+            "feature": "F001",
+            "status": "pending",
+            "blocked_by": [],
+            "acceptance": {"checked": 0, "total": 2},
+            "issue": None,
+        }
+    ]
 
     stages = {stage["id"]: stage for stage in item["stages"]}
     assert list(stages) == list(STAGES)
@@ -212,6 +239,139 @@ def test_invalid_publish_state_is_reported_without_failing_status(tmp_path: Path
     assert item["status"] == "done"
     assert item["published"]["issues"] == []
     assert item["published"]["problems"]
+
+
+def test_hierarchy_features_tickets_statuses_and_published_issues(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "metadata/workflow.yaml", pending_state())
+    write(
+        workspace / "specs/F002-extra.md",
+        "# Feature Spec F002: Extra feature\n\n**Feature:** F002\n**Requirement:** REQ-001\n",
+    )
+    ticket = (workspace / "tickets/T001-login.md").read_text(encoding="utf-8")
+    ticket = ticket.replace("- [ ] AC-01 passes.", "- [x] AC-01 passes.")
+    ticket = ticket.replace("- [ ] AC-02 passes.", "- [x] AC-02 passes.")
+    write(workspace / "tickets/T001-login.md", ticket)
+    write(
+        workspace / "tickets/T002-extra.md",
+        "# T002 — Extra ticket\n\n"
+        "**Parent Feature:** F002 Extra feature\n"
+        "**Spec:** `specs/F002-extra.md`\n\n"
+        "## Blocked by\n\n- T001 — needs login\n\n"
+        "## Acceptance Criteria\n\n- [x] Done.\n- [ ] Open.\n",
+    )
+    write(
+        workspace / "tickets/T003-empty.md",
+        "# T003 — No acceptance section\n\n"
+        "**Parent Feature:** F002 Extra feature\n"
+        "**Spec:** `specs/F002-extra.md`\n\n"
+        "## Blocked by\n\n- none\n",
+    )
+    write(
+        workspace / "metadata/github.json",
+        json.dumps(
+            {
+                "repo": "ZhangPeibin/sek",
+                "issues": {
+                    "spec:F001": {"number": 12, "body_sha256": "a"},
+                    "ticket:T001": {"number": 13, "body_sha256": "b"},
+                    "ticket:T002": {"number": 14, "body_sha256": "c"},
+                },
+            }
+        ),
+    )
+    data = workspace_status.collect(workspace.parent)
+    [item] = data["workspaces"]
+
+    assert item["features"] == [
+        {
+            "id": "F001",
+            "title": "Password login",
+            "spec_ready": True,
+            "tickets": ["T001"],
+        },
+        {
+            "id": "F002",
+            "title": "Extra feature",
+            "spec_ready": False,
+            "tickets": ["T002", "T003"],
+        },
+    ]
+    tickets = {entry["id"]: entry for entry in item["tickets"]}
+    assert tickets["T001"]["status"] == "done"
+    assert tickets["T001"]["acceptance"] == {"checked": 2, "total": 2}
+    assert tickets["T001"]["issue"] == 13
+    assert tickets["T002"] == {
+        "id": "T002",
+        "title": "Extra ticket",
+        "feature": "F002",
+        "status": "in-progress",
+        "blocked_by": ["T001"],
+        "acceptance": {"checked": 1, "total": 2},
+        "issue": 14,
+    }
+    assert tickets["T003"]["status"] == "pending"
+    assert tickets["T003"]["acceptance"] == {"checked": 0, "total": 0}
+    assert tickets["T003"]["issue"] is None
+    assert data["summary"]["features"] == 2
+    assert data["summary"]["tickets"] == 3
+    assert data["summary"]["published_issues"] == 3
+    assert data["summary"]["by_status"]["in-progress"] == 1
+
+
+def test_missing_code_plan_still_reports_spec_features(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "metadata/workflow.yaml", pending_state())
+    (workspace / "code-plan.md").unlink()
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+
+    assert item["features"] == [
+        {
+            "id": "F001",
+            "title": "Password login",
+            "spec_ready": False,
+            "tickets": ["T001"],
+        }
+    ]
+
+    empty = empty_workspace(tmp_path / "none")
+    [empty_item] = workspace_status.collect(empty.parent)["workspaces"]
+    assert empty_item["features"] == []
+    assert empty_item["tickets"] == []
+    assert workspace_status.collect(empty.parent)["summary"]["features"] == 0
+
+
+def test_spec_ready_is_false_when_verification_does_not_pass(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "metadata/workflow.yaml", pending_state())
+    write(
+        workspace / "metadata/verification/specs/F001.md",
+        verification_text(
+            workspace,
+            "specs",
+            ["code-plan.md", "specs/F001-login.md"],
+            feature="F001",
+            verdict="fix",
+            findings="- [L2] Missing behavior.",
+        ),
+    )
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    assert item["features"][0]["spec_ready"] is False
+
+
+def test_ticket_without_heading_or_parent_is_still_reported(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "metadata/workflow.yaml", pending_state())
+    write(
+        workspace / "tickets/T004-weird.md",
+        "No heading.\n\n**Spec:** `specs/F001-login.md`\n",
+    )
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    tickets = {entry["id"]: entry for entry in item["tickets"]}
+    assert tickets["T004"]["title"] == ""
+    assert tickets["T004"]["feature"] == ""
+    assert tickets["T004"]["status"] == "pending"
+    assert tickets["T004"]["acceptance"] == {"checked": 0, "total": 0}
 
 
 def test_script_json_entry(tmp_path: Path) -> None:
