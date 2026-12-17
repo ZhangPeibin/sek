@@ -265,16 +265,10 @@ def test_sidebar_and_workspace_detail() -> None:
 
 
 def test_sidebar_status_spans_use_semantic_colors() -> None:
-    lines = render.render_screen(
-        sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
-    )
-    sidebar_spans = [
-        span
-        for line in lines[3:9]
-        for span in line[:20]
-    ]
-    assert any(span.text == "● " and span.style == "blue" for span in sidebar_spans)
-    assert any(span.text == "● " and span.style == "green" for span in sidebar_spans)
+    lines = render.sidebar_lines(sample_data(), "beta", width=32)
+    spans = [span for line in lines for span in line]
+    assert any(span.text == "● " and span.style == "blue" for span in spans)
+    assert any(span.text == "● " and span.style == "green" for span in spans)
 
 
 def test_feature_ticket_rows_for_second_workspace() -> None:
@@ -552,7 +546,9 @@ def test_selected_workspace_with_control_character_slug_stays_selected() -> None
         "workspaces": [workspace],
     }
     lines = render.sidebar_lines(data, workspace["slug"])
-    selected_lines = [line for line in lines if any(span.text.startswith("▶") for span in line)]
-    assert len(selected_lines) == 1
-    assert any(span.style == "selected" for span in selected_lines[0])
-    assert any("be ta" in span.text for span in selected_lines[0])
+    selected_lines = [
+        line for line in lines if any(span.style == "selected" for span in line)
+    ]
+    assert len(selected_lines) == 2
+    assert any(span.text.startswith("▌") for span in selected_lines[0])
+    assert any("be ta" in span.text for line in selected_lines for span in line)
