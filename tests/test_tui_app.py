@@ -32,7 +32,9 @@ def _become_session_leader() -> None:
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def spawn(project: Path, extra_env: dict[str, str] | None = None):
+def spawn(
+    project: Path, extra_env: dict[str, str] | None = None
+) -> tuple[subprocess.Popen[bytes], int]:
     master, slave = pty.openpty()
     set_size(master, 30, 100)
     env = dict(os.environ)
@@ -100,6 +102,7 @@ def close_pty(master: int | None) -> None:
     try:
         os.close(master)
     except OSError:
+        # The pseudo-terminal may already be closed by a failed spawn.
         pass
 
 
@@ -164,6 +167,46 @@ def test_pty_resize_redraws_without_exiting(tmp_path: Path) -> None:
         resized = read_until(master, b"Features", timeout=4.0)
         assert resized
         assert proc.poll() is None
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def drain(master: int, timeout: float = 0.3) -> bytes:
+    data = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select([master], [], [], 0.05)
+        if not ready:
+            continue
+        try:
+            chunk = os.read(master, 8192)
+        except OSError:
+            break
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def test_pty_g_toggles_graph_view_and_refresh_keeps_it(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"login" in read_until(master, b"login")
+        os.write(master, b"g")
+        graph_output = read_until(master, b"Ticket flow")
+        assert b"Ticket flow" in graph_output
+        assert b"tracking" in graph_output
+        drain(master)
+        os.write(master, b"r")
+        drain(master, timeout=0.5)
+        os.write(master, b"g")
+        assert b"Features" in read_until(master, b"Features")
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

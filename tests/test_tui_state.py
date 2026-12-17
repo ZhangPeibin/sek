@@ -61,6 +61,7 @@ class Loader:
 def test_action_mapping_and_navigation_helpers() -> None:
     assert state.action_for_key("j") == "down"
     assert state.action_for_key("k") == "up"
+    assert state.action_for_key("g") == "toggle-view"
     assert state.action_for_key("r") == "refresh"
     assert state.action_for_key("q") == "quit"
     assert state.action_for_key("ctrl-c") == "quit"
@@ -129,6 +130,38 @@ def test_session_navigation_and_scroll(tmp_path: Path) -> None:
     session.scroll_by(1, 100)
     session.clamp_scroll(5, 8)
     assert session.scroll == 3
+
+
+def test_session_graph_view_toggle_refresh_and_workspace_switch(tmp_path: Path) -> None:
+    loader = Loader(payload(workspace("alpha"), workspace("beta")))
+    session = Session(tmp_path / "project", loader)
+    assert session.view == "tracking"
+    session.scroll = 4
+    session.toggle_view()
+    assert session.view == "graph"
+    assert session.active_scroll() == 0
+    session.scroll_by(1, 5)
+    assert session.graph_scroll == 5
+    assert session.scroll == 4
+
+    loader.data = payload(workspace("alpha", status="done"), workspace("beta"))
+    assert session.refresh() is True
+    assert session.view == "graph"
+    assert session.selected_slug == "alpha"
+    assert session.error is None
+
+    session.move_selection(0)
+    assert session.selected_slug == "alpha"
+    session.toggle_view()
+    assert session.view == "tracking"
+    assert session.active_scroll() == 4
+
+    session.toggle_view()
+    session.graph_scroll = 2
+    session.move_selection(1)
+    assert session.selected_slug == "beta"
+    assert session.view == "graph"
+    assert session.graph_scroll == 0
 
 
 def test_session_refresh_error_keeps_data_and_recovers(tmp_path: Path, caplog) -> None:

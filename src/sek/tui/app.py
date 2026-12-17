@@ -62,6 +62,8 @@ def _init_attrs() -> dict[str, int]:
 def _map_key(key: int) -> str | None:
     if key in (ord("q"), ord("Q"), 3):
         return "quit"
+    if key in (ord("g"), ord("G")):
+        return "toggle-view"
     if key in (ord("r"), ord("R")):
         return "refresh"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
@@ -104,16 +106,32 @@ def _loop(screen, session: Session) -> int:
         while True:
             height, width = screen.getmaxyx()
             main_rows = render.main_height(height)
-            content = render.detail_lines(session.data, session.selected_slug, error=session.error)
+            left_width, right_width = render.panel_widths(width)
+            content_width = right_width if left_width else width
+            if session.view == "graph":
+                content = render.graph_lines(
+                    session.data,
+                    session.selected_slug,
+                    error=session.error,
+                    width=content_width,
+                )
+            else:
+                content = render.detail_lines(
+                    session.data,
+                    session.selected_slug,
+                    error=session.error,
+                    width=content_width,
+                )
             session.clamp_scroll(main_rows, len(content))
             lines = render.render_screen(
                 session.data,
                 project=session.project,
                 selected_slug=session.selected_slug,
-                scroll=session.scroll,
+                scroll=session.active_scroll(),
                 error=session.error,
                 width=width,
                 height=height,
+                view=session.view,
             )
             _draw(screen, lines, width, height, attrs)
             try:
@@ -125,6 +143,8 @@ def _loop(screen, session: Session) -> int:
                 return 0
             if action == "refresh":
                 session.refresh()
+            elif action == "toggle-view":
+                session.toggle_view()
             elif action == "down":
                 session.move_selection(1)
             elif action == "up":
