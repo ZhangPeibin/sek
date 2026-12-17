@@ -4,6 +4,7 @@ import fcntl
 import os
 import pty
 import select
+import shutil
 import signal
 import struct
 import subprocess
@@ -209,6 +210,35 @@ def test_pty_g_toggles_graph_view_and_refresh_keeps_it(tmp_path: Path) -> None:
         drain(master, timeout=0.5)
         os.write(master, b"g")
         assert b"Features" in read_until(master, b"Features")
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) -> None:
+    workspace_path = build_workspace(tmp_path)
+    second = workspace_path.parent / "second"
+    shutil.copytree(workspace_path, second)
+    brief = second / "requirement-brief.md"
+    text = brief.read_text(encoding="utf-8")
+    brief.write_text(
+        text.replace("Password login", "Second workspace", 1),
+        encoding="utf-8",
+    )
+    proc, master = spawn(tmp_path)
+    try:
+        initial = read_until(master, b"Password login")
+        assert b"Password login" in initial
+        os.write(master, b"j")
+        moved = read_until(master, b"Second workspace")
+        assert b"Second workspace" in moved
+        os.write(master, b"g")
+        graph = read_until(master, b"Ticket flow")
+        assert b"Ticket flow" in graph
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
