@@ -1,0 +1,39 @@
+ ? Session idle timeout question +
+
+  ┃
+  ┃  Use the question tool with NO options (free text only) to ask me: 'How long should a session stay idle before
+  ┃  it expires?' Then reply with what I answered.
+  ┃
+
+     + 1 thought
+
+     → Asked 1 question
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  How long should a session stay idle before it expires?
+  ┃
+  ┃  1. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃

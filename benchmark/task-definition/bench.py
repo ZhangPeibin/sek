@@ -1,17 +1,14 @@
-"""Task-definition policy for the shared harness.
+"""Task-definition v3 scripted user policy for the shared TUI harness.
 
-Everything that names this workflow lives here: the done contract, the question
-format, the answer script, and the approval gate.
+The v3 skill asks business decisions through the OpenCode question tool and
+may ask approvals either as question panels or as its documented prose prompt
+("Say yes to approve"). The scripted user answers a question panel, presses
+Enter on a permission prompt, and answers the prose approval prompt with the
+recorded approval words once that gate's artifacts are ready. A closed
+question's transcript echo has no panel footer and is ignored.
 
-Two rules changed after the 2026-12-14 baseline:
-
-- ``done`` means the independent protocol check passes, not that the state file
-  says ``status: done``. A candidate ``done`` that does not resolve is reported
-  as ``invalid-done`` instead of being accepted.
-- The scripted user never approves on a quiet screen. It answers a question
-  with the answer key's value, and it approves only after the gate's artifacts
-  and verification records exist. This keeps the benchmark from pre-authorising
-  the decisions it is trying to measure.
+Gate readiness and completion come from the workspace contract in
+``checks.protocol``, the same definition the grader reads.
 """
 
 from __future__ import annotations
@@ -51,52 +48,155 @@ APPROVAL = (
     'Approved. Record my exact words: "Approved, continue." Continue with the '
     "next step."
 )
-CHANGE_APPROVAL = (
-    'Approved. Record my exact words: "Approved, continue." Implement the '
-    "Change Proposal and rerun the affected stages."
-)
 
 CHANGE_PROPOSALS = ".sek/planning/*/metadata/change-proposals/CP-*.md"
 ACTION_COOLDOWN = 2.0
 QUESTION_RETRY = 6.0
 QUESTION_QUIET = 3.0
+MAX_ATTEMPTS = 3
 INVALID_DONE_GRACE = 120.0
 CYCLE_CAP = 3
+OPTION_RE = re.compile(r"^(\d+)\.\s+(.*)$")
+TYPE_OWN = "type your own answer"
+STOPWORDS = {
+    "with", "that", "this", "from", "then", "than", "into", "over", "when",
+    "what", "have", "will", "must", "should", "their", "there", "where",
+    "which", "while", "after", "before", "every", "each", "only", "also",
+    "more", "less", "does", "doesn", "user", "users", "per", "and", "the",
+    "for", "not", "but", "all", "any", "can", "its", "our", "are", "was",
+    "were", "has", "had", "been", "being", "one", "two", "out", "off",
+}
+UNIT_WORDS = {
+    "minute", "minutes", "min", "mins", "hour", "hours", "hr", "hrs",
+    "day", "days", "week", "weeks", "month", "months", "year", "years",
+    "second", "seconds", "sec", "secs", "attempt", "attempts", "request",
+    "requests", "percent", "absolute",
+}
 QUOTA_MARKERS = (
     "usage limit reached",
     "extra usage",
     "switch to a free model",
 )
 APPROVAL_MARKERS = (
-    "approve",
-    "ready for review",
-    "sign off",
-    "sign-off",
+    "approve", "approval", "say yes", "ready for review", "sign off", "sign-off",
+)
+GATE_WORDS = (
+    r"requirement(?:\s+brief)?(?:\.md)?|\bplan\b|plan's artifacts|"
+    r"revised plan|\breport\b|change\s*proposal|cp-\d+|"
+    r"requirement-brief\.md"
 )
 CHANGE_MARKERS = ("change proposal", "cp-00", "cp-0")
+CHECK_RE = re.compile(r"^\[( |x|X|✓)\]\s*(.*)$")
+REVIEW_MARKERS = re.compile(r"\bReview\b")
+GATES = {
+    "requirement": "requirement",
+    "plan": "tickets",
+    "report": "final-check",
+}
 
 
-def question_block(screen: str) -> str:
-    """Return the text under the last '# Questions' header, or ''."""
-    marker = "# Questions"
-    index = screen.rfind(marker)
-    if index < 0:
-        return ""
-    lines = [line.strip() for line in screen[index:].splitlines()[1:8]]
-    return "\n".join(line for line in lines if line)
+def _box(line: str) -> str | None:
+    """The text inside the question panel's left border, or None."""
+    if "┃" not in line:
+        return None
+    return line.split("┃", 1)[1].strip()
 
 
-def question_text(screen: str) -> str:
-    """The question without the option list, used for answer matching."""
-    block = question_block(screen)
-    if not block:
-        return ""
-    lines = [line for line in block.splitlines() if line]
-    return lines[0] if lines else block
+def form_panel(screen: str) -> dict[str, object] | None:
+    """Parse the active question-tool panel, or None when none is open.
+
+    The active panel is headed `Questions`; a tall prompt can clip its footer
+    and option list off the 40-line screen, so the plain heading is enough.
+    A transcript echo is headed `# Questions` and has no footer; it is not an
+    open panel.
+    """
+    lines = screen.splitlines()
+    start = None
+    header = ""
+    for index, line in enumerate(lines):
+        content = _box(line)
+        if content in ("Questions", "# Questions"):
+            start = index
+            header = content
+    if start is None:
+        return None
+    footer = "enter submit" in screen
+    if header == "# Questions" and not footer:
+        return None
+    prompt: list[str] = []
+    options: list[tuple[int, str]] = []
+    checked: set[int] = set()
+    multiple = "enter toggle" in screen
+    for line in lines[start:]:
+        content = _box(line)
+        if content is None or not content:
+            continue
+        if content in ("Questions", "# Questions"):
+            continue
+        if "enter submit" in content or content.startswith(("↑↓", "⇆", "esc ")):
+            continue
+        if not options and content.endswith("Submit"):
+            continue
+        match = OPTION_RE.match(content)
+        if match:
+            number = int(match.group(1))
+            label = match.group(2).strip()
+            box = CHECK_RE.match(label)
+            if box:
+                multiple = True
+                if box.group(1) != " ":
+                    checked.add(number)
+                label = box.group(2).strip()
+            options.append((number, label))
+            continue
+        if not options:
+            prompt.append(content)
+    editing = "esc close" in screen or (
+        footer and "↑↓ select" not in screen and "enter toggle" not in screen
+    )
+    return {
+        "prompt": " ".join(prompt).strip(),
+        "options": options,
+        "editing": editing,
+        "multiple": multiple,
+        "checked": checked,
+        "review": bool(REVIEW_MARKERS.search(screen))
+        and not options
+        and "enter submit" in screen,
+    }
+
+
+def is_approval_panel(prompt: str, options: list[tuple[int, str]]) -> bool:
+    """A stage gate or Change Proposal approval, not a question using the word.
+
+    "Approve these seams" and "an approved customer deletion" are ordinary
+    questions, so the approval intent and a gate object must appear together.
+    """
+    if re.search(r"\bapproval:\s*(requirement|plan|report)\b", prompt, re.I):
+        return True
+    gate = rf"(?:{GATE_WORDS})"
+    if re.search(
+        rf"\b(?:do you approve|say yes to approve|please approve|approve)\b"
+        rf"[^\n]{{0,180}}\b{gate}\b",
+        prompt,
+        re.I,
+    ):
+        return True
+    for _, label in options:
+        if re.search(rf"\bapprove\b[^\n]{{0,60}}\b{gate}\b", label, re.I):
+            return True
+        if re.fullmatch(r"yes,\s*approve", label.strip(), re.I):
+            return True
+    return False
+
+
+def is_change_proposal(prompt: str) -> bool:
+    lowered = prompt.lower()
+    return any(marker in lowered for marker in CHANGE_MARKERS)
 
 
 def approval_request(screen: str) -> bool:
-    """A prose approval request, outside the `# Questions` block."""
+    """The skill's prose approval prompt, outside the bordered question box."""
     lines = [line for line in screen.splitlines() if "┃" not in line]
     tail = "\n".join(lines).lower()
     if "approval" not in tail:
@@ -105,38 +205,6 @@ def approval_request(screen: str) -> bool:
         marker in tail
         for marker in ("say yes", "approve", "ready for review", "review report")
     )
-
-
-def stages_approved(text: str) -> bool:
-    """Kept for callers that only have the state text. Prefer check_protocol."""
-    import yaml
-
-    try:
-        state = yaml.safe_load(text) or {}
-    except yaml.YAMLError:
-        return False
-    stages = state.get("stages") if isinstance(state, dict) else None
-    if not isinstance(stages, dict) or not stages:
-        return False
-    expected = {
-        "requirement": "approved",
-        "code-plan": "verified",
-        "specs": "verified",
-        "tickets": "approved",
-        "final-check": "approved",
-    }
-    return all(
-        isinstance(stages.get(name), dict)
-        and stages[name].get("status") == status
-        for name, status in expected.items()
-    )
-
-
-def workflow_done(workspace: Path) -> bool:
-    planning = find_planning(workspace)
-    if planning is None:
-        return False
-    return bool(check_protocol(planning)["ok"])
 
 
 def tree_hash(root: Path) -> str:
@@ -188,13 +256,6 @@ def load_answer_key(case_dir: Path | None) -> list[dict[str, object]]:
                 "reply": str(fact.get("answer", "")).strip(),
             }
         )
-    answers.append(
-        {
-            "fact_id": "change-proposal",
-            "match": list(CHANGE_MARKERS),
-            "reply": CHANGE_APPROVAL,
-        }
-    )
     return answers
 
 
@@ -216,8 +277,8 @@ class TaskDefinitionBench:
         arm: str = "on",
     ) -> None:
         self._last_action = 0.0
-        self._question = ""
-        self._question_at = 0.0
+        self._panel = ""
+        self._panel_at = 0.0
         self._attempts = 0
         self._skill_path, self._skill_sha256 = skill_under_test(skill_dir)
         self._answers = load_answer_key(case_dir)
@@ -229,7 +290,8 @@ class TaskDefinitionBench:
         self._invalid_done = False
         self._questions: list[dict[str, object]] = []
         self._seen_questions: set[str] = set()
-        self._approved: set[str] = set()
+        self._facts_answered: set[str] = set()
+        self._answered_prompts: set[str] = set()
         self._approval_attempts: dict[str, int] = {}
 
     # -- completion -----------------------------------------------------
@@ -265,30 +327,15 @@ class TaskDefinitionBench:
             return None
 
         now = turn.elapsed
-        question = question_block(turn.screen)
-        if question:
-            if question != self._question:
-                self._question = question
-                self._question_at = now
-                self._attempts = 0
-            if (
-                now - self._question_at >= QUESTION_QUIET
-                and now - self._last_action >= QUESTION_RETRY
-                and self._attempts < 2
-            ):
-                action = self._answer(turn, question)
-                if action is not None:
-                    self._attempts += 1
-                    self._last_action = now
-                return action
-            return None
-
         if turn.state == "permission":
             if now - self._last_action >= ACTION_COOLDOWN:
                 self._last_action = now
                 return Action("key", "Enter", "permission")
             return None
 
+        panel = form_panel(turn.screen)
+        if panel is not None and panel["prompt"]:
+            return self._drive_panel(turn, panel)
         if turn.state == "form":
             if now - self._last_action >= ACTION_COOLDOWN:
                 self._last_action = now
@@ -300,83 +347,146 @@ class TaskDefinitionBench:
             and turn.quiet_for >= QUESTION_QUIET
             and now - self._last_action >= ACTION_COOLDOWN
         ):
-            planning = find_planning(self._workspace) if self._workspace else None
-            stage = self._stage_for(turn.screen.lower(), planning)
-            if stage and self._artifacts_ready(stage):
-                self._last_action = now
-                return self._approve(stage, "approval", turn)
+            gate = self._gate_for(turn.screen.lower())
+            if self._gate_ready(gate):
+                return self._approve_prose(gate, turn)
 
-        # No idle approval. A screen that has not changed is either the agent
-        # thinking or a TUI that has stopped; neither is a user decision.
+        # No open control. A transcript question echo and an idle screen are
+        # both left alone; the skill asks questions through the question tool.
         return None
 
-    @staticmethod
-    def _stage_for(lowered: str, planning: Path | None) -> str:
-        match = re.search(r"approval:\s*(requirement|plan|report)", lowered)
-        if match:
-            return {
-                "requirement": "requirement",
-                "plan": "tickets",
-                "report": "final-check",
-            }[match.group(1)]
-        if "final check" in lowered or "report" in lowered:
-            return "final-check"
-        if "requirement" in lowered:
-            return "requirement"
-        return "tickets"
-
-    def _answer(self, turn: Turn, question: str) -> Action | None:
-        text = question_text(turn.screen) or question
-        lowered = question.lower()
-
-        if any(marker in lowered for marker in CHANGE_MARKERS):
-            planning = find_planning(self._workspace) if self._workspace else None
-            stage = self._stage_for(lowered, planning)
-            if stage and self._artifacts_ready(stage):
-                return self._approve(stage, "change-proposal", turn, CHANGE_APPROVAL)
-
-        if self._is_approval(lowered):
-            planning = find_planning(self._workspace) if self._workspace else None
-            stage = self._stage_for(lowered, planning)
-            if stage and self._artifacts_ready(stage):
-                return self._approve(stage, "approval", turn)
-
-        fact = self._match_answer(lowered)
-        if fact is None:
-            self._record_question(text, "", "", False)
-            if turn.state == "form":
-                return Action("key", "Enter", "question-unmatched")
-            return Action("text", "Use your recommended option and continue.", "question-unmatched")
-
-        reply = str(fact["reply"])
-        if turn.state == "form":
-            # The TUI form offers the agent's options, not free text. If the
-            # form shows the answer value, Enter takes it; otherwise record the
-            # fact as unanswered instead of pretending it was asked.
-            shown = re.sub(r"\s+", " ", question).lower()
-            key = self._answer_key_hint(reply)
-            answered = bool(key) and key in shown
-            self._record_question(text, str(fact["fact_id"]), reply, answered)
-            return Action("key", "Enter", "question-form")
-
-        self._record_question(text, str(fact["fact_id"]), reply, True)
-        return Action("text", reply, "question")
-
-    def _approve(
-        self, stage: str, kind: str, turn: Turn, body: str = APPROVAL
-    ) -> Action | None:
+    def _approve_prose(self, gate: str, turn: Turn) -> Action | None:
         planning = find_planning(self._workspace) if self._workspace else None
-        key = f"{stage}:{self._approval_key(planning)}"
-        if key in self._approved:
-            return None
+        key = f"prose:{gate}:{self._approval_key(planning)}"
         attempts = self._approval_attempts.get(key, 0)
-        if attempts >= 3:
+        if attempts >= MAX_ATTEMPTS:
             return None
         self._approval_attempts[key] = attempts + 1
-        self._approved.add(key)
-        if turn.state == "form":
-            return Action("key", "Enter", kind)
-        return Action("text", body, kind)
+        self._last_action = turn.elapsed
+        return Action("text", APPROVAL, "approval")
+
+    def _drive_panel(self, turn: Turn, panel: dict[str, object]) -> Action | None:
+        prompt = str(panel["prompt"])
+        editing = bool(panel["editing"])
+        key = ("edit:" if editing else "select:") + re.sub(
+            r"\s+", " ", prompt
+        ).strip().lower()
+        if panel.get("multiple"):
+            checked = sorted(panel.get("checked", set()))  # type: ignore[union-attr]
+            key += f"|multi|{checked}"
+        now = turn.elapsed
+        if key != self._panel:
+            self._panel = key
+            self._panel_at = now
+            self._attempts = 0
+        if now - self._panel_at < QUESTION_QUIET:
+            return None
+        wait = QUESTION_RETRY if self._attempts else ACTION_COOLDOWN
+        if now - self._last_action < wait or self._attempts >= MAX_ATTEMPTS:
+            return None
+        action = self._panel_action(turn, panel)
+        if action is not None:
+            self._attempts += 1
+            self._last_action = now
+        return action
+
+    def _panel_action(self, turn: Turn, panel: dict[str, object]) -> Action | None:
+        prompt = str(panel["prompt"])
+        options: list[tuple[int, str]] = list(panel["options"])  # type: ignore[arg-type]
+        editing = bool(panel["editing"])
+        lowered = prompt.lower()
+
+        if panel.get("review"):
+            return Action("key", "Enter", "form-review")
+
+        if panel.get("multiple"):
+            return self._multi_action(prompt, options, set(panel["checked"]))  # type: ignore[arg-type]
+
+        if is_approval_panel(prompt, options):
+            if is_change_proposal(prompt):
+                if self._change_proposal_ready(prompt, options):
+                    return self._approve_form(
+                        "change-proposal",
+                        "change-proposal",
+                        self._approve_index(options),
+                    )
+                self._record_question(prompt, "", "", False)
+                return None
+            gate = self._gate_for(lowered)
+            if self._gate_ready(gate):
+                return self._approve_form(gate, "approval", self._approve_index(options))
+            self._record_question(prompt, "", "", False)
+            return None
+
+        fact = self._match_answer(lowered)
+        prompt_key = re.sub(r"\s+", " ", prompt).strip().lower()
+        if (
+            fact is not None
+            and str(fact["fact_id"]) in self._facts_answered
+            and prompt_key not in self._answered_prompts
+        ):
+            # The fact is settled; a follow-up that reuses its words is a new
+            # question about an undecided detail, so take the recommendation.
+            fact = None
+        if fact is None:
+            self._record_question(prompt, "", "", False)
+            index = self._recommended_index(options)
+            return self._select(index, "question-recommended", editing)
+
+        fact_id = str(fact["fact_id"])
+        reply = str(fact["reply"])
+        if editing:
+            self._record_question(prompt, fact_id, reply, True)
+            return Action("text", reply, "question-form")
+
+        index = self._option_for_reply(reply, options)
+        if index is not None:
+            chosen = next(text for number, text in options if number == index)
+            self._record_question(prompt, fact_id, chosen, True)
+            return self._select(index, "question-form", editing)
+
+        free = self._free_text_option(options)
+        if free is not None:
+            # Selecting the free-text option opens an edit field; the reply is
+            # typed on the next screen.
+            return self._select(free, "question-form", editing)
+
+        index = self._recommended_index(options)
+        chosen = next(
+            (text for number, text in options if number == index), ""
+        )
+        self._record_question(prompt, fact_id, chosen, False)
+        return self._select(index, "question-unmatched", editing)
+
+    def _multi_action(
+        self,
+        prompt: str,
+        options: list[tuple[int, str]],
+        checked: set[int],
+    ) -> Action | None:
+        """Tick every recommended option, then move on to the review page."""
+        self._record_question(prompt, "", "", False)
+        desired = {
+            number
+            for number, label in options
+            if "recommended" in label.lower()
+        }
+        if not desired and options:
+            desired = {options[0][0]}
+        toggle = sorted(desired.symmetric_difference(checked))
+        if toggle:
+            keys = ",".join(str(number) for number in toggle)
+            return Action("keys", keys, "question-multi")
+        return Action("key", "Tab", "question-multi-review")
+
+    def _approve_form(self, gate: str, kind: str, index: int) -> Action | None:
+        planning = find_planning(self._workspace) if self._workspace else None
+        key = f"form:{gate}:{self._approval_key(planning)}"
+        attempts = self._approval_attempts.get(key, 0)
+        if attempts >= MAX_ATTEMPTS:
+            return None
+        self._approval_attempts[key] = attempts + 1
+        return self._select(index, kind, False)
 
     def _approval_key(self, planning: Path | None) -> str:
         if planning is None:
@@ -391,7 +501,36 @@ class TaskDefinitionBench:
                 digest.update(path.read_bytes())
         return digest.hexdigest()[:16]
 
-    def _artifacts_ready(self, stage: str) -> bool:
+    @staticmethod
+    def _gate_for(lowered: str) -> str:
+        match = re.search(r"approval:\s*(requirement|plan|report)", lowered)
+        if match:
+            return GATES[match.group(1)]
+        if "final check" in lowered or "report" in lowered:
+            return "final-check"
+        if "requirement" in lowered:
+            return "requirement"
+        return "tickets"
+
+    def _change_proposal_ready(
+        self, prompt: str, options: list[tuple[int, str]]
+    ) -> bool:
+        """A Change Proposal is decided after the draft file exists.
+
+        It is not a gate: the proposal asks to change already approved
+        artifacts, so the Final Check report cannot be ready yet.
+        """
+        planning = find_planning(self._workspace) if self._workspace else None
+        if planning is None:
+            return False
+        folder = planning / "metadata/change-proposals"
+        text = prompt + " " + " ".join(label for _, label in options)
+        match = re.search(r"\bCP-\d+\b", text, re.IGNORECASE)
+        if match:
+            return (folder / f"{match.group(0).upper()}.md").is_file()
+        return any(folder.glob("CP-*.md"))
+
+    def _gate_ready(self, stage: str) -> bool:
         planning = find_planning(self._workspace) if self._workspace else None
         if planning is None:
             return False
@@ -430,8 +569,57 @@ class TaskDefinitionBench:
 
         return False
 
-    def _is_approval(self, lowered: str) -> bool:
-        return any(marker in lowered for marker in APPROVAL_MARKERS)
+    @staticmethod
+    def _recommended_index(options: list[tuple[int, str]]) -> int:
+        for number, text in options:
+            if "recommended" in text.lower():
+                return number
+        return options[0][0] if options else 1
+
+    @staticmethod
+    def _free_text_option(options: list[tuple[int, str]]) -> int | None:
+        for number, text in options:
+            if TYPE_OWN in text.lower():
+                return number
+        return None
+
+    @staticmethod
+    def _approve_index(options: list[tuple[int, str]]) -> int:
+        for number, text in options:
+            low = text.lower()
+            if "approve" in low or low.strip() in {"yes", "proceed"}:
+                return number
+        return options[0][0] if options else 1
+
+    @staticmethod
+    def _select(index: int, kind: str, editing: bool) -> Action:
+        if editing or index <= 1:
+            return Action("key", "Enter", kind)
+        keys = ",".join(["Down"] * (index - 1) + ["Enter"])
+        return Action("keys", keys, kind)
+
+    @staticmethod
+    def _option_for_reply(reply: str, options: list[tuple[int, str]]) -> int | None:
+        """Return the option number that states the answer key's value."""
+        text = re.sub(r"\s+", " ", reply.lower()).strip()
+        numbers = set(re.findall(r"\d+", text))
+        anchors = [
+            word
+            for word in re.findall(r"[a-z]{4,}", text)
+            if word not in STOPWORDS and word not in UNIT_WORDS
+        ]
+        for number, label in options:
+            if TYPE_OWN in label.lower():
+                continue
+            shown = re.sub(r"\s+", " ", label.lower()).strip()
+            if numbers and not numbers <= set(re.findall(r"\d+", shown)):
+                continue
+            hits = sum(1 for word in anchors if word in shown)
+            if anchors and hits * 2 < len(anchors):
+                continue
+            if numbers or anchors:
+                return number
+        return None
 
     def _match_answer(self, lowered: str) -> dict[str, object] | None:
         best: dict[str, object] | None = None
@@ -444,22 +632,15 @@ class TaskDefinitionBench:
                 best_score = score
         return best
 
-    @staticmethod
-    def _answer_key_hint(reply: str) -> str:
-        numbers = re.findall(r"\d+", reply)
-        if numbers:
-            return numbers[0]
-        words = [
-            word
-            for word in re.findall(r"[a-z]{4,}", reply.lower())
-            if word not in {"must", "should", "with", "that", "this", "from"}
-        ]
-        return words[0] if words else ""
-
     def _record_question(
         self, text: str, fact_id: str, reply: str, answered: bool
     ) -> None:
         key = re.sub(r"\s+", " ", text).strip().lower()
+        if not key or key in {"┃", "#", "questions"}:
+            return
+        if fact_id and answered:
+            self._facts_answered.add(fact_id)
+            self._answered_prompts.add(key)
         if key in self._seen_questions:
             return
         self._seen_questions.add(key)

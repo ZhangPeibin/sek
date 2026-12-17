@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "benchmark"))
 
 import benchmark.__main__ as cli  # noqa: E402
+import kit.runner as runner  # noqa: E402
 from kit.case import Case  # noqa: E402
 from kit.diffreview import DiffReviewBench  # noqa: E402
 from kit.errors import PreparationError  # noqa: E402
@@ -85,6 +86,119 @@ def test_headless_missing_binary_is_not_ready(tmp_path, monkeypatch) -> None:
     outcome = run_headless(_case(), _plugin(tmp_path))
     assert outcome.returncode == 127
     assert outcome.reason == "not-ready"
+
+
+class _SilentBench:
+    def done(self, workspace):
+        return None
+
+    def act(self, turn):
+        return None
+
+    def summary(self, counts):
+        return {}
+
+
+class _StaticSession:
+    def __init__(self, workspace, host):
+        self.workspace = workspace
+
+    def ready(self):
+        return True
+
+    def model_line(self):
+        return "Build · test"
+
+    def send_text(self, text):
+        pass
+
+    def send_key(self, key):
+        pass
+
+    def capture(self):
+        return "Build · test\nctrl+p commands"
+
+    def wait_stable(self, quiet=3.0, timeout=180.0):
+        return self.capture()
+
+    def state(self, screen):
+        return "reply"
+
+    def interrupted(self, screen):
+        return True
+
+    def close(self):
+        pass
+
+
+class _SpinnerSession(_StaticSession):
+    frame = 0
+
+    def capture(self):
+        frames = "⠋⠙⠹⠸⠼⠴⠦⠧"
+        char = frames[_SpinnerSession.frame % len(frames)]
+        _SpinnerSession.frame += 1
+        return f"{char} Build · test\nctrl+p commands"
+
+
+class _MentionSession(_StaticSession):
+    texts: list[str] = []
+    keys: list[str] = []
+
+    def __init__(self, workspace, host):
+        super().__init__(workspace, host)
+        self.texts = []
+        self.keys = []
+        self.mention = False
+
+    def send_text(self, text):
+        self.texts.append(text)
+        if text.startswith("@"):
+            self.mention = True
+
+    def send_key(self, key):
+        self.keys.append(key)
+
+    def capture(self):
+        if self.mention:
+            return "skill task-definition\nBuild · test\nctrl+p commands"
+        return "Build · test\nctrl+p commands"
+
+
+def test_leading_skill_mention_is_accepted_from_the_popup(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(runner, "Session", _MentionSession)
+    case = replace(_case(budget=5), prompt="@task-definition plan it")
+    captured = []
+    original = runner.Session
+
+    def factory(workspace, host):
+        session = original(workspace, host)
+        captured.append(session)
+        return session
+
+    monkeypatch.setattr(runner, "Session", factory)
+    outcome = runner.run(case, _SilentBench(), stall_seconds=0.3)
+    assert outcome.reason == "stalled"
+    session = captured[0]
+    assert session.texts == ["@task-definition", "plan it"]
+    assert session.keys == ["Enter", "Enter"]
+
+
+def test_spinner_animation_alone_does_not_prevent_stall(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(runner, "Session", _SpinnerSession)
+    outcome = runner.run(
+        _case(budget=5), _SilentBench(), stall_seconds=0.3
+    )
+    assert outcome.reason == "stalled"
+
+
+def test_quiet_screen_ends_as_stalled(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(runner, "Session", _StaticSession)
+    outcome = runner.run(
+        _case(budget=5), _SilentBench(), stall_seconds=0.3
+    )
+    assert outcome.reason == "stalled"
+    assert outcome.done is False
 
 
 def test_prepare_error_is_classified(tmp_path, monkeypatch) -> None:

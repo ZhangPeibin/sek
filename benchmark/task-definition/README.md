@@ -100,33 +100,41 @@ gitignored except for the batch `summary.json` you copy into
 `model_id` from `case.json`, the arm, the questions the user answered, and
 whether the state file was invalid.
 
-The three-gate flow is slower than the old two-stage flow. The clean
-`clean-version-flag` case took 987s with a 2400s budget; the 3-feature
-`auth-session-expiry` case took 2460s with a 3600s budget. A full 19-case batch
-is a multi-hour job, and the case budgets need a review before one.
+The three-gate flow is slower than the old two-stage flow. Measured completed
+runs take 473s for one Feature, 1681s for two, 1902s for three, and 2299s for
+four. Each case budget is 1200 seconds per Feature plus 1200, from 2400s for
+one Feature to 7200s for five. A full 19-case batch is a multi-hour job.
 
 ## How a run works
 
 1. Copy the case fixture into a temporary workspace.
 2. Put the skill in the workspace (`--skill local`) or deny it (`--arm off`).
 3. Start `opencode` there in a detached tmux session.
-4. Wait for the input box, then type the case prompt.
+4. Wait for the input box, then type the case prompt. A leading
+   `@skill-id` is accepted from the autocomplete popup before the rest of the
+   prompt is typed, so the skill is actually attached to the message.
 5. Loop:
    - read the screen with `capture-pane`;
-   - if a question is open, answer it from the answer key when the question is
-     free text; a form gets Enter and is recorded as answered only when the
-     value is visible;
+   - if a question panel is open, answer it from the answer key: pick the option
+     that states the answer value, or choose the free-text option and type the
+     value; an unknown question accepts the recommended option. A multi-select
+     panel ticks every recommended option, presses Tab to reach Review, then
+     submits. An approval panel is answered only after that gate's artifacts
+     and verification records exist, and only when the approval intent names a
+     gate or Change Proposal. A transcript echo of a closed question has no
+     panel footer and is ignored;
    - if a permission prompt is open, press Enter to allow once;
-   - if an approval request is open and the gate's artifacts and verification
-     records exist, approve;
+   - if the skill prints its prose approval prompt and that gate's artifacts
+     and verification records exist, answer with the approval words; no other
+     chat text is typed;
    - stop when `checks/protocol.py` passes. A candidate `done` that does not
      resolve is retried for 120 seconds, then reported as `invalid-done`.
 6. Copy the workspace, the screen log, and a summary into the report directory.
 
 The drive loop lives in `benchmark/kit/`. It knows about tmux, budgets, quiet
 screens, and recording, and nothing about this workflow. Everything that names
-the workflow (the done contract, the `# Questions` format, the approval gate,
-the answer script) lives in `bench.py`.
+the workflow (the done contract, the question panel, the approval gate, the
+answer script) lives in `bench.py`.
 
 ## Termination
 
@@ -138,6 +146,7 @@ the answer script) lives in `bench.py`.
 | `budget` | `budget_seconds` in `case.json` elapsed |
 | `turns` | `max_turns` in `case.json` reached |
 | `cycles` | more than 3 Change Proposals were written |
+| `stalled` | the screen and every workspace file stayed unchanged for 900s |
 | `not-ready` | the TUI never showed its input box |
 
 The cycle cap is a measurement policy, not a workflow change. It exists because

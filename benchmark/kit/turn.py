@@ -17,6 +17,6 @@ class Turn:
 
 @dataclass(frozen=True)
 class Action:
-    kind: str         # "text" or "key"
+    kind: str         # "text", "key", or "keys" (comma-separated key names)
     value: str
     note: str = ""    # written to screen.log, e.g. "question"

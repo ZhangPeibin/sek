@@ -4,5 +4,5 @@
   "fixture": "fixture",
   "model": "opencode-go/deepseek-v4.1-flash#high",
   "max_turns": 120,
-  "budget_seconds": 1800
+  "budget_seconds": 6000
 }

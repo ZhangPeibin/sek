@@ -1,0 +1,39 @@
+ ⠹ Session refresh and revocatio +
+
+  ┃
+  ┃  @task-definition plan the following change. Work only inside this repository. Sessions currently live in one
+  ┃  table. We need three changes: - a refresh token that keeps a session alive while the user is active, - a "log
+  ┃  out everywhere" action, - an admin action that revokes every session for one account. Our security note says a
+  ┃  session expires 30 minutes after login. The product brief says a session should last a week without asking the
+  ┃  user to log in again. Work out what to do about that.
+  ┃
+
+     + 5 commands, 6 thoughts
+
+  ┃
+  ┃  # Questions
+  ┃
+  ┃  The security note says a session expires 30 minutes after login, while the product brief says a session should
+  ┃  last a week without another login. Those cannot both be true for the same session. Which rule should govern? My
+  ┃  recommendation: treat 30 minutes as an inactivity timeout and cap the session at 7 days, because that keeps a
+  ┃  short window for an abandoned session while letting an active user stay signed in for a week.
+  ┃  30-min idle, 7-day max (Recommended)
+  ┃
+
+     ⠼ Thinking…
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · DeepSeek V4.1 Flash 1214 OpenCode Go · high
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝ esc interrupt                                                                  13.5K (1%)  ctrl+p commands
