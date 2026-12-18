@@ -340,6 +340,7 @@ sek/
 ├── tests/                     # CLI tests at the entry seam
 ├── skills/
 │   ├── task-definition/
+│   ├── quick-change/
 │   ├── code-review/
 │   ├── tech-select/
 │   ├── verify-log-hygiene/
@@ -389,6 +390,11 @@ There is no `projects/` directory. Project rules live with the project.
   Check in order. Each stage passes a fresh-context verify gate. Requirement,
   Plan, and Report are the three approval gates; Code Plan and Specs are
   verify-only.
+- `quick-change` is the lightweight path for small, well-defined changes. It
+  runs Understand, Implement, Verify, and Report without formal planning
+  artifacts or stage approvals, keeps the shared Team, Technology, and Project
+  rules, and escalates to Task Definition when scope or risk exceeds its
+  boundary.
 - `code-review` reviews a pull request against the team's standards, with
   parallel reviewers and validated findings.
 - `tech-select` reads the codebase and compares implementation routes for
@@ -403,10 +409,13 @@ There is no `projects/` directory. Project rules live with the project.
 - `verify-resource-cleanup` checks that files, connections, locks, and processes
   are released on every path.
 
-Each skill's `SKILL.md` states what it does. `task-definition` is user-invoked:
-you start it by name, and it writes its plan under `.sek/planning/`. The rules
-still constrain how the planned work is implemented. The planning benchmark under
-`benchmark/task-definition/` runs that workflow end to end.
+Each skill's `SKILL.md` states what it does. `task-definition` and
+`quick-change` are user-invoked: you start them by name. `task-definition`
+writes its plan under `.sek/planning/`; `quick-change` applies the rules
+directly to small changes and escalates when the work outgrows the lightweight
+path. The rules still constrain how the planned work is implemented. The
+planning benchmark under `benchmark/task-definition/` runs the Task Definition
+workflow end to end.
 
 ## Stack expectations
 

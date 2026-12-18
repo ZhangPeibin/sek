@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 
-from conftest import Runner
+from conftest import Runner, git, write
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def prepare(cli: Runner, remote: Path) -> None:
@@ -85,6 +87,30 @@ def test_list_shows_install(cli: Runner, remote: Path, capsys) -> None:
     out = capsys.readouterr().out
     assert "task-definition" in out
     assert "opencode" in out
+
+
+def test_quick_change_skill_is_installed_and_listed(
+    cli: Runner, remote: Path, capsys
+) -> None:
+    source = remote.parent / "source"
+    skill = ROOT / "skills" / "quick-change" / "SKILL.md"
+    write(source, "skills/quick-change/SKILL.md", skill.read_text(encoding="utf-8"))
+    git(["add", "."], source)
+    git(["commit", "-m", "add quick-change"], source)
+    git(["push", str(remote), "main"], source)
+    prepare(cli, remote)
+
+    assert cli.run("skills", "install", "--agent", "opencode") == 0
+    installed = cli.home / ".agents" / "skills" / "quick-change" / "SKILL.md"
+    assert installed.is_file()
+    text = installed.read_text(encoding="utf-8")
+    assert "name: quick-change" in text
+    assert "disable-model-invocation: true" in text
+
+    capsys.readouterr()
+    assert cli.run("skills", "list") == 0
+    out = capsys.readouterr().out
+    assert "quick-change" in out
 
 
 def test_uninstall_removes_install(cli: Runner, remote: Path) -> None:
