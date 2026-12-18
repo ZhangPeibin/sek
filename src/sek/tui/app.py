@@ -5,6 +5,7 @@ from __future__ import annotations
 import curses
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -115,6 +116,8 @@ def _map_key(key: int) -> str | None:
         return "toggle-view"
     if key in (ord("r"), ord("R")):
         return "refresh"
+    if key in (ord("a"), ord("A")):
+        return "toggle-auto"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
         return "up"
     if key in (curses.KEY_DOWN, ord("j"), ord("J")):
@@ -211,6 +214,12 @@ def _loop(screen, session: Session) -> int:
         # Cursor visibility is optional on some terminals.
         pass
     screen.keypad(True)
+    try:
+        screen.timeout(200)
+    except curses.error:
+        # Input timeout is optional; without it only manual refresh runs.
+        pass
+    last_refresh = time.monotonic()
     attrs_theme: str | None = None
     attrs: dict[str, int] = {}
     try:
@@ -245,6 +254,8 @@ def _loop(screen, session: Session) -> int:
                 board_selection=session.board_selection(),
                 filter_text=session.filter,
                 notice=session.notice,
+                auto_refresh=session.auto_refresh,
+                refresh_interval=session.refresh_interval,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":
@@ -277,6 +288,15 @@ def _loop(screen, session: Session) -> int:
                 key = screen.getch()
             except KeyboardInterrupt:
                 return 0
+            if key == -1:
+                now = time.monotonic()
+                if (
+                    session.auto_refresh
+                    and now - last_refresh >= session.refresh_interval
+                ):
+                    session.refresh()
+                    last_refresh = now
+                continue
             if session.mode != "normal":
                 _handle_modal_key(session, key)
                 if session.quit_requested:
@@ -291,6 +311,10 @@ def _loop(screen, session: Session) -> int:
                 return 0
             if action == "refresh":
                 session.refresh()
+                last_refresh = time.monotonic()
+            elif action == "toggle-auto":
+                session.toggle_auto_refresh()
+                last_refresh = time.monotonic()
             elif action == "toggle-view":
                 session.toggle_view()
             elif action and action.startswith("view-"):

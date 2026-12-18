@@ -240,3 +240,65 @@ def test_footer_shows_filter_and_notice() -> None:
     assert "Filter: pay" in footer
     assert "unknown command: x" in footer
     assert "Esc clears" in footer
+
+
+def test_refresh_interval_parsing_and_session_toggle(tmp_path: Path, monkeypatch) -> None:
+    from sek.tui import state
+
+    assert state.parse_refresh_interval({}) == 5.0
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "2"}) == 2.0
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "0.5"}) == 0.5
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "0"}) == 0.0
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "-1"}) == 0.0
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "abc"}) == 5.0
+    assert state.parse_refresh_interval({"SEK_TUI_REFRESH_INTERVAL": "nan"}) == 0.0
+    assert state.action_for_key("a") == "toggle-auto"
+
+    monkeypatch.setenv("SEK_TUI_REFRESH_INTERVAL", "0")
+    session = Session(tmp_path, Loader(payload(workspace("alpha"))))
+    assert session.auto_refresh is False
+    assert session.refresh_interval == 5.0
+    session.toggle_auto_refresh()
+    assert session.auto_refresh is True
+    assert session.run_command("auto off") is True
+    assert session.auto_refresh is False
+    assert session.run_command("auto on") is True
+    assert session.auto_refresh is True
+    assert session.run_command("auto") is True
+    assert session.auto_refresh is False
+    assert session.run_command("auto maybe") is False
+    assert "usage: auto" in session.notice
+
+    monkeypatch.setenv("SEK_TUI_REFRESH_INTERVAL", "0.5")
+    fast = Session(tmp_path, Loader(payload(workspace("alpha"))))
+    assert fast.auto_refresh is True
+    assert fast.refresh_interval == 0.5
+
+
+def test_header_shows_auto_refresh_state_and_keeps_long_path_in_bounds() -> None:
+    data = payload(workspace("alpha"))
+    on = render.render_screen(
+        data,
+        project="/very/long/path/to/a/project/repository/that/keeps/going",
+        selected_slug="alpha",
+        width=100,
+        height=12,
+        auto_refresh=True,
+        refresh_interval=5.0,
+    )
+    header_on = render.plain_text([on[0]])
+    assert render.display_width(header_on) == 100
+    assert "auto 5s" in header_on
+    off = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=100,
+        height=12,
+        auto_refresh=False,
+        refresh_interval=5.0,
+    )
+    assert "auto off" in render.plain_text([off[0]])
+    assert render.auto_refresh_label(True, 0.5) == "auto 0.5s"
+    assert render.auto_refresh_label(True, 5.0) == "auto 5s"
+    assert render.auto_refresh_label(False, 5.0) == "auto off"

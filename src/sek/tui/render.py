@@ -620,9 +620,34 @@ def sidebar_lines(
 # ---------------------------------------------------------------------------
 
 
-def header_line(data: dict, project: Path | str, width: int | None = None) -> list[Span]:
+def auto_refresh_label(enabled: bool, interval: float) -> str:
+    if not enabled:
+        return "auto off"
+    value = float(interval)
+    if value < 1:
+        return f"auto {value:.1f}s"
+    return f"auto {value:g}s"
+
+
+def header_line(
+    data: dict,
+    project: Path | str,
+    width: int | None = None,
+    *,
+    auto_refresh: bool = True,
+    refresh_interval: float = 5.0,
+) -> list[Span]:
     overall = project_status(data)
-    left: list[Span] = [
+    path_text = sanitize(project)
+    right: list[Span] = [
+        Span(f"updated {sanitize(last_updated(data))}", "muted"),
+        Span("  "),
+        Span(
+            auto_refresh_label(auto_refresh, refresh_interval),
+            "accent" if auto_refresh else "muted",
+        ),
+    ]
+    prefix: list[Span] = [
         Span(" "),
         Span("◆ ", "grad2"),
         Span("s", "grad1"),
@@ -630,20 +655,29 @@ def header_line(data: dict, project: Path | str, width: int | None = None) -> li
         Span("k", "grad3"),
         Span("   "),
         Span("project ", "muted"),
-        Span(sanitize(project), "bold"),
-        Span("   "),
-        *pill_spans(overall, overall),
     ]
-    right: list[Span] = [
-        Span(f"updated {sanitize(last_updated(data))}", "muted"),
-    ]
+    pill = pill_spans(overall, overall)
     if width is None:
-        return left + [Span("   ")] + right
-    left_width = sum(display_width(span.text) for span in left)
+        return prefix + [Span(path_text, "bold"), Span("   ")] + pill + [Span("   ")] + right
+
     right_width = sum(display_width(span.text) for span in right)
+    fixed = sum(display_width(span.text) for span in prefix) + 3
+    fixed += sum(display_width(span.text) for span in pill)
+    path_room = int(width) - right_width - 1 - fixed
+    if path_room >= 4:
+        path_text = truncate_text(path_text, path_room)
+    elif path_room >= 0:
+        path_text = truncate_text(path_text, max(0, path_room))
+    else:
+        path_text = ""
+    left = prefix + [Span(path_text, "bold"), Span("   ")] + pill
+    left_width = sum(display_width(span.text) for span in left)
     gap = int(width) - left_width - right_width
     if gap >= 1:
         return left + [Span(" " * gap)] + right
+    if int(width) >= right_width:
+        # Long project paths shrink before the right-hand status drops.
+        return left + [Span(" ")] + right
     return left
 
 
@@ -734,11 +768,11 @@ def kpi_lines(data: dict, width: int) -> list[list[Span]]:
 
 
 FOOTER_HINTS = {
-    "overview": "1-5 views · Tab next · Enter details · / filter · : command · ? help · r refresh · q quit",
-    "tracking": "1-5 views · Tab next · j/k workspace · g flow · / filter · : command · ? help · q quit",
-    "board": "1-5 views · Tab next · h/l column · j/k card · Enter details · : command · ? help · q quit",
-    "timeline": "1-5 views · Tab next · j/k workspace · / filter · : command · ? help · r refresh · q quit",
-    "graph": "1-5 views · Tab next · j/k workspace · g tracking · : command · ? help · r refresh · q quit",
+    "overview": "1-5 views · Tab next · Enter details · / filter · : command · ? help · a auto · r refresh · q quit",
+    "tracking": "1-5 views · Tab next · j/k workspace · g flow · / filter · : command · ? help · a auto · q quit",
+    "board": "1-5 views · Tab next · h/l column · j/k card · Enter details · : command · ? help · a auto · q quit",
+    "timeline": "1-5 views · Tab next · j/k workspace · / filter · : command · ? help · a auto · r refresh · q quit",
+    "graph": "1-5 views · Tab next · j/k workspace · g tracking · : command · ? help · a auto · r refresh · q quit",
 }
 
 
@@ -1713,6 +1747,7 @@ HELP_SECTIONS = (
             (":", "command palette"),
             ("?", "this help"),
             ("r", "refresh"),
+            ("a", "toggle auto-refresh"),
             ("q", "quit"),
         ),
     ),
@@ -1721,6 +1756,7 @@ HELP_SECTIONS = (
         (
             (":board", "open a view by name"),
             (":theme <name>", "linear, catppuccin_mocha, high_contrast, color_blind"),
+            (":auto on|off", "control auto-refresh"),
         ),
     ),
 )
@@ -1812,12 +1848,20 @@ def render_screen(
     board_selection: tuple[int, int] | None = None,
     filter_text: str = "",
     notice: str = "",
+    auto_refresh: bool = True,
+    refresh_interval: float = 5.0,
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
     payload = data if isinstance(data, dict) else {}
     top = [
-        header_line(payload, project, width),
+        header_line(
+            payload,
+            project,
+            width,
+            auto_refresh=auto_refresh,
+            refresh_interval=refresh_interval,
+        ),
         tabs_line(view),
         [],
         *kpi_lines(payload, width),
