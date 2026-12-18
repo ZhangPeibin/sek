@@ -960,6 +960,154 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
     return lines
 
 
+def _stage_label(stage_id: str) -> str:
+    return sanitize(stage_id).replace("-", " ").title() or "Stage"
+
+
+def _short_datetime(value: object, *, compact: bool = False) -> str:
+    text = sanitize(value)
+    if len(text) >= 16 and text[4] == "-" and text[7] == "-" and text[10] in ("T", " "):
+        if compact:
+            return text[5:10]
+        return f"{text[5:10]} {text[11:16]}"
+    return truncate_text(text, 5 if compact else 11)
+
+
+def _stage_summary(stage: dict, *, compact: bool = False) -> list[Span]:
+    spans: list[Span] = []
+
+    def add(text: str, style: str) -> None:
+        if spans:
+            spans.append(Span(" · ", "divider"))
+        spans.append(Span(text, style))
+
+    if stage.get("stale"):
+        add("stale", "red")
+    if stage.get("verification_failed"):
+        add("failed" if compact else "verify failed", "red")
+    approval = stage.get("approval")
+    has_approval_record = False
+    if isinstance(approval, dict):
+        ids = [
+            sanitize(item)
+            for item in approval.get("ids") or []
+            if isinstance(item, (str, int)) and str(item)
+        ]
+        if ids:
+            add(ids[0], "green")
+            has_approval_record = True
+        approved_at = _short_datetime(approval.get("approved_at"), compact=compact)
+        if approved_at:
+            add(approved_at, "muted")
+    verification = stage.get("verification")
+    if (
+        isinstance(verification, dict)
+        and not stage.get("verification_failed")
+        and not has_approval_record
+    ):
+        records = [
+            item
+            for item in verification.get("records") or []
+            if isinstance(item, dict)
+        ]
+        if records:
+            verdict = sanitize(records[-1].get("verdict") or "checked")
+            add(verdict, "green" if verdict == "pass" else "red")
+    if not spans:
+        gate = str(stage.get("gate") or "")
+        if gate == "approval" and stage.get("approval_name"):
+            add(sanitize(stage.get("approval_name")), "muted")
+        elif gate == "verify":
+            add("no record", "muted")
+        else:
+            add("—", "muted")
+    return spans
+
+
+def _stage_artifacts_label(stage: dict) -> str:
+    artifacts = [
+        item
+        for item in stage.get("artifacts") or []
+        if isinstance(item, str) and item
+    ]
+    if not artifacts:
+        return "—"
+    return f"{len(artifacts)} file" + ("s" if len(artifacts) != 1 else "")
+
+
+def _workflow_wide(
+    stages: list[dict], current_stage: str, width: int
+) -> list[list[Span]]:
+    count = len(stages)
+    col_w = max(8, (width - (count - 1)) // count)
+    cells: list[list[list[Span]]] = []
+    for index, stage in enumerate(stages):
+        stage_id = sanitize(stage.get("id") or "")
+        status = sanitize(stage.get("status") or "pending")
+        glyph, glyph_style = stage_glyph(status)
+        done = status in ("approved", "verified", "done", "completed")
+        if index < count - 1:
+            connector = Span("━" * max(0, col_w - 2), "green" if done else "divider")
+        else:
+            connector = Span(" " * max(0, col_w - 2))
+        label = _stage_label(stage_id)
+        label_style = "accent" if stage_id == current_stage else "bold"
+        gate = str(stage.get("gate") or "")
+        gate_label = gate.upper() if gate else "STAGE"
+        rows: list[list[Span]] = [
+            [Span(glyph + " ", glyph_style), connector],
+            [Span(truncate_text(label, col_w), label_style)],
+            [Span(truncate_text(gate_label, col_w), "muted")],
+            [Span(truncate_text(status, col_w), status_style(status))],
+            _stage_summary(stage, compact=True),
+            [Span(truncate_text(_stage_artifacts_label(stage), col_w), "muted")],
+        ]
+        cells.append(rows)
+    lines: list[list[Span]] = []
+    for row_index in range(6):
+        line: list[Span] = []
+        for index in range(count):
+            if index:
+                line.append(Span(" "))
+            line.extend(clip_spans(cells[index][row_index], col_w))
+        lines.append(line)
+    return lines
+
+
+def _workflow_narrow(stages: list[dict], current_stage: str) -> list[list[Span]]:
+    lines: list[list[Span]] = []
+    for index, stage in enumerate(stages):
+        stage_id = sanitize(stage.get("id") or "")
+        status = sanitize(stage.get("status") or "pending")
+        glyph, glyph_style = stage_glyph(status)
+        gate = str(stage.get("gate") or "")
+        gate_label = gate.upper() if gate else "STAGE"
+        current = stage_id == current_stage
+        label = _stage_label(stage_id)
+        lines.append(
+            [
+                Span("▸ " if current else "  ", "accent" if current else "plain"),
+                Span(f"{glyph} ", glyph_style),
+                Span(f"{label:<14}", "accent" if current else "bold"),
+                Span(status, status_style(status)),
+                Span("   "),
+                Span(gate_label, "muted"),
+            ]
+        )
+        summary = _stage_summary(stage)
+        artifacts = _stage_artifacts_label(stage)
+        meta: list[Span] = [Span("    ")]
+        meta.extend(summary)
+        if summary and artifacts != "—":
+            meta.append(Span(" · ", "divider"))
+        if artifacts != "—":
+            meta.append(Span(artifacts, "muted"))
+        lines.append(meta)
+        if index < len(stages) - 1:
+            lines.append([Span("  │", "divider")])
+    return lines
+
+
 def detail_lines(
     data: dict | None,
     selected_slug: str | None,
@@ -1009,23 +1157,28 @@ def detail_lines(
         lines.append([Span("  " + sanitize(attention.get("message") or ""), attention_style)])
 
     lines.append([])
-    lines.append(heading_spans("Stages"))
+    stages = [
+        item
+        for item in (workspace.get("stages") if isinstance(workspace.get("stages"), list) else [])
+        if isinstance(item, dict)
+    ]
+    completed = sum(
+        1
+        for stage in stages
+        if str(stage.get("status") or "") in ("approved", "verified")
+    )
+    lines.append(
+        heading_spans(
+            "Workflow",
+            f"{completed}/{len(stages)} complete" if stages else "",
+        )
+    )
     lines.append([])
-    stages = workspace.get("stages") if isinstance(workspace.get("stages"), list) else []
     if stages:
-        for stage in stages:
-            if not isinstance(stage, dict):
-                continue
-            stage_id = sanitize(stage.get("id") or "")
-            stage_status = sanitize(stage.get("status") or "")
-            glyph, glyph_style = stage_glyph(stage_status)
-            lines.append(
-                [
-                    Span(f"  {glyph} ", glyph_style),
-                    Span(f"{stage_id:<13}", "bold" if stage_status != "pending" else "muted"),
-                    Span(stage_status, status_style(stage_status)),
-                ]
-            )
+        if width >= 80:
+            lines.extend(_workflow_wide(stages, current, width))
+        else:
+            lines.extend(_workflow_narrow(stages, current))
     else:
         lines.append([Span("  (no stages)", "muted")])
 

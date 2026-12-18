@@ -253,8 +253,9 @@ def test_sidebar_and_workspace_detail() -> None:
     assert "Alpha requirement" in text
     assert "REQ-001" in text
     assert "in-progress" in text
-    for stage_id in ("requirement", "code-plan", "specs", "tickets", "final-check"):
-        assert stage_id in text
+    for stage_name in ("Requirement", "Code Plan", "Specs", "Tickets", "Final Check"):
+        assert stage_name in text
+    assert "Workflow" in text
     assert "Attention" in text
     assert "approval" in text
     assert "Plan is ready for approval" in text
@@ -411,7 +412,27 @@ def test_narrow_and_short_terminals_render_without_crashing(width: int, height: 
 
 def test_scroll_and_detail_content_height() -> None:
     workspace = alpha_workspace(attention=None)
-    workspace["stages"] = [stage(f"stage-{index}", "pending") for index in range(30)]
+    workspace["features"] = [
+        {
+            "id": f"F{index:03d}",
+            "title": f"Feature {index}",
+            "spec_ready": True,
+            "tickets": [f"T{index:03d}"],
+        }
+        for index in range(12)
+    ]
+    workspace["tickets"] = [
+        {
+            "id": f"T{index:03d}",
+            "title": f"Ticket {index}",
+            "feature": f"F{index:03d}",
+            "status": "pending",
+            "blocked_by": [],
+            "acceptance": {"checked": 0, "total": 2},
+            "issue": None,
+        }
+        for index in range(12)
+    ]
     data = {
         "schema": 1,
         "project": "/tmp/project",
@@ -421,13 +442,14 @@ def test_scroll_and_detail_content_height() -> None:
     assert render.main_height(14) == 9
     content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
-    later = screen(data, scroll=8, height=14)
+    later = screen(data, scroll=12, height=14)
     assert top != later
-    assert "stage-0" in top
-    assert "stage-0" not in later
-    assert "stage-4" in later
+    assert "Workflow" in top
+    assert "Feature 0" not in top
+    assert "Features" in later
+    assert "Feature 0" in later
     beyond = screen(data, scroll=10_000, height=14)
-    assert "stage-0" not in beyond
+    assert "Feature 0" not in beyond
     assert len(content) > 30
 
 
