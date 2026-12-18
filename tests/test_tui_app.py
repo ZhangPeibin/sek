@@ -290,3 +290,25 @@ def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
         close_pty(master)
         if proc.poll() is None:
             proc.kill()
+
+
+def test_pty_auto_refresh_indicator_toggle_and_timer(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path, extra_env={"SEK_TUI_REFRESH_INTERVAL": "0.5"})
+    try:
+        startup = read_until(master, b"auto 0.5s")
+        assert b"auto 0.5s" in startup
+        os.write(master, b"a")
+        assert b"auto off" in read_until(master, b"auto off")
+        os.write(master, b"a")
+        assert b"auto 0.5s" in read_until(master, b"auto 0.5s")
+        # Let at least one timed auto-refresh fire, then confirm input still works.
+        time.sleep(1.2)
+        drain(master)
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()

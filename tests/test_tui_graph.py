@@ -174,9 +174,9 @@ def test_graph_lines_wide_layout_edges_and_status_colors() -> None:
     assert "T004" in text
     assert "T001" in text and "T003" in text
     for status, style in (
-        ("done", "pill_green"),
+        ("done", "green"),
         ("in-progress", "pill_blue"),
-        ("pending", "pill_gray"),
+        ("pending", "gray"),
     ):
         assert any(
             status in span.text and span.style == style

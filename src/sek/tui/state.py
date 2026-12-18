@@ -3,22 +3,35 @@
 from __future__ import annotations
 
 import logging
+import math
+import os
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .. import status
 from . import metrics, theme
 
 LOGGER = logging.getLogger(__name__)
 
+ENV_REFRESH_INTERVAL = "SEK_TUI_REFRESH_INTERVAL"
+DEFAULT_REFRESH_INTERVAL = 5.0
+
+
+def parse_refresh_interval(environ: dict[str, str] | None = None) -> float:
+    env = os.environ if environ is None else environ
+    raw = env.get(ENV_REFRESH_INTERVAL)
+    if raw is None or not str(raw).strip():
+        return DEFAULT_REFRESH_INTERVAL
+    try:
+        value = float(str(raw).strip())
+    except ValueError:
+        return DEFAULT_REFRESH_INTERVAL
+    if math.isnan(value) or value <= 0:
+        return 0.0
+    return min(value, 3600.0)
+
 VIEWS = ("overview", "tracking", "board", "timeline", "graph")
-VIEW_KEYS = {
-    "1": "overview",
-    "2": "tracking",
-    "3": "board",
-    "4": "timeline",
-    "5": "graph",
-}
+VIEW_KEYS = {str(index): name for index, name in enumerate(VIEWS, start=1)}
 VIEW_COMMANDS = {
     "overview": "overview",
     "dashboard": "overview",
@@ -45,6 +58,7 @@ KEY_ACTIONS = {
     "pgdn": "page-down",
     "g": "toggle-view",
     "r": "refresh",
+    "a": "toggle-auto",
     "q": "quit",
     "ctrl-c": "quit",
     "tab": "next-view",
@@ -126,6 +140,11 @@ class Session:
         self.view_scrolls = {name: 0 for name in ("overview", "board", "timeline")}
         self.error: str | None = None
         self.theme = theme.default_theme()
+        interval = parse_refresh_interval()
+        self.refresh_interval: float = (
+            interval if interval > 0 else DEFAULT_REFRESH_INTERVAL
+        )
+        self.auto_refresh = interval > 0
         self.filter = ""
         self.mode = "normal"
         self.input_text = ""
@@ -266,6 +285,9 @@ class Session:
         if self.view in ("overview", "board", "timeline"):
             self.set_view("tracking")
 
+    def toggle_auto_refresh(self) -> None:
+        self.auto_refresh = not self.auto_refresh
+
     def clear_filter(self) -> None:
         if not self.filter:
             return
@@ -330,6 +352,18 @@ class Session:
             self.refresh()
             self.notice = ""
             return True
+        if command == "auto" and len(parts) <= 2:
+            if len(parts) == 1:
+                self.toggle_auto_refresh()
+                self.notice = ""
+                return True
+            setting = parts[1].lower()
+            if setting in ("on", "off"):
+                self.auto_refresh = setting == "on"
+                self.notice = ""
+                return True
+            self.notice = "usage: auto [on|off]"
+            return False
         if command == "theme" and len(parts) == 2:
             chosen = theme.resolve(parts[1])
             if chosen is not None:
