@@ -96,8 +96,6 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 attrs[token] = pair | curses.A_BOLD
             elif token == "tab_active":
                 attrs[token] = pair | curses.A_BOLD | curses.A_UNDERLINE
-            elif token in ("muted", "border", "divider", "gray", "tab"):
-                attrs[token] = pair | curses.A_DIM
             elif token in theme.PILL_TOKENS or token.startswith("grad"):
                 attrs[token] = pair | curses.A_BOLD
             else:

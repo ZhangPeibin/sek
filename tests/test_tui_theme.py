@@ -52,3 +52,36 @@ def test_app_attrs_are_attribute_only_when_color_is_disabled(monkeypatch) -> Non
     assert attrs["selected"] == curses.A_REVERSE | curses.A_BOLD
     assert attrs["green"] == 0
     assert attrs["tab_active"] & curses.A_UNDERLINE
+
+
+def test_dark_terminal_palettes_stay_readable() -> None:
+    def luminance(color: str) -> float:
+        red, green, blue = theme._parse_hex(color)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    for name in theme.theme_names():
+        palette = theme.THEMES[name].palette
+        assert luminance(palette["muted"]) >= 180
+        assert luminance(palette["tab"]) >= 180
+        assert luminance(palette["border"]) >= 90
+        assert luminance(palette["divider"]) >= 70
+
+
+def test_colored_tokens_do_not_apply_dim_attribute(monkeypatch) -> None:
+    import curses
+
+    from sek.tui import app
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(curses, "has_colors", lambda: True)
+    monkeypatch.setattr(curses, "start_color", lambda: None)
+    monkeypatch.setattr(curses, "use_default_colors", lambda: None)
+    monkeypatch.setattr(curses, "COLORS", 256, raising=False)
+    monkeypatch.setattr(curses, "init_pair", lambda *args: None)
+    monkeypatch.setattr(curses, "color_pair", lambda index: index << 8)
+    attrs = app._init_attrs("linear")
+    for token in ("muted", "gray", "tab", "border", "divider"):
+        assert attrs[token] & curses.A_DIM == 0
+        assert attrs[token] != 0
+    assert attrs["accent"] & curses.A_BOLD
+    assert attrs["pill_green"] & curses.A_BOLD
