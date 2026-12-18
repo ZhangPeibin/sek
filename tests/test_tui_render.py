@@ -180,8 +180,9 @@ def test_header_tabs_and_kpi_strip_are_flat() -> None:
     tabs = lines[1]
     for label in ("1 Overview", "2 Workspaces", "3 Board", "4 Timeline", "5 Flow"):
         assert label in tabs
-    labels = lines[2]
-    values = lines[3]
+    assert lines[2].strip() == ""
+    labels = lines[3]
+    values = lines[4]
     for expected in (
         "Progress",
         "Done",
@@ -206,7 +207,10 @@ def test_main_area_is_flat_with_single_divider() -> None:
     texts = render.plain_text(lines).splitlines()
     assert len(texts) == 20
     assert all(render.display_width(text) == 120 for text in texts)
-    body = texts[4:19]
+    assert texts[2].strip() == ""
+    assert texts[5].strip() == ""
+    assert texts[18].strip() == ""
+    body = texts[6:18]
     assert all("│" in text for text in body)
     assert all(text.count("│") == 1 for text in body)
     assert not any(text.startswith("╭") or text.startswith("╰") for text in body)
@@ -227,7 +231,7 @@ def test_kpi_and_header_span_colors() -> None:
     tabs = lines[1]
     assert any(span.text == "2 Workspaces" and span.style == "tab_active" for span in tabs)
     assert any(span.text == "1 Overview" and span.style == "tab" for span in tabs)
-    values = lines[3]
+    values = lines[4]
     assert any(span.text == "1" and span.style == "green" for span in values)
     assert any(span.text == "1" and span.style == "blue" for span in values)
     assert any("█" in span.text for span in values)
@@ -416,7 +420,7 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 9
+    assert render.main_height(14) == 6
     content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
     later = screen(data, scroll=8, height=14)
