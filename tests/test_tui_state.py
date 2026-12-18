@@ -117,6 +117,12 @@ def test_session_navigation_and_scroll(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
     session.scroll_by(1, 4)
+    assert session.active_scroll() == 4
+    assert session.view_scrolls["overview"] == 4
+    session.set_view("tracking")
+    session.scroll_by(0, 4)
+    assert session.scroll == 0
+    session.scroll_by(1, 4)
     assert session.scroll == 4
     session.move_selection(1)
     assert session.selected_slug == "beta"
@@ -135,6 +141,10 @@ def test_session_navigation_and_scroll(tmp_path: Path) -> None:
 def test_session_graph_view_toggle_refresh_and_workspace_switch(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
+    assert session.view == "overview"
+    session.toggle_view()
+    assert session.view == "graph"
+    session.toggle_view()
     assert session.view == "tracking"
     session.scroll = 4
     session.toggle_view()

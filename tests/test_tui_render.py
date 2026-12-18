@@ -142,8 +142,8 @@ def screen(data: dict | None = None, **kwargs) -> str:
         ("in-progress", "blue"),
         ("awaiting-approval", "yellow"),
         ("needs-attention", "red"),
-        ("invalid", "gray"),
-        ("invalid-done", "gray"),
+        ("invalid", "red"),
+        ("invalid-done", "red"),
         ("pending", "gray"),
     ],
 )
@@ -168,82 +168,82 @@ def test_project_status_aggregation() -> None:
     assert render.project_status({"workspaces": [in_progress]}) == "in-progress"
 
 
-def test_header_has_compact_top_bar_and_one_boxed_metrics_line() -> None:
+def test_header_tabs_and_kpi_strip_are_flat() -> None:
     data = sample_data()
     text = screen(data)
     lines = text.splitlines()
     top_bar = lines[0]
     assert "/tmp/project" in top_bar
     assert "awaiting-approval" in top_bar
-    assert "[r] Refresh" in top_bar
     assert "updated 2026-12-17T10:00:00Z" in top_bar
-    assert "Overview" not in text
-    assert "workspaces 2" not in "\n".join(lines[:4])
-    assert "Workspaces (2)" in text
-    assert render.display_width(lines[1]) == 140
-    assert lines[1].startswith("╭") and lines[1].endswith("╮")
-    assert lines[2].startswith("│ ") and lines[2].endswith(" │")
-    assert lines[3].startswith("╰") and lines[3].endswith("╯")
-    metrics = lines[2]
+    assert "╭" not in top_bar and "│" not in top_bar
+    tabs = lines[1]
+    for label in ("1 Overview", "2 Workspaces", "3 Board", "4 Timeline", "5 Flow"):
+        assert label in tabs
+    labels = lines[2]
+    values = lines[3]
     for expected in (
-        "done 1",
-        "in-progress 1",
-        "invalid-done 0",
-        "invalid 0",
-        "attention 1",
-        "features 2",
-        "tickets 2",
-        "published 1",
+        "Progress",
+        "Done",
+        "In progress",
+        "Attention",
+        "Features",
+        "Tickets",
+        "Published",
     ):
-        assert expected in metrics
+        assert expected in labels
+    assert "100%" in values or "%" in values
+    assert values.split()[0].startswith("█")
+    # No boxed chrome remains on the chrome rows.
+    assert not any(ch in labels for ch in "╭╮╰╯│")
+    assert not any(ch in values for ch in "╭╮╰╯│")
 
 
-def test_main_area_has_outer_frame_and_vertical_split() -> None:
+def test_main_area_is_flat_with_single_divider() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=120, height=20
     )
     texts = render.plain_text(lines).splitlines()
     assert len(texts) == 20
-    frame_top = texts[4]
-    frame_bottom = texts[18]
-    assert frame_top.startswith("╭") and frame_top.endswith("╮")
-    assert "┬" in frame_top
-    assert frame_bottom.startswith("╰") and frame_bottom.endswith("╯")
-    assert "┴" in frame_bottom
-    assert render.display_width(frame_top) == 120
-    assert render.display_width(frame_bottom) == 120
-    assert all(span.style == "border" for span in lines[4])
-    assert all(span.style == "border" for span in lines[18])
-    for text in texts[5:18]:
-        assert text.startswith("│")
-        assert text.endswith("│")
-        assert text.count("│") >= 3
-        assert render.display_width(text) == 120
-    divider_column = render.display_width(frame_top.split("┬", 1)[0])
-    assert divider_column > 1
-    for text in texts[5:18]:
-        assert render.display_width("│" + text[1:].split("│", 1)[0]) == divider_column
+    assert all(render.display_width(text) == 120 for text in texts)
+    body = texts[4:19]
+    assert all("│" in text for text in body)
+    assert all(text.count("│") == 1 for text in body)
+    assert not any(text.startswith("╭") or text.startswith("╰") for text in body)
+    divider_columns = {
+        render.display_width(text.split("│", 1)[0]) for text in body
+    }
+    assert len(divider_columns) == 1
+    assert divider_columns != {0}
 
 
-def test_header_and_metrics_span_colors() -> None:
+def test_kpi_and_header_span_colors() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
     header = lines[0]
     assert any(span.text == "awaiting-approval" and span.style == "yellow" for span in header)
-    box_top = lines[1]
-    assert all(span.style == "border" for span in box_top)
-    metrics = lines[2]
-    assert any(span.text == "1" and span.style == "green" for span in metrics)
-    assert any(span.text == "1" and span.style == "blue" for span in metrics)
-    box_bottom = lines[3]
-    assert all(span.style == "border" for span in box_bottom)
+    tabs = lines[1]
+    assert any(span.text == "2 Workspaces" and span.style == "tab_active" for span in tabs)
+    assert any(span.text == "1 Overview" and span.style == "tab" for span in tabs)
+    values = lines[3]
+    assert any(span.text == "1" and span.style == "green" for span in values)
+    assert any(span.text == "1" and span.style == "blue" for span in values)
+    assert any("█" in span.text for span in values)
+
+
+def test_kpi_strip_drops_low_priority_blocks_on_narrow_width() -> None:
+    data = sample_data()
+    wide = render.plain_text(render.kpi_lines(data, 140))
+    narrow = render.plain_text(render.kpi_lines(data, 64))
+    assert "Published" in wide
+    assert "Progress" in narrow
+    assert "Published" not in narrow
 
 
 def test_sidebar_and_workspace_detail() -> None:
     text = screen()
-    assert "Workspaces (2)" in text
-    assert "● " in text
+    assert "Workspaces" in text
     assert "alpha" in text
     assert "beta" in text
     assert "Alpha requirement" in text
@@ -260,15 +260,20 @@ def test_sidebar_and_workspace_detail() -> None:
     assert "[spec ready]" in text
     assert "T001" in text
     assert "Alpha ticket" in text
-    assert "acceptance 2/2" in text
+    assert "2/2" in text
     assert "https://github.com/ZhangPeibin/sek/issues/12" in text
+    assert "╭─ F001" not in text
 
 
-def test_sidebar_status_spans_use_semantic_colors() -> None:
+def test_sidebar_status_and_selection_use_tokens() -> None:
     lines = render.sidebar_lines(sample_data(), "beta", width=32)
-    spans = [span for line in lines for span in line]
-    assert any(span.text == "● " and span.style == "blue" for span in spans)
-    assert any(span.text == "● " and span.style == "green" for span in spans)
+    selected = [line for line in lines if any(span.style == "selected" for span in line)]
+    assert selected
+    assert all(span.style == "selected" for span in selected[0])
+    beta_header = [line for line in lines if "Awaiting approval" in "".join(s.text for s in line)]
+    assert beta_header
+    summary = "".join(span.text for line in lines for span in line)
+    assert "1 attention" in summary
 
 
 def test_feature_ticket_rows_for_second_workspace() -> None:
@@ -280,11 +285,9 @@ def test_feature_ticket_rows_for_second_workspace() -> None:
     assert "[spec not ready]" in text
     assert "T002" in text
     assert "Beta ticket" in text
-    assert "[pending]" in text
-    assert "acceptance 0/2" in text
+    assert "0/2" in text
     assert "blocked by T001" in text
     assert "issues/" not in text
-    assert "Attention" not in text
 
 
 def test_ticket_issue_link_requires_repo_and_number() -> None:
@@ -322,8 +325,8 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
     }
     text = screen(empty, selected_slug=None)
     assert "No planning workspaces in this project." in text
-    assert "done 0" in text
-    assert "published 0" in text
+    assert "Done" in text and "Published" in text
+    assert "0" in text
 
     workspace = beta_workspace(features=[], tickets=[])
     data = {
@@ -412,7 +415,7 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 7
+    assert render.main_height(14) == 9
     content = render.detail_lines(data, "alpha", width=100)
     top = screen(data, scroll=0, height=14)
     later = screen(data, scroll=8, height=14)
@@ -425,30 +428,24 @@ def test_scroll_and_detail_content_height() -> None:
     assert len(content) > 30
 
 
-def test_feature_cards_have_aligned_borders_and_contain_ticket_rows() -> None:
+def test_feature_rows_are_flat_and_contain_ticket_rows() -> None:
     data = sample_data()
     lines = render.detail_lines(data, "alpha", width=80)
     texts = ["".join(span.text for span in line) for line in lines]
-    top_index = next(i for i, text in enumerate(texts) if text.startswith("╭─ F001"))
-    bottom_index = next(
-        i for i in range(top_index, len(texts)) if texts[i].startswith("╰")
-    )
-    card_lines = lines[top_index : bottom_index + 1]
-    card_text = "\n".join(texts[top_index : bottom_index + 1])
-    assert "Alpha feature" in card_text
-    assert "[spec ready]" in card_text
-    assert "Alpha ticket" in card_text
-    assert "acceptance 2/2" in card_text
-    assert "https://github.com/ZhangPeibin/sek/issues/12" in card_text
-    for line in card_lines:
-        assert render.display_width("".join(span.text for span in line)) == 80
-    assert texts[top_index].startswith("╭─ ")
-    assert texts[top_index].endswith(" ╮")
-    assert texts[bottom_index].startswith("╰")
-    assert texts[bottom_index].endswith("╯")
-    for text in texts[top_index + 1 : bottom_index]:
-        assert text.startswith("│ ")
-        assert text.endswith(" │")
+    feature_index = next(i for i, text in enumerate(texts) if "F001  Alpha feature" in text)
+    final_index = next(i for i, text in enumerate(texts) if text.startswith("  (!)")) if any(
+        text.startswith("  (!)") for text in texts
+    ) else len(texts)
+    section = texts[feature_index:final_index]
+    body = "\n".join(section)
+    assert "Alpha feature" in body
+    assert "[spec ready]" in body
+    assert "Alpha ticket" in body
+    assert "2/2" in body
+    assert "https://github.com/ZhangPeibin/sek/issues/12" in body
+    assert "╭" not in body and "│" not in body
+    for text in texts:
+        assert render.display_width(text) <= 80
 
 
 def test_feature_card_with_no_tickets_shows_empty_state() -> None:
@@ -467,7 +464,7 @@ def test_feature_card_with_no_tickets_shows_empty_state() -> None:
     assert "Empty feature" in text
     assert "[spec not ready]" in text
     assert "(no tickets)" in text
-    assert any(line_text.startswith("╭─ F001") for line_text in text.splitlines())
+    assert "╭─ F001" not in text
 
 
 def test_ticket_without_optional_fields_omits_extra_lines() -> None:
@@ -549,6 +546,6 @@ def test_selected_workspace_with_control_character_slug_stays_selected() -> None
     selected_lines = [
         line for line in lines if any(span.style == "selected" for span in line)
     ]
-    assert len(selected_lines) == 2
-    assert any(span.text.startswith("▌") for span in selected_lines[0])
+    assert len(selected_lines) == 1
+    assert all(span.style == "selected" for span in selected_lines[0])
     assert any("be ta" in span.text for line in selected_lines for span in line)
