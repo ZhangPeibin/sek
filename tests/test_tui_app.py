@@ -260,3 +260,33 @@ def test_pty_closing_terminal_ends_process(tmp_path: Path) -> None:
         close_pty(master)
         if proc.poll() is None:
             proc.kill()
+
+
+def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"login" in read_until(master, b"login")
+        os.write(master, b"?")
+        assert b"Shortcuts" in read_until(master, b"Shortcuts")
+        os.write(master, b"\x1b")
+        drain(master)
+        os.write(master, b"/")
+        assert b"Filter:" in read_until(master, b"Filter:")
+        os.write(master, b"nope\r")
+        assert b"No planning workspaces" in read_until(
+            master, b"No planning workspaces"
+        )
+        os.write(master, b"\x1b")
+        assert b"login" in read_until(master, b"login")
+        os.write(master, b":board\r")
+        assert b"Board" in read_until(master, b"Board")
+        os.write(master, b":theme catppuccin_mocha\r")
+        drain(master)
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()

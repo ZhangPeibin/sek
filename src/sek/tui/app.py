@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import curses
 import logging
+import os
 from pathlib import Path
 from typing import Callable
 
-from . import render
+from . import render, theme
 from .state import Session
 
 LOGGER = logging.getLogger(__name__)
 
 
-def _init_attrs() -> dict[str, int]:
+def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
     attrs: dict[str, int] = {
         "plain": 0,
         "bold": curses.A_BOLD,
@@ -21,15 +22,21 @@ def _init_attrs() -> dict[str, int]:
         "selected": curses.A_REVERSE | curses.A_BOLD,
         "muted": curses.A_DIM,
         "border": curses.A_DIM,
+        "divider": curses.A_DIM,
         "accent": curses.A_BOLD,
         "error": curses.A_BOLD,
+        "tab": curses.A_DIM,
+        "tab_active": curses.A_BOLD | curses.A_UNDERLINE,
         "green": 0,
         "blue": 0,
         "yellow": 0,
         "red": 0,
         "gray": curses.A_DIM,
     }
-    if not curses.has_colors():
+    if os.environ.get("NO_COLOR") or not curses.has_colors():
+        return attrs
+    chosen = theme.resolve(theme_name) or theme.resolve(theme.DEFAULT_THEME)
+    if chosen is None:
         return attrs
     try:
         curses.start_color()
@@ -38,21 +45,40 @@ def _init_attrs() -> dict[str, int]:
         except curses.error:
             # Default background is optional and unsupported on some terminals.
             pass
-        colors = [
-            ("green", curses.COLOR_GREEN),
-            ("blue", curses.COLOR_BLUE),
-            ("yellow", curses.COLOR_YELLOW),
-            ("red", curses.COLOR_RED),
-            ("gray", curses.COLOR_WHITE),
-        ]
-        for pair, (name, color) in enumerate(colors, start=1):
+        color_constants = {
+            "green": curses.COLOR_GREEN,
+            "yellow": curses.COLOR_YELLOW,
+            "red": curses.COLOR_RED,
+            "blue": curses.COLOR_CYAN,
+            "accent": curses.COLOR_MAGENTA,
+            "muted": curses.COLOR_WHITE,
+            "border": curses.COLOR_WHITE,
+            "divider": curses.COLOR_WHITE,
+            "gray": curses.COLOR_WHITE,
+            "tab": curses.COLOR_WHITE,
+            "tab_active": curses.COLOR_CYAN,
+        }
+        supports_256 = getattr(curses, "COLORS", 0) >= 256
+        for index, token in enumerate(theme.TOKENS, start=1):
+            if supports_256:
+                color = theme.color_index(chosen.palette[token])
+            else:
+                color = color_constants.get(token, curses.COLOR_WHITE)
             try:
-                curses.init_pair(pair, color, -1)
+                curses.init_pair(index, color, -1)
             except curses.error:
                 continue
-            attrs[name] = curses.color_pair(pair)
-        attrs["gray"] |= curses.A_DIM
-        attrs["error"] = curses.A_BOLD | attrs.get("red", 0)
+            pair = curses.color_pair(index)
+            if token == "accent":
+                attrs[token] = pair | curses.A_BOLD
+            elif token == "tab_active":
+                attrs[token] = pair | curses.A_BOLD | curses.A_UNDERLINE
+            elif token in ("muted", "border", "divider", "gray", "tab"):
+                attrs[token] = pair | curses.A_DIM
+            else:
+                attrs[token] = pair
+        attrs["title"] = attrs["accent"] | curses.A_BOLD
+        attrs["error"] = attrs["red"] | curses.A_BOLD
     except curses.error:
         # Color setup is best effort; plain attributes still render the screen.
         pass
@@ -70,19 +96,54 @@ def _map_key(key: int) -> str | None:
         return "up"
     if key in (curses.KEY_DOWN, ord("j"), ord("J")):
         return "down"
+    if key in (curses.KEY_LEFT, ord("h"), ord("H")):
+        return "left"
+    if key in (curses.KEY_RIGHT, ord("l"), ord("L")):
+        return "right"
     if key == curses.KEY_PPAGE:
         return "page-up"
     if key == curses.KEY_NPAGE:
         return "page-down"
+    if key == 9:
+        return "next-view"
+    if key in (curses.KEY_BTAB, 353):
+        return "prev-view"
+    if key == ord(":"):
+        return "start-command"
+    if key == ord("/"):
+        return "start-filter"
+    if key == ord("?"):
+        return "help"
+    if key == 27:
+        return "escape"
+    if key in (10, 13, curses.KEY_ENTER):
+        return "open"
+    views = {
+        ord("1"): "overview",
+        ord("2"): "tracking",
+        ord("3"): "board",
+        ord("4"): "timeline",
+        ord("5"): "graph",
+    }
+    if key in views:
+        return f"view-{views[key]}"
     return None
 
 
-def _draw(screen, lines: list[list[render.Span]], width: int, height: int, attrs: dict[str, int]) -> None:
-    screen.erase()
-    for row, line in enumerate(lines[:height]):
-        column = 0
+def _draw_lines(
+    screen,
+    lines: list[list[render.Span]],
+    attrs: dict[str, int],
+    *,
+    width: int,
+    start_row: int = 0,
+    start_col: int = 0,
+) -> None:
+    for row_offset, line in enumerate(lines):
+        row = start_row + row_offset
+        column = start_col
         for span in line:
-            if column >= width or not span.text:
+            if column >= start_col + width or not span.text:
                 break
             attr = attrs.get(span.style, 0)
             try:
@@ -91,7 +152,33 @@ def _draw(screen, lines: list[list[render.Span]], width: int, height: int, attrs
                 # Writing the lower-right cell can fail after the text is drawn.
                 pass
             column += render.display_width(span.text)
+
+
+def _draw(
+    screen,
+    lines: list[list[render.Span]],
+    width: int,
+    height: int,
+    attrs: dict[str, int],
+) -> None:
+    screen.erase()
+    _draw_lines(screen, lines[:height], attrs, width=width)
     screen.refresh()
+
+
+def _handle_modal_key(session: Session, key: int) -> None:
+    if session.mode == "help":
+        if key in (27, ord("?"), ord("q"), ord("Q"), 3):
+            session.cancel_modal()
+        return
+    if key in (27, 3):
+        session.cancel_modal()
+    elif key in (10, 13, curses.KEY_ENTER):
+        session.submit_input()
+    elif key in (curses.KEY_BACKSPACE, 127, 8):
+        session.backspace()
+    elif 32 <= key < 127:
+        session.input_char(chr(key))
 
 
 def _loop(screen, session: Session) -> int:
@@ -101,30 +188,30 @@ def _loop(screen, session: Session) -> int:
         # Cursor visibility is optional on some terminals.
         pass
     screen.keypad(True)
-    attrs = _init_attrs()
+    attrs_theme: str | None = None
+    attrs: dict[str, int] = {}
     try:
         while True:
+            if attrs_theme != session.theme:
+                attrs = _init_attrs(session.theme)
+                attrs_theme = session.theme
             height, width = screen.getmaxyx()
             main_rows = render.main_height(height, width)
-            left_width, right_width = render.panel_widths(width)
+            framed = session.view in ("tracking", "graph")
+            left_width, right_width = render.panel_widths(width) if framed else (0, width)
             content_width = right_width if left_width else width
-            if session.view == "graph":
-                content = render.graph_lines(
-                    session.data,
-                    session.selected_slug,
-                    error=session.error,
-                    width=content_width,
-                )
-            else:
-                content = render.detail_lines(
-                    session.data,
-                    session.selected_slug,
-                    error=session.error,
-                    width=content_width,
-                )
+            data = session.visible_data()
+            content = render.content_lines(
+                session.view,
+                data,
+                session.selected_slug,
+                error=session.error,
+                width=content_width,
+                board_selection=session.board_selection(),
+            )
             session.clamp_scroll(main_rows, len(content))
             lines = render.render_screen(
-                session.data,
+                data,
                 project=session.project,
                 selected_slug=session.selected_slug,
                 scroll=session.active_scroll(),
@@ -132,29 +219,89 @@ def _loop(screen, session: Session) -> int:
                 width=width,
                 height=height,
                 view=session.view,
+                board_selection=session.board_selection(),
+                filter_text=session.filter,
+                notice=session.notice,
             )
+            modal: list[list[render.Span]] | None = None
+            if session.mode == "help":
+                modal = render.modal_box_lines(
+                    "Shortcuts", render.help_lines(), width
+                )
+            elif session.mode in ("filter", "command") and lines:
+                lines[-1] = render.clip_spans(
+                    render.prompt_line(session.mode, session.input_text), width
+                )
             _draw(screen, lines, width, height, attrs)
+            if modal:
+                modal_width = max(
+                    (sum(render.display_width(span.text) for span in line) for line in modal),
+                    default=0,
+                )
+                modal_height = len(modal)
+                start_col = max(0, (width - modal_width) // 2)
+                start_row = max(0, (height - modal_height) // 2)
+                _draw_lines(
+                    screen,
+                    modal,
+                    attrs,
+                    width=modal_width,
+                    start_row=start_row,
+                    start_col=start_col,
+                )
+                screen.refresh()
             try:
                 key = screen.getch()
             except KeyboardInterrupt:
                 return 0
+            if session.mode != "normal":
+                _handle_modal_key(session, key)
+                if session.quit_requested:
+                    return 0
+                continue
             action = _map_key(key)
+            if action is None:
+                continue
+            if action != "quit":
+                session.notice = ""
             if action == "quit":
                 return 0
             if action == "refresh":
                 session.refresh()
             elif action == "toggle-view":
                 session.toggle_view()
+            elif action and action.startswith("view-"):
+                session.set_view(action[len("view-") :])
+            elif action == "next-view":
+                session.cycle_view(1)
+            elif action == "prev-view":
+                session.cycle_view(-1)
             elif action == "down":
-                session.move_selection(1)
+                session.move_vertical(1)
             elif action == "up":
-                session.move_selection(-1)
+                session.move_vertical(-1)
+            elif action == "left":
+                session.move_horizontal(-1)
+            elif action == "right":
+                session.move_horizontal(1)
             elif action == "page-down":
                 session.scroll_by(1, max(1, main_rows - 1))
             elif action == "page-up":
                 session.scroll_by(-1, max(1, main_rows - 1))
+            elif action == "start-command":
+                session.start_command()
+            elif action == "start-filter":
+                session.start_filter()
+            elif action == "help":
+                session.show_help()
+            elif action == "escape":
+                session.clear_filter()
+            elif action == "open":
+                session.open_selection()
             elif key == curses.KEY_RESIZE:
                 continue
+            if session.quit_requested:
+                return 0
     finally:
         try:
             curses.curs_set(1)

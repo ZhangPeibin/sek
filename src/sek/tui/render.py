@@ -2,6 +2,7 @@
 
 Everything here returns plain styled spans, so screen content, layout, colours,
 scrolling, graph layout, and escaping can be tested without a real terminal.
+Styles are semantic token names mapped to terminal colours by ``theme.py``.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import metrics
 from .graph import GraphLayout, build_graph
 
 
@@ -27,8 +29,8 @@ STATUS_STYLES = {
     "in-progress": "blue",
     "awaiting-approval": "yellow",
     "needs-attention": "red",
-    "invalid": "gray",
-    "invalid-done": "gray",
+    "invalid": "red",
+    "invalid-done": "red",
     "pending": "gray",
     "empty": "gray",
 }
@@ -106,25 +108,155 @@ def plain_text(lines: list[list[Span]]) -> str:
     return "\n".join("".join(span.text for span in line) for line in lines)
 
 
+def _field(text: object, width: int, style: str = "plain") -> Span:
+    return Span(clip_text("" if text is None else str(text), max(0, width)), style)
+
+
+def _split_cells(text: str, width: int) -> tuple[str, str]:
+    head: list[str] = []
+    used = 0
+    for index, char in enumerate(text):
+        cell = char_width(char)
+        if used + cell > width:
+            return "".join(head), text[index:]
+        head.append(char)
+        used += cell
+    return text, ""
+
+
+def wrap_display(text: object, width: int, max_lines: int = 2) -> list[str]:
+    """Wrap sanitized text on word boundaries, truncating after max_lines."""
+    width = max(1, int(width))
+    max_lines = max(1, int(max_lines))
+    words = sanitize("" if text is None else str(text)).split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    current = ""
+    index = 0
+    truncated = False
+    while index < len(words):
+        word = words[index]
+        candidate = word if not current else current + " " + word
+        if display_width(candidate) <= width:
+            current = candidate
+            index += 1
+            continue
+        if current:
+            lines.append(current)
+            current = ""
+            if len(lines) >= max_lines:
+                truncated = True
+                break
+            continue
+        head, tail = _split_cells(word, width)
+        if not head:
+            head, tail = word[:1], word[1:]
+        lines.append(head)
+        if len(lines) >= max_lines:
+            truncated = bool(tail) or index + 1 < len(words)
+            break
+        if tail:
+            words[index] = tail
+        else:
+            index += 1
+    else:
+        if current:
+            lines.append(current)
+    if truncated and lines:
+        tail = lines[-1]
+        while tail and display_width(tail) + 1 > width:
+            tail = tail[:-1]
+        lines[-1] = tail + "…"
+    return lines[:max_lines] or [""]
+
+
+def truncate_text(text: object, width: int) -> str:
+    safe = sanitize("" if text is None else str(text))
+    width = max(0, int(width))
+    if display_width(safe) <= width:
+        return safe
+    if width <= 1:
+        return _split_cells(safe, width)[0]
+    head, _ = _split_cells(safe, width - 1)
+    return head + "…"
+
+
+def progress_spans(
+    percent: int | None,
+    width: int,
+    *,
+    filled_style: str | None = None,
+) -> list[Span]:
+    width = max(1, int(width))
+    percent = max(0, min(100, int(percent or 0)))
+    filled = round(percent * width / 100)
+    if percent > 0 and filled == 0:
+        filled = 1
+    if percent < 100 and filled == width and percent > 0:
+        filled = width - 1
+    style = filled_style or ("green" if percent >= 100 else "accent")
+    return [
+        Span("█" * filled, style if filled else "border"),
+        Span("░" * (width - filled), "border"),
+    ]
+
+
+STAGE_GLYPHS = {
+    "approved": ("✓", "green"),
+    "verified": ("✓", "green"),
+    "done": ("✓", "green"),
+    "completed": ("✓", "green"),
+    "awaiting-approval": ("◐", "yellow"),
+    "in-progress": ("◐", "blue"),
+    "needs-attention": ("!", "red"),
+    "invalid": ("!", "red"),
+    "invalid-done": ("!", "red"),
+    "pending": ("○", "gray"),
+    "empty": ("○", "gray"),
+}
+
+
+def stage_glyph(status: object) -> tuple[str, str]:
+    return STAGE_GLYPHS.get(str(status), ("○", "gray"))
+
+
+def stage_rail_spans(stages: list[dict]) -> list[Span]:
+    spans: list[Span] = []
+    for index, stage in enumerate(stages):
+        status = str(stage.get("status") or "pending")
+        glyph, style = stage_glyph(status)
+        spans.append(Span(glyph, style))
+        if index < len(stages) - 1:
+            done = status in ("approved", "verified", "done", "completed")
+            spans.append(Span("━━" if done else "──", "green" if done else "divider"))
+    return spans
+
+
+def _selected(spans: list[Span], selected: bool, width: int) -> list[Span]:
+    clipped = clip_spans(spans, width)
+    if not selected:
+        return clipped
+    return [Span(span.text, "selected") for span in clipped]
+
+
 def main_height(height: int, width: int = 100) -> int:
     height = max(0, int(height))
-    if height < 5:
+    if height < 6:
         return 0
     if int(width) < 10:
         return max(0, height - 5)
     if height < 7:
         return 0
-    return height - 7
+    return height - 5
 
 
 def panel_widths(width: int) -> tuple[int, int]:
     width = max(1, int(width))
-    if width < 10:
+    if width < 96:
         return (0, width)
-    usable = width - 7
-    left_width = min(40, max(1, usable * 2 // 5))
-    left_width = min(left_width, usable - 1)
-    right_width = usable - left_width
+    left_width = min(28, max(22, width * 22 // 100))
+    right_width = max(1, width - left_width - 3)
     return (left_width, right_width)
 
 
@@ -190,8 +322,8 @@ def _workspace(data: dict, slug: str | None) -> dict | None:
     return None
 
 
-def _badge(label: str) -> list[Span]:
-    return [Span("["), Span(sanitize(label), status_style(label)), Span("]")]
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _error_lines(error: str) -> list[list[Span]]:
@@ -203,83 +335,531 @@ def _error_lines(error: str) -> list[list[Span]]:
     ]
 
 
-def _card_lines(
-    title_spans: list[Span],
-    body_lines: list[list[Span]],
-    width: int,
-    *,
-    border_style: str = "border",
-) -> list[list[Span]]:
-    width = max(0, int(width))
-    if width < 8:
-        return [title_spans] + body_lines
-    inner_top = width - 5
-    top = (
-        [Span("╭─ ", border_style)]
-        + clip_spans(title_spans, inner_top)
-        + [Span(" ╮", border_style)]
+# ---------------------------------------------------------------------------
+# Sidebar
+# ---------------------------------------------------------------------------
+
+SIDEBAR_GROUPS = (
+    "Invalid",
+    "Needs attention",
+    "Awaiting approval",
+    "In progress",
+    "Done",
+)
+
+
+def _sidebar_group(workspace: dict) -> str:
+    status = str(workspace.get("status") or "")
+    attention = workspace.get("attention")
+    if status in ("invalid", "invalid-done"):
+        return "Invalid"
+    if isinstance(attention, dict):
+        return "Awaiting approval" if attention.get("kind") == "approval" else "Needs attention"
+    if status == "in-progress":
+        return "In progress"
+    if status == "done":
+        return "Done"
+    return "In progress"
+
+
+def _stage_progress(workspace: dict) -> str:
+    stages = workspace.get("stages") if isinstance(workspace.get("stages"), list) else []
+    completed = sum(
+        1
+        for stage in stages
+        if isinstance(stage, dict) and stage.get("status") in ("approved", "verified")
     )
-    inner = width - 4
-    lines = [top]
-    for body in body_lines or [[Span("")]]:
-        lines.append(
-            [Span("│ ", border_style)]
-            + clip_spans(body, inner)
-            + [Span(" │", border_style)]
+    total = len(stages) if stages else 5
+    return f"{completed}/{total}"
+
+
+def _sidebar_row(workspace: dict, selected: bool, width: int) -> list[Span]:
+    slug = sanitize(workspace.get("slug") or "")
+    if width < 10:
+        return _selected([Span(slug, "plain")], selected, width)
+    progress = _stage_progress(workspace)
+    slug_width = max(1, width - display_width(progress) - 1)
+    slug_text = clip_text(slug, slug_width).rstrip()
+    pad = max(0, slug_width - display_width(slug_text))
+    spans: list[Span] = [Span(slug_text, "bold")]
+    if pad:
+        spans.append(Span(" " * pad, "plain"))
+    spans.append(Span(" " + progress, "muted"))
+    return _selected(spans, selected, width)
+
+
+def sidebar_lines(
+    data: dict | None,
+    selected_slug: str | None,
+    *,
+    width: int = 28,
+    height: int | None = None,
+) -> list[list[Span]]:
+    width = max(1, int(width))
+    data = data if isinstance(data, dict) else {}
+    raw_workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
+    workspaces = [item for item in raw_workspaces if isinstance(item, dict)]
+    attention_count = sum(1 for item in workspaces if item.get("attention"))
+    active_count = sum(1 for item in workspaces if item.get("status") == "in-progress")
+    header = [
+        clip_spans([Span("Workspaces", "title"), Span(f"  {len(workspaces)}", "muted")], width),
+        clip_spans(
+            [
+                Span(str(attention_count), "red" if attention_count else "gray"),
+                Span(" attention", "muted"),
+                Span(" · ", "divider"),
+                Span(str(active_count), "blue" if active_count else "gray"),
+                Span(" active", "muted"),
+            ],
+            width,
+        ),
+        clip_spans([], width),
+    ]
+
+    grouped: dict[str, list[dict]] = {name: [] for name in SIDEBAR_GROUPS}
+    for workspace in workspaces:
+        grouped[_sidebar_group(workspace)].append(workspace)
+
+    list_lines: list[list[Span]] = []
+    selected_indices: list[int] = []
+    if not workspaces:
+        list_lines.append(clip_spans([Span("  (none)", "muted")], width))
+    for label in SIDEBAR_GROUPS:
+        items = grouped[label]
+        if not items:
+            continue
+        list_lines.append(
+            clip_spans([Span(f"{label}  {len(items)}", "muted")], width)
         )
-    lines.append([Span("╰" + "─" * (width - 2) + "╯", border_style)])
+        for workspace in items:
+            raw_slug = workspace.get("slug")
+            selected = isinstance(raw_slug, str) and raw_slug == selected_slug
+            row = _sidebar_row(workspace, selected, width)
+            start = len(list_lines)
+            list_lines.append(row)
+            if selected:
+                selected_indices.append(start)
+
+    if height is None:
+        return header + list_lines
+
+    capacity = max(0, int(height))
+    if capacity <= len(header):
+        return header[:capacity]
+    available = capacity - len(header)
+    if available >= len(list_lines):
+        return header + list_lines
+    if available == 1:
+        if selected_indices and list_lines:
+            return header + [list_lines[min(selected_indices[0], len(list_lines) - 1)]]
+        return header + list_lines[:1]
+
+    content_cap = max(1, available - 2)
+    total = len(list_lines)
+    start_row = 0
+    if selected_indices:
+        selected_start = min(selected_indices)
+        selected_end = max(selected_indices)
+        block_len = min(selected_end - selected_start + 1, content_cap)
+        ideal = selected_start - max(0, (content_cap - block_len) // 2)
+        start_row = max(0, min(ideal, max(0, total - content_cap)))
+        if selected_end >= start_row + content_cap:
+            start_row = max(0, selected_end - content_cap + 1)
+        if selected_start < start_row:
+            start_row = max(0, selected_start)
+    window = list_lines[start_row : start_row + content_cap]
+    visible: list[list[Span]] = []
+    if start_row > 0:
+        visible.append(clip_spans([Span("▲ more", "muted")], width))
+    visible.extend(window)
+    if start_row + len(window) < total:
+        visible.append(clip_spans([Span("▼ more", "muted")], width))
+    if len(visible) > available:
+        top_hidden = start_row > 0
+        bottom_hidden = start_row + len(window) < total
+        if top_hidden and bottom_hidden and available >= 2:
+            window = window[: available - 1]
+            visible = [clip_spans([Span("▲▼ more", "muted")], width)] + window
+        else:
+            visible = visible[:available]
+    return header + visible
+
+
+# ---------------------------------------------------------------------------
+# Top chrome: header, tabs, KPI strip, footer
+# ---------------------------------------------------------------------------
+
+
+def header_line(data: dict, project: Path | str) -> list[Span]:
+    overall = project_status(data)
+    style = status_style(overall)
+    return [
+        Span(" sek ", "title"),
+        Span("  "),
+        Span("project ", "muted"),
+        Span(sanitize(project), "bold"),
+        Span("   "),
+        Span(overall, style),
+        Span("   "),
+        Span(f"updated {sanitize(last_updated(data))}", "muted"),
+    ]
+
+
+VIEW_TABS = (
+    ("overview", "1", "Overview"),
+    ("tracking", "2", "Workspaces"),
+    ("board", "3", "Board"),
+    ("timeline", "4", "Timeline"),
+    ("graph", "5", "Flow"),
+)
+
+
+def tabs_line(view: str = "tracking") -> list[Span]:
+    spans: list[Span] = [Span(" ")]
+    for name, key, label in VIEW_TABS:
+        active = name == view
+        style = "tab_active" if active else "tab"
+        spans.append(Span(f"{key} {label}", style))
+        spans.append(Span("  "))
+    return spans
+
+
+def _kpi_blocks(data: dict) -> list[tuple[str, list[Span], int]]:
+    summary = _summary(data)
+    by_status = summary["by_status"]
+    overall = metrics.overall_percent(data)
+
+    def count(name: str) -> int:
+        value = by_status.get(name, 0)
+        return value if isinstance(value, int) else 0
+
+    progress_style = "green" if overall >= 100 else "accent"
+    blocks: list[tuple[str, list[Span], int]] = [
+        (
+            "Progress",
+            [
+                *progress_spans(overall, 8),
+                Span(f" {overall}%", progress_style),
+            ],
+            13,
+        ),
+        ("Done", [Span(str(count("done")), "green")], 4),
+        ("In progress", [Span(str(count("in-progress")), "blue")], 11),
+        (
+            "Attention",
+            [
+                Span(
+                    str(summary["attention"]),
+                    "red" if summary["attention"] else "muted",
+                )
+            ],
+            9,
+        ),
+        ("Features", [Span(str(summary["features"]), "bold")], 8),
+        ("Tickets", [Span(str(summary["tickets"]), "bold")], 7),
+        ("Published", [Span(str(summary["published_issues"]), "bold")], 9),
+    ]
+    return blocks
+
+
+def kpi_lines(data: dict, width: int) -> list[list[Span]]:
+    width = max(1, int(width))
+    blocks = _kpi_blocks(data)
+    gap = 3
+    while len(blocks) > 1:
+        total = sum(max(len(label), value_w) for label, _, value_w in blocks)
+        total += gap * (len(blocks) - 1)
+        if total <= width:
+            break
+        blocks.pop()
+    label_line: list[Span] = []
+    value_line: list[Span] = []
+    for index, (label, value_spans, value_w) in enumerate(blocks):
+        inner = max(display_width(label), value_w)
+        label_pad = inner - display_width(label)
+        label_line.append(Span(label, "muted"))
+        if label_pad:
+            label_line.append(Span(" " * label_pad))
+        value_used = sum(display_width(span.text) for span in value_spans)
+        value_line.extend(value_spans)
+        value_pad = inner - value_used
+        if value_pad > 0:
+            value_line.append(Span(" " * value_pad))
+        if index < len(blocks) - 1:
+            label_line.append(Span(" " * gap))
+            value_line.append(Span(" " * gap))
+    return [label_line, value_line]
+
+
+FOOTER_HINTS = {
+    "overview": "1-5 views · Tab next · Enter details · / filter · : command · ? help · r refresh · q quit",
+    "tracking": "1-5 views · Tab next · j/k workspace · g flow · / filter · : command · ? help · q quit",
+    "board": "1-5 views · Tab next · h/l column · j/k card · Enter details · : command · ? help · q quit",
+    "timeline": "1-5 views · Tab next · j/k workspace · / filter · : command · ? help · r refresh · q quit",
+    "graph": "1-5 views · Tab next · j/k workspace · g tracking · : command · ? help · r refresh · q quit",
+}
+
+
+def footer_line(
+    view: str = "tracking",
+    *,
+    filter_text: str = "",
+    notice: str = "",
+) -> list[Span]:
+    spans: list[Span] = []
+    if notice:
+        spans.extend([Span(f"! {sanitize(notice)}", "error"), Span("   ")])
+    if filter_text:
+        spans.extend(
+            [
+                Span(f"Filter: {sanitize(filter_text)}", "accent"),
+                Span("   ", "muted"),
+                Span("Esc clears", "muted"),
+                Span("   ", "muted"),
+            ]
+        )
+    spans.append(Span(FOOTER_HINTS.get(view, FOOTER_HINTS["tracking"]), "muted"))
+    return spans
+
+
+def prompt_line(mode: str, text: str) -> list[Span]:
+    label = "Filter: " if mode == "filter" else ": "
+    return [
+        Span(label, "accent"),
+        Span(sanitize(text), "bold"),
+        Span("▌", "accent"),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Overview
+# ---------------------------------------------------------------------------
+
+OVERVIEW_WIDE_MIN = 92
+
+
+def _overview_fixed(width: int) -> int:
+    # gap + status 16 + gap + bar 10 + space + pct 4 + gap + tickets 7
+    return 2 + 16 + 2 + 10 + 1 + 4 + 2 + 7
+
+
+def _overview_row_wide(workspace: dict, selected: bool, width: int) -> list[Span]:
+    ws_w = max(20, width - _overview_fixed(width))
+    slug = sanitize(workspace.get("slug") or "")
+    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
+    status = str(workspace.get("status") or "unknown")
+    style = status_style(status)
+    percent = metrics.workspace_percent(workspace)
+    counts = metrics.ticket_counts(workspace)
+    name = clip_spans([Span(slug, "bold"), Span("  "), Span(title)], ws_w)
+    row = [
+        *name,
+        Span("  "),
+        _field(status, 16, style),
+        Span("  "),
+        *progress_spans(percent, 10),
+        Span(" "),
+        _field(f"{percent}%", 4, "muted"),
+        Span("  "),
+        _field(f"{counts['done']}/{counts['total']}", 7, "muted"),
+    ]
+    return _selected(row, selected, width)
+
+
+def _overview_row_narrow(workspace: dict, selected: bool, width: int) -> list[list[Span]]:
+    slug = sanitize(workspace.get("slug") or "")
+    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
+    status = str(workspace.get("status") or "unknown")
+    style = status_style(status)
+    percent = metrics.workspace_percent(workspace)
+    completed, total = metrics.stage_counts(workspace)
+    counts = metrics.ticket_counts(workspace)
+    first = [Span(slug, "bold"), Span("  "), Span(title)]
+    second: list[Span] = [
+        Span(status, style),
+        Span("   "),
+        Span(f"{completed}/{total} stages", "muted"),
+        Span("   "),
+        *progress_spans(percent, 6),
+        Span(f" {percent}%", "muted"),
+        Span("   "),
+        Span(f"{counts['done']}/{counts['total']} tickets", "muted"),
+    ]
+    attention = workspace.get("attention")
+    if isinstance(attention, dict):
+        attention_style = "yellow" if attention.get("kind") == "approval" else "red"
+        second.extend(
+            [
+                Span("   ", "muted"),
+                Span("! " + sanitize(attention.get("kind") or "attention"), attention_style),
+            ]
+        )
+    return [
+        _selected(first, selected, width),
+        _selected(second, selected, width),
+    ]
+
+
+def overview_lines(
+    data: dict | None,
+    selected_slug: str | None,
+    *,
+    error: str | None = None,
+    width: int = 100,
+) -> list[list[Span]]:
+    data = data if isinstance(data, dict) else {}
+    lines: list[list[Span]] = []
+    if error:
+        lines.extend(_error_lines(error))
+    workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
+    entries = [item for item in workspaces if isinstance(item, dict)]
+    if not entries:
+        if not error:
+            lines.append([Span("No planning workspaces in this project.", "muted")])
+        return lines
+
+    lines.append(
+        [
+            Span("Project progress", "title"),
+            Span(f"  {len(entries)} workspaces", "muted"),
+        ]
+    )
+    lines.append([])
+    if width >= OVERVIEW_WIDE_MIN:
+        ws_w = max(20, width - _overview_fixed(width))
+        lines.append(
+            [
+                _field("Workspace / Title", ws_w, "muted"),
+                Span("  "),
+                _field("Status", 16, "muted"),
+                Span("  "),
+                _field("Progress", 10 + 1 + 4, "muted"),
+                Span("  "),
+                _field("Tickets", 7, "muted"),
+            ]
+        )
+        for workspace in entries:
+            selected = workspace.get("slug") == selected_slug
+            lines.append(_overview_row_wide(workspace, selected, width))
+    else:
+        for workspace in entries:
+            selected = workspace.get("slug") == selected_slug
+            lines.extend(_overview_row_narrow(workspace, selected, width))
+
+    feature_lines: list[list[Span]] = []
+    for workspace in entries:
+        slug = sanitize(workspace.get("slug") or "")
+        for feature in metrics.features_with_progress(workspace):
+            total = feature["total"]
+            done = feature["done"]
+            percent = round(done * 100 / total) if total else 0
+            spec_label = "[spec ready]" if feature["spec_ready"] else "[spec not ready]"
+            spec_style = "green" if feature["spec_ready"] else "yellow"
+            feature_lines.append(
+                [
+                    Span(sanitize(feature["id"]), "bold"),
+                    Span("  "),
+                    Span(sanitize(feature["title"]), "bold"),
+                    Span("  "),
+                    Span(spec_label, spec_style),
+                    Span("   "),
+                    *progress_spans(percent, 8),
+                    Span(f" {done}/{total}", "muted"),
+                    Span("   " + slug, "muted"),
+                ]
+            )
+    if feature_lines:
+        lines.append([])
+        lines.append([Span("Features", "title")])
+        lines.extend(feature_lines)
+
+    attention_entries = [
+        (workspace, workspace.get("attention"))
+        for workspace in entries
+        if isinstance(workspace.get("attention"), dict)
+    ]
+    if attention_entries:
+        lines.append([])
+        lines.append([Span("Attention", "title")])
+        for workspace, attention in attention_entries:
+            if not isinstance(attention, dict):
+                continue
+            attention_style = "yellow" if attention.get("kind") == "approval" else "red"
+            kind = sanitize(attention.get("kind") or "attention")
+            stage = sanitize(attention.get("stage") or "")
+            slug = sanitize(workspace.get("slug") or "")
+            message = sanitize(attention.get("message") or "")
+            row = [Span("! ", attention_style), Span(kind, attention_style)]
+            if stage:
+                row.append(Span(f" at {stage}", attention_style))
+            row.extend(
+                [
+                    Span("   "),
+                    Span(slug, "bold"),
+                    Span("   "),
+                    Span(message, attention_style),
+                ]
+            )
+            lines.append(row)
     return lines
 
 
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+# ---------------------------------------------------------------------------
+# Workspace detail
+# ---------------------------------------------------------------------------
 
 
-def _ticket_lines(ticket: dict, workspace: dict) -> list[list[Span]]:
+def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Span]]:
     ticket_id = sanitize(ticket.get("id") or "")
     title = sanitize(ticket.get("title") or "")
     status = sanitize(ticket.get("status") or "")
-    lines = [
-        [
-            Span("  "),
-            Span(ticket_id, "bold"),
-            Span("  " + title),
-            Span("  "),
-            Span("["),
-            Span(status, status_style(status)),
-            Span("]"),
+    glyph, glyph_style = stage_glyph(status)
+    acceptance = ticket.get("acceptance") if isinstance(ticket.get("acceptance"), dict) else {}
+    checked = acceptance.get("checked")
+    total = acceptance.get("total")
+    has_acceptance = _is_int(checked) and _is_int(total) and total > 0
+    indent = "    "
+    prefix_width = display_width(indent) + 2 + display_width(ticket_id) + 2
+    tail_spans: list[Span] = []
+    tail_width = 0
+    if has_acceptance:
+        tail_spans = [
+            Span(f"{sanitize(checked)}/{sanitize(total)}", "muted"),
+            Span(" "),
+            *progress_spans(metrics.acceptance_percent(ticket), 6),
         ]
+        tail_width = display_width(plain_text([tail_spans]))
+    available = max_width - prefix_width - (tail_width + 2 if tail_width else 0)
+    title_text = truncate_text(title, max(4, available))
+    pad = max(0, available - display_width(title_text)) if tail_width else 0
+    line: list[Span] = [
+        Span(indent),
+        Span(glyph + " ", glyph_style),
+        Span(ticket_id, "bold"),
+        Span("  "),
+        Span(title_text),
     ]
-    detail: list[Span] = []
-    acceptance = ticket.get("acceptance")
-    if isinstance(acceptance, dict):
-        checked = acceptance.get("checked")
-        total = acceptance.get("total")
-        if _is_int(checked) and _is_int(total) and total > 0:
-            detail.extend(
-                [
-                    Span("    acceptance ", "muted"),
-                    Span(f"{sanitize(checked)}/{sanitize(total)}", "muted"),
-                ]
-            )
+    if pad:
+        line.append(Span(" " * pad))
+    if tail_spans:
+        line.extend([Span("  "), *tail_spans])
+    lines = [line]
     blocked = [sanitize(item) for item in ticket.get("blocked_by") or []]
     if blocked:
-        if detail:
-            detail.append(Span("  "))
-        else:
-            detail.append(Span("    "))
-        detail.append(Span("blocked by " + ", ".join(blocked), "yellow"))
-    if detail:
-        lines.append(detail)
+        lines.append(
+            [
+                Span(indent + "  blocked by " + ", ".join(blocked), "yellow"),
+            ]
+        )
     issue = ticket.get("issue")
     has_issue = _is_int(issue)
     published = workspace.get("published") if isinstance(workspace.get("published"), dict) else {}
     repo = sanitize(published.get("repo") or "")
     if has_issue and repo:
         url = f"https://github.com/{repo.strip('/')}/issues/{issue}"
-        lines.append([Span("      link ", "muted"), Span(url, "blue")])
+        lines.append([Span(indent + "  ", "muted"), Span(url, "blue")])
     elif has_issue:
-        lines.append([Span(f"      issue #{issue}", "muted")])
+        lines.append([Span(indent + "  issue #" + sanitize(issue), "muted")])
     return lines
 
 
@@ -310,39 +890,29 @@ def detail_lines(
     status = sanitize(workspace.get("status") or "unknown")
     current = sanitize(workspace.get("current_stage") or "")
     lines.append([Span(title, "title")])
-    lines.append(
-        [
-            Span("REQ "),
-            Span(requirement, "bold"),
-            Span("   status "),
-            *_badge(status),
-            Span("   stage "),
-            Span(current, "bold"),
-        ]
-    )
+    meta: list[Span] = [
+        Span(requirement, "bold"),
+        Span("   status ", "muted"),
+        Span(status, status_style(status)),
+    ]
+    if current:
+        meta.extend([Span("   stage ", "muted"), Span(current, "bold")])
+    lines.append(meta)
 
     attention = workspace.get("attention")
     if isinstance(attention, dict):
         kind = sanitize(attention.get("kind") or "")
         stage = attention.get("stage")
         attention_style = "yellow" if attention.get("kind") == "approval" else "red"
-        title_spans = [Span("Attention", attention_style), Span("  ", attention_style)]
-        title_spans.append(Span(kind or "attention", attention_style))
+        headline = [Span("! Attention   ", attention_style), Span(kind or "attention", attention_style)]
         if stage:
-            title_spans.append(Span(f" at {sanitize(stage)}", attention_style))
-        message_lines = [[Span(sanitize(attention.get("message") or ""), attention_style)]]
+            headline.append(Span(f" at {sanitize(stage)}", attention_style))
         lines.append([])
-        lines.extend(
-            _card_lines(
-                title_spans,
-                message_lines,
-                width,
-                border_style=attention_style,
-            )
-        )
+        lines.append(headline)
+        lines.append([Span("  " + sanitize(attention.get("message") or ""), attention_style)])
 
     lines.append([])
-    lines.append([Span("Stages", "bold")])
+    lines.append([Span("Stages", "title")])
     stages = workspace.get("stages") if isinstance(workspace.get("stages"), list) else []
     if stages:
         for stage in stages:
@@ -351,7 +921,14 @@ def detail_lines(
             stage_id = sanitize(stage.get("id") or "")
             stage_status = sanitize(stage.get("status") or "")
             style = status_style(stage_status)
-            lines.append([Span("  ● ", style), Span(f"{stage_id:<12}"), Span(stage_status, style)])
+            glyph, glyph_style = stage_glyph(stage_status)
+            lines.append(
+                [
+                    Span(f"  {glyph} ", glyph_style),
+                    Span(f"{stage_id:<13}", "bold" if stage_status != "pending" else "muted"),
+                    Span(stage_status, style),
+                ]
+            )
     else:
         lines.append([Span("  (no stages)", "muted")])
 
@@ -363,34 +940,48 @@ def detail_lines(
         if isinstance(ticket, dict) and isinstance(ticket.get("id"), str)
     }
     lines.append([])
-    lines.append([Span("Features", "bold")])
+    lines.append([Span("Features", "title")])
     if not features:
         lines.append([Span("  (no features)", "muted")])
     grouped: set[str] = set()
+    feature_index = 0
     for feature in features:
         if not isinstance(feature, dict):
             continue
         feature_id = sanitize(feature.get("id") or "")
         feature_title = sanitize(feature.get("title") or "")
         ready = bool(feature.get("spec_ready"))
-        title_spans = [
-            Span(feature_id, "bold"),
-            Span("  " + feature_title, "bold"),
-            Span("  "),
-            Span("[spec ready]" if ready else "[spec not ready]", "green" if ready else "yellow"),
-        ]
         feature_tickets = [
             tickets_by_id[item]
             for item in feature.get("tickets") or []
             if item in tickets_by_id
         ]
-        body: list[list[Span]] = []
+        done = sum(1 for item in feature_tickets if str(item.get("status")) == "done")
+        progress: list[Span] = [
+            Span(feature_id, "bold"),
+            Span("  "),
+            Span(feature_title, "bold"),
+            Span("  "),
+            Span("[spec ready]" if ready else "[spec not ready]", "green" if ready else "yellow"),
+        ]
+        if feature_tickets:
+            percent = round(done * 100 / len(feature_tickets))
+            progress.extend(
+                [
+                    Span("   "),
+                    *progress_spans(percent, 6),
+                    Span(f" {done}/{len(feature_tickets)}", "muted"),
+                ]
+            )
+        if feature_index:
+            lines.append([])
+        feature_index += 1
+        lines.append(progress)
         if not feature_tickets:
-            body.append([Span("  (no tickets)", "muted")])
+            lines.append([Span("    (no tickets)", "muted")])
         for ticket in feature_tickets:
             grouped.add(str(ticket.get("id")))
-            body.extend(_ticket_lines(ticket, workspace))
-        lines.extend(_card_lines(title_spans, body, width))
+            lines.extend(_ticket_lines(ticket, workspace, max(12, width - 1)))
 
     ungrouped = [
         ticket
@@ -399,25 +990,23 @@ def detail_lines(
     ]
     if ungrouped:
         lines.append([])
-        body = []
+        lines.append([Span("Other tickets", "title")])
         for ticket in ungrouped:
-            body.extend(_ticket_lines(ticket, workspace))
-        lines.extend(_card_lines([Span("Other tickets", "bold")], body, width))
+            lines.extend(_ticket_lines(ticket, workspace, max(12, width - 1)))
     if not features and not tickets:
-        lines.append([Span("Tickets", "bold")])
+        lines.append([Span("Tickets", "title")])
         lines.append([Span("  (no tickets)", "muted")])
     return lines
+
+
+# ---------------------------------------------------------------------------
+# Dependency flow (graph view)
+# ---------------------------------------------------------------------------
 
 
 def _graph_header(workspace: dict) -> list[Span]:
     title = sanitize(workspace.get("title") or workspace.get("slug") or "Workspace")
     return [Span("Ticket flow", "title"), Span("  ·  "), Span(title, "bold")]
-
-
-def _graph_footer_hint(view: str) -> str:
-    if view == "graph":
-        return " ↑/↓ or j/k select · PgUp/PgDn scroll · g tracking · r refresh · q quit"
-    return " ↑/↓ or j/k select · PgUp/PgDn scroll · g flow · r refresh · q quit"
 
 
 def _node_spans(ticket: dict) -> list[Span]:
@@ -547,247 +1136,372 @@ def graph_lines(
     return lines
 
 
-SIDEBAR_GROUPS = (
-    "Invalid",
-    "Needs attention",
-    "Awaiting approval",
-    "In progress",
-    "Done",
-)
+# ---------------------------------------------------------------------------
+# Board (Kanban)
+# ---------------------------------------------------------------------------
+
+BOARD_WIDE_MIN = 72
 
 
-def _sidebar_group(workspace: dict) -> str:
-    status = str(workspace.get("status") or "")
-    attention = workspace.get("attention")
-    if status in ("invalid", "invalid-done"):
-        return "Invalid"
-    if isinstance(attention, dict):
-        return "Awaiting approval" if attention.get("kind") == "approval" else "Needs attention"
-    if status == "in-progress":
-        return "In progress"
-    if status == "done":
-        return "Done"
-    return "In progress"
+def _board_card_lines(
+    ticket: dict,
+    col_w: int,
+    selected: bool = False,
+) -> list[list[Span]]:
+    ticket_id = sanitize(ticket.get("id") or "")
+    title = ticket.get("title") or ""
+    feature = sanitize(ticket.get("feature") or "")
+    status = sanitize(ticket.get("status") or "")
+    glyph, glyph_style = stage_glyph(status)
+    percent = metrics.acceptance_percent(ticket)
+    acceptance = ticket.get("acceptance") if isinstance(ticket.get("acceptance"), dict) else {}
+    blocked = [sanitize(item) for item in ticket.get("blocked_by") or []]
 
-
-def _stage_progress(workspace: dict) -> str:
-    stages = workspace.get("stages") if isinstance(workspace.get("stages"), list) else []
-    completed = sum(
-        1
-        for stage in stages
-        if isinstance(stage, dict) and stage.get("status") in ("approved", "verified")
-    )
-    return f"{completed}/5"
-
-
-def _highlight_row(spans: list[Span], selected: bool, width: int) -> list[Span]:
-    clipped = clip_spans(spans, width)
-    if not selected:
-        return clipped
-    keep_styles = {"green", "blue", "yellow", "red", "gray", "accent"}
-    return [
-        span if span.style in keep_styles else Span(span.text, "selected")
-        for span in clipped
-    ]
-
-
-def _workspace_row_lines(workspace: dict, selected: bool, width: int) -> list[list[Span]]:
-    raw_slug = workspace.get("slug") or ""
-    slug = sanitize(raw_slug)
-    status = sanitize(workspace.get("status") or "")
-    style = status_style(status)
-    attention = workspace.get("attention")
-    marker = "▌ " if selected else "  "
-    marker_style = "accent" if selected else "muted"
-    if width >= 24:
-        lines: list[list[Span]] = []
-        first: list[Span] = [Span(marker, marker_style), Span("● ", style)]
-        if isinstance(attention, dict):
-            attention_style = "yellow" if attention.get("kind") == "approval" else "red"
-            first.append(Span("! ", attention_style))
-        first.append(Span(slug, "plain"))
-        lines.append(first)
-
-        requirement = sanitize(workspace.get("requirement") or "—")
-        progress = _stage_progress(workspace)
-        features = workspace.get("features") if isinstance(workspace.get("features"), list) else []
-        tickets = workspace.get("tickets") if isinstance(workspace.get("tickets"), list) else []
-        counts = f"{len(features)}F · {len(tickets)}T"
-        base_text = f"  {status} · {requirement} · {progress}"
-        second: list[Span] = [
-            Span("  "),
-            Span(status, style),
-            Span(" · ", "muted"),
-            Span(requirement, "bold"),
-            Span(" · ", "muted"),
-            Span(progress, "muted"),
-        ]
-        if display_width(base_text) + display_width(" · " + counts) <= width:
-            second.extend([Span(" · ", "muted"), Span(counts, "muted")])
-        lines.append(second)
-    elif width >= 10:
-        lines = [[Span(marker, marker_style), Span("● ", style), Span(slug, "plain")]]
+    content: list[list[Span]] = []
+    head: list[Span] = [Span(ticket_id, "bold")]
+    if feature:
+        head.extend([Span("  " + feature, "muted")])
     else:
-        lines = [[Span("▌" if selected else " ", marker_style), Span("● ", style)]]
-    return [_highlight_row(line, selected, width) for line in lines]
+        head.extend([Span("  " + glyph, glyph_style)])
+    content.append(head)
+    for line in wrap_display(title, max(1, col_w), max_lines=2):
+        content.append([Span(line)])
+    if percent is not None:
+        checked = acceptance.get("checked", 0)
+        total = acceptance.get("total", 0)
+        content.append(
+            [
+                *progress_spans(percent, 5),
+                Span(f" {sanitize(checked)}/{sanitize(total)}", "muted"),
+            ]
+        )
+    if blocked:
+        for line in wrap_display(
+            "blocked by " + ", ".join(blocked), max(1, col_w), max_lines=2
+        ):
+            content.append([Span(line, "yellow")])
+    rows = [clip_spans(line, col_w) for line in content]
+    if selected:
+        rows = [
+            [Span(span.text, "selected") for span in row]
+            for row in rows
+        ]
+    return rows
 
 
-def sidebar_lines(
+def board_lines(
     data: dict | None,
     selected_slug: str | None,
     *,
-    width: int = 32,
-    height: int | None = None,
+    error: str | None = None,
+    width: int = 80,
+    selection: tuple[int, int] | None = None,
 ) -> list[list[Span]]:
-    width = max(1, int(width))
     data = data if isinstance(data, dict) else {}
-    raw_workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
-    workspaces = [item for item in raw_workspaces if isinstance(item, dict)]
-    attention_count = sum(1 for item in workspaces if item.get("attention"))
-    active_count = sum(1 for item in workspaces if item.get("status") == "in-progress")
-    header = [
-        clip_spans([Span("Workspaces", "bold"), Span(f" ({len(workspaces)})", "muted")], width),
-        clip_spans(
-            [
-                Span(str(attention_count), "red" if attention_count else "gray"),
-                Span(" attention", "muted"),
-                Span(" · ", "muted"),
-                Span(str(active_count), "blue" if active_count else "gray"),
-                Span(" active", "muted"),
-            ],
-            width,
-        ),
-        clip_spans([], width),
-    ]
-
-    grouped: dict[str, list[dict]] = {name: [] for name in SIDEBAR_GROUPS}
-    for workspace in workspaces:
-        grouped[_sidebar_group(workspace)].append(workspace)
-
-    list_lines: list[list[Span]] = []
-    selected_indices: list[int] = []
+    lines: list[list[Span]] = []
+    if error:
+        lines.extend(_error_lines(error))
+    workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     if not workspaces:
-        list_lines.append(clip_spans([Span("  (none)", "muted")], width))
-    for label in SIDEBAR_GROUPS:
-        items = grouped[label]
-        if not items:
-            continue
-        list_lines.append(clip_spans([Span(f"── {label} ──", "muted")], width))
-        for workspace in items:
-            raw_slug = workspace.get("slug")
-            selected = isinstance(raw_slug, str) and raw_slug == selected_slug
-            row_lines = _workspace_row_lines(workspace, selected, width)
-            start = len(list_lines)
-            list_lines.extend(row_lines)
-            if selected:
-                selected_indices.extend(range(start, start + len(row_lines)))
+        if not error:
+            lines.append([Span("No planning workspaces in this project.", "muted")])
+        return lines
+    workspace = _workspace(data, selected_slug)
+    if workspace is None:
+        lines.append([Span("Select a workspace.", "muted")])
+        return lines
+    title = sanitize(workspace.get("title") or workspace.get("slug") or "Workspace")
+    counts = metrics.ticket_counts(workspace)
+    lines.append(
+        [
+            Span("Board", "title"),
+            Span("  ·  "),
+            Span(title, "bold"),
+            Span(f"   {counts['done']}/{counts['total']} tickets done", "muted"),
+        ]
+    )
+    columns = metrics.ticket_columns(workspace)
+    if counts["total"] == 0:
+        lines.append([])
+        lines.append([Span("No tickets in this workspace.", "muted")])
+        return lines
+    lines.append([])
 
-    if height is None:
-        return header + list_lines
+    if width >= BOARD_WIDE_MIN:
+        gap = 2
+        col_w = max(14, (width - gap * (len(columns) - 1)) // len(columns))
+        blocks: list[list[list[Span]]] = []
+        for col_index, (status, label, tickets) in enumerate(columns):
+            style = status_style(status)
+            block: list[list[Span]] = [
+                clip_spans(
+                    [Span(label, style), Span(f"  {len(tickets)}", "muted")],
+                    col_w,
+                ),
+                clip_spans([Span("─" * col_w, "divider")], col_w),
+            ]
+            if not tickets:
+                block.append(clip_spans([Span("(none)", "muted")], col_w))
+            for row_index, ticket in enumerate(tickets):
+                selected = selection == (col_index, row_index)
+                block.extend(_board_card_lines(ticket, col_w, selected))
+                block.append(clip_spans([], col_w))
+            blocks.append(block)
+        height = max(len(block) for block in blocks)
+        for row in range(height):
+            line: list[Span] = []
+            for index, block in enumerate(blocks):
+                if index:
+                    line.append(Span(" " * gap))
+                cell = block[row] if row < len(block) else clip_spans([], col_w)
+                line.extend(cell)
+            lines.append(line)
+        return lines
 
-    capacity = max(0, int(height))
-    if capacity <= len(header):
-        return header[:capacity]
-    available = capacity - len(header)
-    if available >= len(list_lines):
-        return header + list_lines
-    if available == 1:
-        if selected_indices and list_lines:
-            return header + [list_lines[min(selected_indices[0], len(list_lines) - 1)]]
-        return header + list_lines[:1]
-
-    content_cap = max(1, available - 2)
-    total = len(list_lines)
-    start_row = 0
-    if selected_indices:
-        selected_start = min(selected_indices)
-        selected_end = max(selected_indices)
-        block_len = min(selected_end - selected_start + 1, content_cap)
-        ideal = selected_start - max(0, (content_cap - block_len) // 2)
-        start_row = max(0, min(ideal, max(0, total - content_cap)))
-        if selected_end >= start_row + content_cap:
-            start_row = max(0, selected_end - content_cap + 1)
-        if selected_start < start_row:
-            start_row = max(0, selected_start)
-    window = list_lines[start_row : start_row + content_cap]
-    visible: list[list[Span]] = []
-    if start_row > 0:
-        visible.append(clip_spans([Span("▲ more", "muted")], width))
-    visible.extend(window)
-    if start_row + len(window) < total:
-        visible.append(clip_spans([Span("▼ more", "muted")], width))
-    if len(visible) > available:
-        top_hidden = start_row > 0
-        bottom_hidden = start_row + len(window) < total
-        if top_hidden and bottom_hidden and available >= 2:
-            window = window[: available - 1]
-            visible = [clip_spans([Span("▲▼ more", "muted")], width)] + window
-        else:
-            visible = visible[:available]
-    return header + visible
+    for col_index, (status, label, tickets) in enumerate(columns):
+        style = status_style(status)
+        lines.append([Span(label, style), Span(f"  {len(tickets)}", "muted")])
+        lines.append([Span("─" * width, "divider")])
+        if not tickets:
+            lines.append([Span("(none)", "muted")])
+        for row_index, ticket in enumerate(tickets):
+            selected = selection == (col_index, row_index)
+            lines.extend(_board_card_lines(ticket, width, selected))
+        lines.append([])
+    return lines
 
 
-def header_line(data: dict, project: Path | str) -> list[Span]:
-    overall = project_status(data)
-    style = status_style(overall)
+# ---------------------------------------------------------------------------
+# Timeline
+# ---------------------------------------------------------------------------
+
+
+def _timeline_row_wide(workspace: dict, selected: bool, width: int) -> list[Span]:
+    # gap + rail 13 + gap + tasks 7 + gap + pct 4 + gap + bar 10
+    fixed = 2 + 13 + 2 + 7 + 2 + 4 + 2 + 10
+    name_w = max(20, width - fixed)
+    slug = sanitize(workspace.get("slug") or "")
+    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
+    status = str(workspace.get("status") or "unknown")
+    style = status_style(status)
+    stages = [item for item in workspace.get("stages") or [] if isinstance(item, dict)]
+    percent = metrics.workspace_percent(workspace)
+    counts = metrics.ticket_counts(workspace)
+    name = clip_spans([Span(slug, "bold"), Span("  "), Span(title)], name_w)
+    row = [
+        *name,
+        Span("  "),
+        *clip_spans(stage_rail_spans(stages), 13),
+        Span("  "),
+        _field(f"{counts['done']}/{counts['total']}", 7, "muted"),
+        Span("  "),
+        _field(f"{percent}%", 4, "muted"),
+        Span("  "),
+        *progress_spans(percent, 10),
+    ]
+    return _selected(row, selected, width)
+
+
+def _timeline_row_narrow(workspace: dict, selected: bool, width: int) -> list[list[Span]]:
+    slug = sanitize(workspace.get("slug") or "")
+    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
+    status = str(workspace.get("status") or "unknown")
+    style = status_style(status)
+    stages = [item for item in workspace.get("stages") or [] if isinstance(item, dict)]
+    percent = metrics.workspace_percent(workspace)
+    counts = metrics.ticket_counts(workspace)
+    first = [
+        Span(slug, "bold"),
+        Span("  "),
+        Span(title),
+        Span("   "),
+        Span(status, style),
+    ]
+    second: list[Span] = [
+        Span("  "),
+        *stage_rail_spans(stages),
+        Span("   "),
+        *progress_spans(percent, 8),
+        Span(f" {percent}%", "muted"),
+        Span(f"   {counts['done']}/{counts['total']} tickets", "muted"),
+    ]
     return [
-        Span(" sek ", "title"),
-        Span("│ ", "border"),
-        Span("project ", "muted"),
-        Span(sanitize(project), "bold"),
-        Span("   "),
-        Span("● ", style),
-        Span(overall, style),
-        Span("   "),
-        Span("[r] Refresh", "bold"),
-        Span("   "),
-        Span(f"updated {sanitize(last_updated(data))}", "muted"),
+        _selected(first, selected, width),
+        _selected(second, selected, width),
     ]
 
 
-def metrics_line(data: dict) -> list[Span]:
-    summary = _summary(data)
-    by_status = summary["by_status"]
-    spans: list[Span] = []
-    parts: list[tuple[str, int, str]] = []
-    for name in ("done", "in-progress", "invalid-done", "invalid"):
-        count = by_status.get(name, 0)
-        if not isinstance(count, int):
-            count = 0
-        parts.append((name, count, status_style(name)))
-    parts.append(("attention", summary["attention"], "red" if summary["attention"] else "gray"))
-    parts.append(("features", summary["features"], "bold"))
-    parts.append(("tickets", summary["tickets"], "bold"))
-    parts.append(("published", summary["published_issues"], "bold"))
-    for index, (name, count, style) in enumerate(parts):
-        if index:
-            spans.append(Span(" · ", "muted"))
-        spans.append(Span(f"{name} "))
-        spans.append(Span(str(count), style))
-    return spans
+def timeline_lines(
+    data: dict | None,
+    selected_slug: str | None,
+    *,
+    error: str | None = None,
+    width: int = 100,
+) -> list[list[Span]]:
+    data = data if isinstance(data, dict) else {}
+    lines: list[list[Span]] = []
+    if error:
+        lines.extend(_error_lines(error))
+    workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
+    entries = [item for item in workspaces if isinstance(item, dict)]
+    if not entries:
+        if not error:
+            lines.append([Span("No planning workspaces in this project.", "muted")])
+        return lines
+    lines.append([Span("Timeline", "title"), Span("  Stage progress", "muted")])
+    lines.append(
+        [
+            Span("✓ ", "green"),
+            Span("approved/verified   ", "muted"),
+            Span("◐ ", "blue"),
+            Span("in progress   ", "muted"),
+            Span("◐ ", "yellow"),
+            Span("awaiting approval   ", "muted"),
+            Span("○ ", "gray"),
+            Span("pending   ", "muted"),
+            Span("! ", "red"),
+            Span("needs attention", "muted"),
+        ]
+    )
+    lines.append([])
+    if width >= 96:
+        fixed = 2 + 13 + 2 + 7 + 2 + 4 + 2 + 10
+        name_w = max(20, width - fixed)
+        lines.append(
+            [
+                _field("Workspace / Title", name_w, "muted"),
+                Span("  "),
+                _field("Stages", 13, "muted"),
+                Span("  "),
+                _field("Tickets", 7, "muted"),
+                Span("  "),
+                _field("Pct", 4, "muted"),
+                Span("  "),
+                _field("Progress", 10, "muted"),
+            ]
+        )
+        for workspace in entries:
+            selected = workspace.get("slug") == selected_slug
+            lines.append(_timeline_row_wide(workspace, selected, width))
+    else:
+        for workspace in entries:
+            selected = workspace.get("slug") == selected_slug
+            lines.extend(_timeline_row_narrow(workspace, selected, width))
+    return lines
 
 
-def metrics_box_lines(data: dict, width: int) -> list[list[Span]]:
-    width = max(1, int(width))
-    body = metrics_line(data)
-    if width >= 6:
-        top = [Span("╭" + "─" * (width - 2) + "╮", "border")]
-        inner = width - 4
-        middle = (
+# ---------------------------------------------------------------------------
+# Help modal
+# ---------------------------------------------------------------------------
+
+HELP_SECTIONS = (
+    (
+        "Views",
+        (
+            ("1-5 / Tab", "switch view"),
+            ("Enter", "open workspace detail"),
+            ("g", "toggle flow view"),
+        ),
+    ),
+    (
+        "Navigate",
+        (
+            ("j/k", "move workspace or board card"),
+            ("h/l", "move across board columns"),
+            ("PgUp/PgDn", "scroll"),
+        ),
+    ),
+    (
+        "Actions",
+        (
+            ("/", "filter workspaces"),
+            (":", "command palette"),
+            ("?", "this help"),
+            ("r", "refresh"),
+            ("q", "quit"),
+        ),
+    ),
+    (
+        "Commands",
+        (
+            (":board", "open a view by name"),
+            (":theme <name>", "linear, catppuccin_mocha, high_contrast, color_blind"),
+        ),
+    ),
+)
+
+
+def help_lines() -> list[list[Span]]:
+    lines: list[list[Span]] = []
+    for section, entries in HELP_SECTIONS:
+        if lines:
+            lines.append([])
+        lines.append([Span(section, "accent")])
+        for key, description in entries:
+            lines.append(
+                [
+                    Span("  "),
+                    _field(key, 16, "bold"),
+                    Span(description, "plain"),
+                ]
+            )
+    return lines
+
+
+def modal_box_lines(title: str, body: list[list[Span]], max_width: int) -> list[list[Span]]:
+    max_width = max(1, int(max_width))
+    inner_w = max(20, min(64, max_width - 4))
+    box_w = inner_w + 4
+    if max_width < 10:
+        return [clip_spans(line, max_width) for line in body]
+    title_text = truncate_text(title, max(1, inner_w - 2))
+    title_used = display_width(title_text)
+    remaining = max(0, box_w - 5 - title_used)
+    top = [
+        Span("╭─ ", "border"),
+        Span(title_text, "accent"),
+        Span(" " + "─" * remaining + "╮", "border"),
+    ]
+    lines: list[list[Span]] = [clip_spans(top, box_w)]
+    for row in body or [[Span("")]]:
+        lines.append(
             [Span("│ ", "border")]
-            + clip_spans(body, inner)
+            + clip_spans(row, inner_w)
             + [Span(" │", "border")]
         )
-        bottom = [Span("╰" + "─" * (width - 2) + "╯", "border")]
-        return [top, middle, bottom]
-    top = clip_spans([Span("╭" + "─" * max(0, width - 2) + "╮", "border")], width)
-    middle = clip_spans(body, width)
-    bottom = clip_spans([Span("╰" + "─" * max(0, width - 2) + "╯", "border")], width)
-    return [top, middle, bottom]
+    lines.append(clip_spans([Span("╰" + "─" * (box_w - 2) + "╯", "border")], box_w))
+    return lines
 
 
-def footer_line(view: str = "tracking") -> list[Span]:
-    return [Span(_graph_footer_hint(view), "muted")]
+# ---------------------------------------------------------------------------
+# Content dispatch and full screen
+# ---------------------------------------------------------------------------
+
+
+def content_lines(
+    view: str,
+    data: dict | None,
+    selected_slug: str | None,
+    *,
+    error: str | None = None,
+    width: int = 80,
+    board_selection: tuple[int, int] | None = None,
+) -> list[list[Span]]:
+    if view == "overview":
+        return overview_lines(data, selected_slug, error=error, width=width)
+    if view == "board":
+        return board_lines(
+            data,
+            selected_slug,
+            error=error,
+            width=width,
+            selection=board_selection,
+        )
+    if view == "timeline":
+        return timeline_lines(data, selected_slug, error=error, width=width)
+    if view == "graph":
+        return graph_lines(data, selected_slug, error=error, width=width)
+    return detail_lines(data, selected_slug, error=error, width=width)
 
 
 def render_screen(
@@ -800,73 +1514,63 @@ def render_screen(
     width: int = 100,
     height: int = 30,
     view: str = "tracking",
+    board_selection: tuple[int, int] | None = None,
+    filter_text: str = "",
+    notice: str = "",
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
     payload = data if isinstance(data, dict) else {}
-    top = [header_line(payload, project), *metrics_box_lines(payload, width)]
+    top = [
+        header_line(payload, project),
+        tabs_line(view),
+        *kpi_lines(payload, width),
+    ]
+    top = [clip_spans(line, width) for line in top]
     if height <= len(top):
-        return [clip_spans(line, width) for line in top[:height]]
+        return top[:height]
 
-    lines: list[list[Span]] = [clip_spans(line, width) for line in top]
+    lines: list[list[Span]] = list(top)
+    footer = clip_spans(
+        footer_line(view, filter_text=filter_text, notice=notice), width
+    )
     if height < 7:
-        if height > 5:
+        while len(lines) < height - 1:
             lines.append(clip_spans([], width))
-        lines.append(clip_spans(footer_line(view), width))
+        lines.append(footer)
         return lines[:height]
 
-    left_width, right_width = panel_widths(width)
-    content_width = right_width if left_width else width
-    if view == "graph":
-        detail = graph_lines(
-            payload,
-            selected_slug,
-            error=error,
-            width=content_width,
-        )
-    else:
-        detail = detail_lines(
-            payload,
-            selected_slug,
-            error=error,
-            width=content_width,
-        )
     main_rows = main_height(height, width)
+    framed = view in ("tracking", "graph")
+    left_width, right_width = panel_widths(width) if framed else (0, width)
+    content_width = right_width if left_width else width
+    detail = content_lines(
+        view,
+        payload,
+        selected_slug,
+        error=error,
+        width=content_width,
+        board_selection=board_selection,
+    )
+    offset = max(0, min(int(scroll), max(0, len(detail) - main_rows)))
     side = (
         sidebar_lines(payload, selected_slug, width=left_width, height=main_rows)
         if left_width
         else []
     )
-    offset = max(0, min(int(scroll), max(0, len(detail) - main_rows)))
     if not left_width:
         for row in range(main_rows):
             detail_row = detail[offset + row] if offset + row < len(detail) else []
             lines.append(clip_spans(detail_row, width))
     else:
-        lines.append(
-            [Span("╭", "border")]
-            + [Span("─" * (left_width + 2), "border")]
-            + [Span("┬", "border")]
-            + [Span("─" * (right_width + 2), "border")]
-            + [Span("╮", "border")]
-        )
         for row in range(main_rows):
-            left = side[row] if row < len(side) else []
+            left = side[row] if row < len(side) else clip_spans([], left_width)
             detail_row = detail[offset + row] if offset + row < len(detail) else []
             combined = (
-                [Span("│ ", "border")]
-                + clip_spans(left, left_width)
-                + [Span(" │ ", "border")]
+                clip_spans(left, left_width)
+                + [Span(" │ ", "divider")]
                 + clip_spans(detail_row, right_width)
-                + [Span(" │", "border")]
             )
             lines.append(clip_spans(combined, width))
-        lines.append(
-            [Span("╰", "border")]
-            + [Span("─" * (left_width + 2), "border")]
-            + [Span("┴", "border")]
-            + [Span("─" * (right_width + 2), "border")]
-            + [Span("╯", "border")]
-        )
-    lines.append(clip_spans(footer_line(view), width))
+    lines.append(footer)
     return lines[:height]
