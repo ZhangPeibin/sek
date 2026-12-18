@@ -376,13 +376,9 @@ def _selected(spans: list[Span], selected: bool, width: int) -> list[Span]:
 
 def main_height(height: int, width: int = 100) -> int:
     height = max(0, int(height))
-    if height < 6:
+    if height < 8:
         return 0
-    if int(width) < 10:
-        return max(0, height - 5)
-    if height < 7:
-        return 0
-    return height - 5
+    return height - 8
 
 
 def panel_widths(width: int) -> tuple[int, int]:
@@ -390,7 +386,7 @@ def panel_widths(width: int) -> tuple[int, int]:
     if width < 96:
         return (0, width)
     left_width = min(28, max(22, width * 22 // 100))
-    right_width = max(1, width - left_width - 3)
+    right_width = max(1, width - left_width - 7)
     return (left_width, right_width)
 
 
@@ -627,6 +623,7 @@ def sidebar_lines(
 def header_line(data: dict, project: Path | str, width: int | None = None) -> list[Span]:
     overall = project_status(data)
     left: list[Span] = [
+        Span(" "),
         Span("◆ ", "grad2"),
         Span("s", "grad1"),
         Span("e", "grad2"),
@@ -710,15 +707,15 @@ def _kpi_blocks(data: dict) -> list[tuple[str, list[Span], int]]:
 def kpi_lines(data: dict, width: int) -> list[list[Span]]:
     width = max(1, int(width))
     blocks = _kpi_blocks(data)
-    gap = 3
+    gap = 4
     while len(blocks) > 1:
         total = sum(max(len(label), value_w) for label, _, value_w in blocks)
         total += gap * (len(blocks) - 1)
         if total <= width:
             break
         blocks.pop()
-    label_line: list[Span] = []
-    value_line: list[Span] = []
+    label_line: list[Span] = [Span(" ")]
+    value_line: list[Span] = [Span(" ")]
     for index, (label, value_spans, value_w) in enumerate(blocks):
         inner = max(display_width(label), value_w)
         label_pad = inner - display_width(label)
@@ -935,8 +932,8 @@ def _status_panel(data: dict, width: int) -> list[list[Span]]:
 
 def _hero_lines(data: dict, width: int) -> list[list[Span]]:
     if width >= 96:
-        left_w = max(40, width * 55 // 100)
-        right_w = width - left_w - 2
+        left_w = max(40, width * 54 // 100)
+        right_w = width - left_w - 4
         left = _progress_panel(data, left_w)
         right = _status_panel(data, right_w)
         height = max(len(left), len(right))
@@ -1041,6 +1038,7 @@ def overview_lines(
     if feature_lines:
         lines.append([])
         lines.append(section_rule("Features", width))
+        lines.append([])
         lines.extend(feature_lines)
 
     attention_entries = [
@@ -1051,6 +1049,7 @@ def overview_lines(
     if attention_entries:
         lines.append([])
         lines.append(section_rule("Attention", width))
+        lines.append([])
         for workspace, attention in attention_entries:
             if not isinstance(attention, dict):
                 continue
@@ -1183,6 +1182,7 @@ def detail_lines(
 
     lines.append([])
     lines.append(section_rule("Stages", width))
+    lines.append([])
     stages = workspace.get("stages") if isinstance(workspace.get("stages"), list) else []
     if stages:
         for stage in stages:
@@ -1210,6 +1210,7 @@ def detail_lines(
     }
     lines.append([])
     lines.append(section_rule("Features", width))
+    lines.append([])
     if not features:
         lines.append([Span("  (no features)", "muted")])
     grouped: set[str] = set()
@@ -1261,10 +1262,12 @@ def detail_lines(
     if ungrouped:
         lines.append([])
         lines.append(section_rule("Other tickets", width))
+        lines.append([])
         for ticket in ungrouped:
             lines.extend(_ticket_lines(ticket, workspace, max(12, width - 1)))
     if not features and not tickets:
         lines.append(section_rule("Tickets", width))
+        lines.append([])
         lines.append([Span("  (no tickets)", "muted")])
     return lines
 
@@ -1319,6 +1322,8 @@ def _graph_wide_lines(layout: GraphLayout) -> list[list[Span]]:
     for source, target in layout.edges:
         outgoing.setdefault(source, []).append(target)
     for level_index, nodes in enumerate(layout.levels):
+        if level_index:
+            lines.append([])
         lines.append(
             [
                 Span(f"Level {level_index}", "accent"),
@@ -1347,6 +1352,8 @@ def _graph_narrow_lines(layout: GraphLayout) -> list[list[Span]]:
             ]
         )
     for level_index, nodes in enumerate(layout.levels):
+        if level_index:
+            lines.append([])
         lines.append(
             [
                 Span(f"Level {level_index}", "accent"),
@@ -1523,7 +1530,7 @@ def board_lines(
         return title_spans, body
 
     if width >= BOARD_WIDE_MIN:
-        gap = 2
+        gap = 4
         col_w = max(18, (width - gap * (len(columns) - 1)) // len(columns))
         parts = [
             column_parts(status, label, tickets, col_index, col_w)
@@ -1634,6 +1641,7 @@ def timeline_lines(
             lines.append([Span("No planning workspaces in this project.", "muted")])
         return lines
     lines.append([Span("◆ ", "grad2"), Span("Timeline", "title"), Span("  Stage progress", "muted")])
+    lines.append([])
     lines.append(
         [
             Span("✓ ", "green"),
@@ -1811,23 +1819,26 @@ def render_screen(
     top = [
         header_line(payload, project, width),
         tabs_line(view),
+        [],
         *kpi_lines(payload, width),
+        [],
     ]
     top = [clip_spans(line, width) for line in top]
-    if height <= len(top):
-        return top[:height]
-
-    lines: list[list[Span]] = list(top)
     footer = clip_spans(
         footer_line(view, filter_text=filter_text, notice=notice), width
     )
-    if height < 7:
-        while len(lines) < height - 1:
-            lines.append(clip_spans([], width))
+    if height <= len(top):
+        return top[:height]
+    if height == len(top) + 1:
+        return top + [footer]
+
+    lines: list[list[Span]] = list(top)
+    main_rows = main_height(height, width)
+    if main_rows <= 0:
+        lines.append(clip_spans([], width))
         lines.append(footer)
         return lines[:height]
 
-    main_rows = main_height(height, width)
     framed = view in ("tracking", "graph")
     left_width, right_width = panel_widths(width) if framed else (0, width)
     content_width = right_width if left_width else width
@@ -1855,9 +1866,10 @@ def render_screen(
             detail_row = detail[offset + row] if offset + row < len(detail) else []
             combined = (
                 clip_spans(left, left_width)
-                + [Span(" │ ", "divider")]
+                + [Span("   │   ", "divider")]
                 + clip_spans(detail_row, right_width)
             )
             lines.append(clip_spans(combined, width))
+    lines.append(clip_spans([], width))
     lines.append(footer)
     return lines[:height]
