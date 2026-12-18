@@ -222,7 +222,8 @@ def test_kpi_and_header_span_colors() -> None:
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
     header = lines[0]
-    assert any(span.text == "awaiting-approval" and span.style == "yellow" for span in header)
+    assert any("awaiting-approval" in span.text and span.style == "pill_yellow" for span in header)
+    assert any(span.text == "s" and span.style == "grad1" for span in header)
     tabs = lines[1]
     assert any(span.text == "2 Workspaces" and span.style == "tab_active" for span in tabs)
     assert any(span.text == "1 Overview" and span.style == "tab" for span in tabs)

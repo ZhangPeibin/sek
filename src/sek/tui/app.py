@@ -32,6 +32,16 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         "yellow": 0,
         "red": 0,
         "gray": curses.A_DIM,
+        "grad1": 0,
+        "grad2": 0,
+        "grad3": 0,
+        "grad4": 0,
+        "grad5": 0,
+        "pill_green": curses.A_BOLD,
+        "pill_yellow": curses.A_BOLD,
+        "pill_red": curses.A_BOLD,
+        "pill_blue": curses.A_BOLD,
+        "pill_gray": curses.A_BOLD,
     }
     if os.environ.get("NO_COLOR") or not curses.has_colors():
         return attrs
@@ -57,6 +67,16 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
             "gray": curses.COLOR_WHITE,
             "tab": curses.COLOR_WHITE,
             "tab_active": curses.COLOR_CYAN,
+            "grad1": curses.COLOR_MAGENTA,
+            "grad2": curses.COLOR_MAGENTA,
+            "grad3": curses.COLOR_CYAN,
+            "grad4": curses.COLOR_GREEN,
+            "grad5": curses.COLOR_GREEN,
+            "pill_green": curses.COLOR_GREEN,
+            "pill_yellow": curses.COLOR_YELLOW,
+            "pill_red": curses.COLOR_RED,
+            "pill_blue": curses.COLOR_CYAN,
+            "pill_gray": curses.COLOR_WHITE,
         }
         supports_256 = getattr(curses, "COLORS", 0) >= 256
         for index, token in enumerate(theme.TOKENS, start=1):
@@ -65,7 +85,10 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
             else:
                 color = color_constants.get(token, curses.COLOR_WHITE)
             try:
-                curses.init_pair(index, color, -1)
+                if token in theme.PILL_TOKENS:
+                    curses.init_pair(index, curses.COLOR_BLACK, color)
+                else:
+                    curses.init_pair(index, color, -1)
             except curses.error:
                 continue
             pair = curses.color_pair(index)
@@ -75,6 +98,8 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 attrs[token] = pair | curses.A_BOLD | curses.A_UNDERLINE
             elif token in ("muted", "border", "divider", "gray", "tab"):
                 attrs[token] = pair | curses.A_DIM
+            elif token in theme.PILL_TOKENS or token.startswith("grad"):
+                attrs[token] = pair | curses.A_BOLD
             else:
                 attrs[token] = pair
         attrs["title"] = attrs["accent"] | curses.A_BOLD

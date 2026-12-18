@@ -205,8 +205,9 @@ def test_board_renders_columns_cards_and_progress() -> None:
     ):
         assert expected in rendered
     assert all(render.display_width("".join(span.text for span in line)) <= 120 for line in lines)
-    assert any(span.style == "green" for line in lines for span in line)
-    assert any(span.style == "blue" for line in lines for span in line)
+    assert any(span.style == "pill_gray" for line in lines for span in line)
+    assert any(span.style == "pill_blue" for line in lines for span in line)
+    assert any(span.style == "pill_green" for line in lines for span in line)
     assert any("█" in span.text for line in lines for span in line)
 
 

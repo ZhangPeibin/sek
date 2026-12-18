@@ -1,8 +1,8 @@
 """Color themes and semantic tokens for the planning tracker TUI.
 
-Rendering returns token names such as ``green`` or ``accent``. This module
-maps those tokens to terminal colors, so a theme change never touches the
-screen code.
+Rendering returns token names such as ``green``, ``accent`` or ``grad1``.
+This module maps those tokens to terminal colors, so a theme change never
+touches the screen code.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 DEFAULT_THEME = "linear"
 ENV_THEME = "SEK_TUI_THEME"
 
-TOKENS = (
+COLOR_TOKENS = (
     "green",
     "yellow",
     "red",
@@ -25,7 +25,25 @@ TOKENS = (
     "gray",
     "tab",
     "tab_active",
+    "grad1",
+    "grad2",
+    "grad3",
+    "grad4",
+    "grad5",
+    "pill_green",
+    "pill_yellow",
+    "pill_red",
+    "pill_blue",
+    "pill_gray",
 )
+PILL_TOKENS = (
+    "pill_green",
+    "pill_yellow",
+    "pill_red",
+    "pill_blue",
+    "pill_gray",
+)
+TOKENS = COLOR_TOKENS
 
 
 @dataclass(frozen=True)
@@ -33,6 +51,16 @@ class Theme:
     name: str
     label: str
     palette: dict[str, str]
+
+
+def _pills(green: str, yellow: str, red: str, blue: str, gray: str) -> dict[str, str]:
+    return {
+        "pill_green": green,
+        "pill_yellow": yellow,
+        "pill_red": red,
+        "pill_blue": blue,
+        "pill_gray": gray,
+    }
 
 
 THEMES: dict[str, Theme] = {
@@ -51,6 +79,12 @@ THEMES: dict[str, Theme] = {
             "gray": "#8a8f98",
             "tab": "#8a8f98",
             "tab_active": "#a5b4fc",
+            "grad1": "#5e6ad2",
+            "grad2": "#7c86ff",
+            "grad3": "#56b6c2",
+            "grad4": "#4cb782",
+            "grad5": "#7ee787",
+            **_pills("#4cb782", "#f2c94c", "#eb5757", "#56b6c2", "#8a8f98"),
         },
     ),
     "catppuccin_mocha": Theme(
@@ -68,6 +102,12 @@ THEMES: dict[str, Theme] = {
             "gray": "#6c7086",
             "tab": "#7f849c",
             "tab_active": "#cba6f7",
+            "grad1": "#cba6f7",
+            "grad2": "#89b4fa",
+            "grad3": "#74c7ec",
+            "grad4": "#94e2d5",
+            "grad5": "#a6e3a1",
+            **_pills("#a6e3a1", "#f9e2af", "#f38ba8", "#89b4fa", "#7f849c"),
         },
     ),
     "high_contrast": Theme(
@@ -85,6 +125,12 @@ THEMES: dict[str, Theme] = {
             "gray": "#d0d0d0",
             "tab": "#ffffff",
             "tab_active": "#ffff00",
+            "grad1": "#ff00ff",
+            "grad2": "#00ffff",
+            "grad3": "#00ff00",
+            "grad4": "#ffff00",
+            "grad5": "#ffffff",
+            **_pills("#00ff00", "#ffff00", "#ff0000", "#00ffff", "#d0d0d0"),
         },
     ),
     "color_blind": Theme(
@@ -102,6 +148,12 @@ THEMES: dict[str, Theme] = {
             "gray": "#a0a0a0",
             "tab": "#a0a0a0",
             "tab_active": "#56b4e9",
+            "grad1": "#0072b2",
+            "grad2": "#56b4e9",
+            "grad3": "#009e73",
+            "grad4": "#f0e442",
+            "grad5": "#e69f00",
+            **_pills("#009e73", "#e69f00", "#d55e00", "#56b4e9", "#a0a0a0"),
         },
     ),
 }
@@ -118,6 +170,16 @@ ANSI_FALLBACK = {
     "gray": "white",
     "tab": "white",
     "tab_active": "cyan",
+    "grad1": "magenta",
+    "grad2": "magenta",
+    "grad3": "cyan",
+    "grad4": "green",
+    "grad5": "green",
+    "pill_green": "green",
+    "pill_yellow": "yellow",
+    "pill_red": "red",
+    "pill_blue": "cyan",
+    "pill_gray": "white",
 }
 
 _CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
