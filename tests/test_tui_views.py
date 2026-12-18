@@ -154,31 +154,30 @@ def test_overview_renders_progress_attention_and_features() -> None:
     data = payload(ws, second)
     lines = render.overview_lines(data, "alpha", width=120)
     rendered = text(lines)
-    assert "Project progress" in rendered
+    assert "Overall progress" in rendered
+    assert "Workspaces  2" in rendered
     assert "Workspace / Title" in rendered
     assert "alpha" in rendered
     assert "Alpha requirement" in rendered
     assert "60%" in rendered
     assert "1/3" in rendered
-    assert "attention" in rendered or "Attention" in rendered
+    assert "Attention" in rendered
     assert "Plan is ready for approval" in rendered
-    assert "Features" in rendered
-    assert "F001" in rendered
-    assert "Alpha feature" in rendered
-    assert "[spec ready]" in rendered
+    assert "per workspace" in rendered
+    assert "F001" not in rendered
     selected = [line for line in lines if any(span.style == "selected" for span in line)]
     assert selected
-    assert all(span.style in {"selected", "accent"} or span.style in {
-        "green", "blue", "yellow", "red", "gray", "border"
-    } for line in selected for span in line)
+    assert all(span.style == "selected" for line in selected for span in line)
 
 
 def test_overview_narrow_and_empty_states() -> None:
     data = payload(workspace())
     narrow = text(render.overview_lines(data, "alpha", width=70))
     assert "alpha" in narrow
-    assert "3/5 stages" in narrow
-    assert "Features" in narrow
+    assert "Alpha requirement" in narrow
+    assert "60%" in narrow
+    assert "1/3 tickets" in narrow
+    assert "Overall progress" in narrow
 
     empty = text(render.overview_lines(payload(), None, width=80))
     assert "No planning workspaces in this project." in empty
@@ -189,9 +188,9 @@ def test_board_renders_columns_cards_and_progress() -> None:
     lines = render.board_lines(data, "alpha", width=120)
     rendered = text(lines)
     assert "Board" in rendered
-    assert "Pending  1" in rendered
-    assert "In Progress  1" in rendered
-    assert "Done  1" in rendered
+    assert "Pending 1" in rendered
+    assert "In Progress" in rendered
+    assert "Done" in rendered
     for expected in (
         "T001",
         "First done ticket",
@@ -199,15 +198,16 @@ def test_board_renders_columns_cards_and_progress() -> None:
         "Work in progress ticket",
         "T003",
         "Waiting ticket",
-        "F001",
         "blocked by T001",
         "1/4",
     ):
         assert expected in rendered
+    assert "F001" not in rendered
+    assert "╭" not in rendered
     assert all(render.display_width("".join(span.text for span in line)) <= 120 for line in lines)
-    assert any(span.style == "pill_gray" for line in lines for span in line)
+    assert any(span.style == "gray" for line in lines for span in line)
     assert any(span.style == "pill_blue" for line in lines for span in line)
-    assert any(span.style == "pill_green" for line in lines for span in line)
+    assert any(span.style == "green" for line in lines for span in line)
     assert any("█" in span.text for line in lines for span in line)
 
 
@@ -285,8 +285,9 @@ def test_render_screen_switches_full_width_views() -> None:
             data, project="/tmp/project", selected_slug="alpha", width=120, height=30, view="timeline"
         )
     )
-    assert "Project progress" in overview
-    assert "Features" in overview
+    assert "Overall progress" in overview
+    assert "Workspace / Title" in overview
+    assert "F001" not in overview
     assert "Board" in board
     assert "Timeline" in timeline
     assert "Workspaces" in overview.splitlines()[1]

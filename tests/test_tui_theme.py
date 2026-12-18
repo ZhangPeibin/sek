@@ -84,4 +84,4 @@ def test_colored_tokens_do_not_apply_dim_attribute(monkeypatch) -> None:
         assert attrs[token] & curses.A_DIM == 0
         assert attrs[token] != 0
     assert attrs["accent"] & curses.A_BOLD
-    assert attrs["pill_green"] & curses.A_BOLD
+    assert attrs["pill_blue"] & curses.A_BOLD

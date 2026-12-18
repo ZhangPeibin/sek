@@ -200,7 +200,6 @@ def test_board_selection_is_highlighted_with_reverse_style() -> None:
     assert "T001" not in selected_text
     unselected_text = render.plain_text(lines)
     assert "T001" in unselected_text
-    assert "blocked by" not in unselected_text or True
 
 
 def test_prompt_help_and_modal_box_render() -> None:

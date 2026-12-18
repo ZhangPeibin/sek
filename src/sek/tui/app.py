@@ -7,12 +7,14 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from . import render, theme
-from .state import Session
+from .state import VIEW_KEYS, Session
 
 LOGGER = logging.getLogger(__name__)
+
+_VIEW_KEY_CODES = {ord(key): name for key, name in VIEW_KEYS.items()}
 
 
 def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
@@ -38,11 +40,9 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         "grad3": 0,
         "grad4": 0,
         "grad5": 0,
-        "pill_green": curses.A_BOLD,
         "pill_yellow": curses.A_BOLD,
         "pill_red": curses.A_BOLD,
         "pill_blue": curses.A_BOLD,
-        "pill_gray": curses.A_BOLD,
     }
     if os.environ.get("NO_COLOR") or not curses.has_colors():
         return attrs
@@ -73,11 +73,9 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
             "grad3": curses.COLOR_CYAN,
             "grad4": curses.COLOR_GREEN,
             "grad5": curses.COLOR_GREEN,
-            "pill_green": curses.COLOR_GREEN,
             "pill_yellow": curses.COLOR_YELLOW,
             "pill_red": curses.COLOR_RED,
             "pill_blue": curses.COLOR_CYAN,
-            "pill_gray": curses.COLOR_WHITE,
         }
         supports_256 = getattr(curses, "COLORS", 0) >= 256
         for index, token in enumerate(theme.TOKENS, start=1):
@@ -144,15 +142,8 @@ def _map_key(key: int) -> str | None:
         return "escape"
     if key in (10, 13, curses.KEY_ENTER):
         return "open"
-    views = {
-        ord("1"): "overview",
-        ord("2"): "tracking",
-        ord("3"): "board",
-        ord("4"): "timeline",
-        ord("5"): "graph",
-    }
-    if key in views:
-        return f"view-{views[key]}"
+    if key in _VIEW_KEY_CODES:
+        return f"view-{_VIEW_KEY_CODES[key]}"
     return None
 
 

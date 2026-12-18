@@ -17,17 +17,11 @@ def test_gradient_progress_uses_multiple_gradient_tokens() -> None:
     assert "".join(span.text for span in zero) == "░░░░░░"
 
 
-def test_sparkline_and_stacked_bar_shapes() -> None:
+def test_sparkline_shape_and_styles() -> None:
     spark = render.sparkline_spans([0, 50, 100], width=10)
     assert "".join(span.text for span in spark) == "▁▅█"
     assert len({span.style for span in spark}) >= 2
     assert render.sparkline_spans([], 10) == []
-    bar = render.stacked_bar_spans([(2, "green"), (1, "blue")], 9)
-    assert "".join(span.text for span in bar) == "█████████"
-    assert bar[0].style == "green"
-    assert bar[1].style == "blue"
-    empty = render.stacked_bar_spans([(0, "green")], 5)
-    assert "".join(span.text for span in empty) == "░░░░░"
 
 
 def test_panel_lines_frame_and_clip() -> None:
@@ -43,28 +37,39 @@ def test_panel_lines_frame_and_clip() -> None:
     assert [render.plain_text([line]) for line in narrow] == ["hello ", "world "]
 
 
-def test_section_rule_and_pill_styles() -> None:
-    rule = render.section_rule("Features", 20)
-    text = render.plain_text([rule])
-    assert text.startswith("Features ─")
-    assert render.display_width(text) == 20
-    assert render.status_pill_style("done") == "pill_green"
+def test_status_badges_only_tint_active_states() -> None:
+    assert render.status_pill_style("in-progress") == "pill_blue"
+    assert render.status_pill_style("awaiting-approval") == "pill_yellow"
     assert render.status_pill_style("needs-attention") == "pill_red"
-    assert render.status_pill_style("unknown") == "pill_gray"
-    assert render.plain_text([render.pill_spans("done", "done")]) == " done "
+    done = render.status_badge_spans("done", "done")
+    assert rendered_style(done) == "green"
+    pending = render.status_badge_spans("pending", "pending")
+    assert rendered_style(pending) == "gray"
+    active = render.status_badge_spans("in-progress", "in-progress")
+    assert active[0].style == "pill_blue"
+    awaiting = render.status_badge_spans("awaiting-approval", "awaiting-approval")
+    assert awaiting[0].style == "pill_yellow"
+    heading = render.heading_spans("Workspaces", "3")
+    assert render.plain_text([heading]) == "Workspaces  3"
 
 
-def test_overview_hero_panels_and_rail() -> None:
+def rendered_style(spans: list[render.Span]) -> str:
+    return spans[0].style
+
+
+def test_overview_panel_replaces_duplicated_hero_panels() -> None:
     from test_tui_views import payload, workspace
 
     data = payload(workspace())
     lines = render.overview_lines(data, "alpha", width=120)
     text = render.plain_text(lines)
     assert "╭─ Overall progress" in text
-    assert "╭─ Workspace status" in text
+    assert "╭─ Workspace status" not in text
     assert "per workspace" in text
-    assert "workspace" in text and "spark" not in text
-    assert "Stages" in text
-    assert "▁" in text or "█" in text
-    narrow = render.plain_text(render.overview_lines(data, "alpha", width=60))
-    assert "╭─ Overall progress" not in narrow
+    assert "Workspace / Title" in text
+    assert "Progress / Tickets" in text
+    assert "Stages" not in text
+    assert "F001" not in text
+    narrow = render.plain_text(render.overview_lines(data, "alpha", width=70))
+    assert "╭─ Overall progress" in narrow
+    assert "Workspaces" in narrow

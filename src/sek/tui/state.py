@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .. import status
 from . import metrics, theme
@@ -25,18 +26,12 @@ def parse_refresh_interval(environ: dict[str, str] | None = None) -> float:
         value = float(str(raw).strip())
     except ValueError:
         return DEFAULT_REFRESH_INTERVAL
-    if value != value or value <= 0:
+    if math.isnan(value) or value <= 0:
         return 0.0
     return min(value, 3600.0)
 
 VIEWS = ("overview", "tracking", "board", "timeline", "graph")
-VIEW_KEYS = {
-    "1": "overview",
-    "2": "tracking",
-    "3": "board",
-    "4": "timeline",
-    "5": "graph",
-}
+VIEW_KEYS = {str(index): name for index, name in enumerate(VIEWS, start=1)}
 VIEW_COMMANDS = {
     "overview": "overview",
     "dashboard": "overview",

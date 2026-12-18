@@ -30,20 +30,13 @@ COLOR_TOKENS = (
     "grad3",
     "grad4",
     "grad5",
-    "pill_green",
-    "pill_yellow",
-    "pill_red",
-    "pill_blue",
-    "pill_gray",
 )
 PILL_TOKENS = (
-    "pill_green",
     "pill_yellow",
     "pill_red",
     "pill_blue",
-    "pill_gray",
 )
-TOKENS = COLOR_TOKENS
+TOKENS = COLOR_TOKENS + PILL_TOKENS
 
 
 @dataclass(frozen=True)
@@ -53,108 +46,109 @@ class Theme:
     palette: dict[str, str]
 
 
-def _pills(green: str, yellow: str, red: str, blue: str, gray: str) -> dict[str, str]:
-    return {
-        "pill_green": green,
-        "pill_yellow": yellow,
-        "pill_red": red,
-        "pill_blue": blue,
-        "pill_gray": gray,
-    }
+def _with_pills(palette: dict[str, str]) -> dict[str, str]:
+    built = dict(palette)
+    for token in PILL_TOKENS:
+        built[token] = palette[token.removeprefix("pill_")]
+    return built
 
 
 THEMES: dict[str, Theme] = {
     "linear": Theme(
         name="linear",
         label="Linear",
-        palette={
-            "green": "#63d39b",
-            "yellow": "#ffd166",
-            "red": "#ff6b6b",
-            "blue": "#6fc7e8",
-            "accent": "#a8b3ff",
-            "muted": "#b6bcc8",
-            "border": "#5c6578",
-            "divider": "#454e61",
-            "gray": "#9aa2b1",
-            "tab": "#c2c8d4",
-            "tab_active": "#b8c0ff",
-            "grad1": "#7b84ff",
-            "grad2": "#8b96ff",
-            "grad3": "#67c7e8",
-            "grad4": "#5fd39a",
-            "grad5": "#8ef0b0",
-            **_pills("#63d39b", "#ffd166", "#ff6b6b", "#6fc7e8", "#b6bcc8"),
-        },
+        palette=_with_pills(
+            {
+                "green": "#63d39b",
+                "yellow": "#ffd166",
+                "red": "#ff6b6b",
+                "blue": "#6fc7e8",
+                "accent": "#a8b3ff",
+                "muted": "#b6bcc8",
+                "border": "#5c6578",
+                "divider": "#454e61",
+                "gray": "#9aa2b1",
+                "tab": "#c2c8d4",
+                "tab_active": "#b8c0ff",
+                "grad1": "#7b84ff",
+                "grad2": "#8b96ff",
+                "grad3": "#67c7e8",
+                "grad4": "#5fd39a",
+                "grad5": "#8ef0b0",
+            }
+        ),
     ),
     "catppuccin_mocha": Theme(
         name="catppuccin_mocha",
         label="Catppuccin Mocha",
-        palette={
-            "green": "#a6e3a1",
-            "yellow": "#f9e2af",
-            "red": "#f38ba8",
-            "blue": "#89b4fa",
-            "accent": "#cba6f7",
-            "muted": "#b4b9d0",
-            "border": "#5a6078",
-            "divider": "#444a60",
-            "gray": "#9aa0b8",
-            "tab": "#c0c5da",
-            "tab_active": "#d7b8ff",
-            "grad1": "#cba6f7",
-            "grad2": "#89b4fa",
-            "grad3": "#74c7ec",
-            "grad4": "#94e2d5",
-            "grad5": "#a6e3a1",
-            **_pills("#a6e3a1", "#f9e2af", "#f38ba8", "#89b4fa", "#b4b9d0"),
-        },
+        palette=_with_pills(
+            {
+                "green": "#a6e3a1",
+                "yellow": "#f9e2af",
+                "red": "#f38ba8",
+                "blue": "#89b4fa",
+                "accent": "#cba6f7",
+                "muted": "#b4b9d0",
+                "border": "#5a6078",
+                "divider": "#444a60",
+                "gray": "#9aa0b8",
+                "tab": "#c0c5da",
+                "tab_active": "#d7b8ff",
+                "grad1": "#cba6f7",
+                "grad2": "#89b4fa",
+                "grad3": "#74c7ec",
+                "grad4": "#94e2d5",
+                "grad5": "#a6e3a1",
+            }
+        ),
     ),
     "high_contrast": Theme(
         name="high_contrast",
         label="High contrast",
-        palette={
-            "green": "#00ff00",
-            "yellow": "#ffff00",
-            "red": "#ff0000",
-            "blue": "#00ffff",
-            "accent": "#00ffff",
-            "muted": "#f0f0f0",
-            "border": "#ffffff",
-            "divider": "#d0d0d0",
-            "gray": "#dcdcdc",
-            "tab": "#f0f0f0",
-            "tab_active": "#ffff00",
-            "grad1": "#ff00ff",
-            "grad2": "#00ffff",
-            "grad3": "#00ff00",
-            "grad4": "#ffff00",
-            "grad5": "#ffffff",
-            **_pills("#00ff00", "#ffff00", "#ff0000", "#00ffff", "#f0f0f0"),
-        },
+        palette=_with_pills(
+            {
+                "green": "#00ff00",
+                "yellow": "#ffff00",
+                "red": "#ff0000",
+                "blue": "#00ffff",
+                "accent": "#00ffff",
+                "muted": "#f0f0f0",
+                "border": "#ffffff",
+                "divider": "#d0d0d0",
+                "gray": "#dcdcdc",
+                "tab": "#f0f0f0",
+                "tab_active": "#ffff00",
+                "grad1": "#ff00ff",
+                "grad2": "#00ffff",
+                "grad3": "#00ff00",
+                "grad4": "#ffff00",
+                "grad5": "#ffffff",
+            }
+        ),
     ),
     "color_blind": Theme(
         name="color_blind",
         label="Color blind safe",
-        palette={
-            "green": "#009e73",
-            "yellow": "#e69f00",
-            "red": "#d55e00",
-            "blue": "#56b4e9",
-            "accent": "#f0e442",
-            "muted": "#d0d0d0",
-            "border": "#808080",
-            "divider": "#5a5a5a",
-            "gray": "#b4b4b4",
-            "tab": "#d0d0d0",
-            "tab_active": "#7cc6f2",
-            "grad1": "#0072b2",
-            "grad2": "#56b4e9",
-            "grad3": "#009e73",
-            "grad4": "#f0e442",
-            "grad5": "#e69f00",
-            **_pills("#009e73", "#e69f00", "#d55e00", "#56b4e9", "#b4b4b4"),
-        },
+        palette=_with_pills(
+            {
+                "green": "#009e73",
+                "yellow": "#e69f00",
+                "red": "#d55e00",
+                "blue": "#56b4e9",
+                "accent": "#f0e442",
+                "muted": "#d0d0d0",
+                "border": "#808080",
+                "divider": "#5a5a5a",
+                "gray": "#b4b4b4",
+                "tab": "#d0d0d0",
+                "tab_active": "#7cc6f2",
+                "grad1": "#0072b2",
+                "grad2": "#56b4e9",
+                "grad3": "#009e73",
+                "grad4": "#f0e442",
+                "grad5": "#e69f00",
+            }
+        ),
     ),
 }
 
@@ -175,11 +169,9 @@ ANSI_FALLBACK = {
     "grad3": "cyan",
     "grad4": "green",
     "grad5": "green",
-    "pill_green": "green",
     "pill_yellow": "yellow",
     "pill_red": "red",
     "pill_blue": "cyan",
-    "pill_gray": "white",
 }
 
 _CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
@@ -203,8 +195,7 @@ def default_theme(environ: dict[str, str] | None = None) -> str:
 
 def _parse_hex(color: str) -> tuple[int, int, int]:
     value = color.strip()
-    if value.startswith("#"):
-        value = value[1:]
+    value = value.removeprefix("#")
     if len(value) == 3:
         value = "".join(char * 2 for char in value)
     if len(value) != 6:
