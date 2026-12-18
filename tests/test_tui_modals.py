@@ -236,7 +236,24 @@ def test_footer_shows_filter_and_notice() -> None:
         filter_text="pay",
         notice="unknown command: x",
     )
-    footer = render.plain_text([lines[-1]])
+    footer = render.plain_text([lines[-2]])
     assert "Filter: pay" in footer
     assert "unknown command: x" in footer
     assert "Esc clears" in footer
+    assert render.plain_text([lines[-1]]).startswith("╰")
+
+
+def test_prompt_replaces_footer_inside_outer_frame() -> None:
+    data = payload(workspace("alpha"))
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=120,
+        height=20,
+        view="overview",
+        prompt=("filter", "pay"),
+    )
+    assert render.plain_text([lines[-1]]).startswith("╰")
+    assert "Filter: pay" in render.plain_text([lines[-2]])
+    assert lines[-2][0].text == "│" and lines[-2][-1].text == "│"

@@ -172,17 +172,21 @@ def test_header_tabs_and_kpi_strip_are_flat() -> None:
     data = sample_data()
     text = screen(data)
     lines = text.splitlines()
-    top_bar = lines[0]
+    assert lines[0].startswith("╭") and lines[0].endswith("╮")
+    assert lines[-1].startswith("╰") and lines[-1].endswith("╯")
+    assert all(line.startswith("│") and line.endswith("│") for line in lines[1:-1])
+    body = [line[1:-1] for line in lines[1:-1]]
+    top_bar = body[0]
     assert "/tmp/project" in top_bar
     assert "awaiting-approval" in top_bar
     assert "updated 2026-12-17T10:00:00Z" in top_bar
     assert "╭" not in top_bar and "│" not in top_bar
-    tabs = lines[1]
+    tabs = body[1]
     for label in ("1 Overview", "2 Workspaces", "3 Board", "4 Timeline", "5 Flow"):
         assert label in tabs
-    assert lines[2].strip() == ""
-    labels = lines[3]
-    values = lines[4]
+    assert body[2].strip() == ""
+    labels = body[3]
+    values = body[4]
     for expected in (
         "Progress",
         "Done",
@@ -195,9 +199,32 @@ def test_header_tabs_and_kpi_strip_are_flat() -> None:
         assert expected in labels
     assert "100%" in values or "%" in values
     assert values.split()[0].startswith("█")
-    # No boxed chrome remains on the chrome rows.
+    # Chrome rows stay flat inside the outer border.
     assert not any(ch in labels for ch in "╭╮╰╯│")
     assert not any(ch in values for ch in "╭╮╰╯│")
+
+
+def test_outer_border_uses_border_style_and_wraps_every_view() -> None:
+    for view in ("overview", "tracking", "board", "timeline", "graph"):
+        lines = render.render_screen(
+            sample_data(),
+            project="/tmp/project",
+            selected_slug="alpha",
+            width=120,
+            height=24,
+            view=view,
+        )
+        assert len(lines) == 24
+        assert all(render.display_width("".join(span.text for span in line)) == 120 for line in lines)
+        top = lines[0]
+        bottom = lines[-1]
+        assert "".join(span.text for span in top) == "╭" + "─" * 118 + "╮"
+        assert "".join(span.text for span in bottom) == "╰" + "─" * 118 + "╯"
+        assert all(span.style == "border" for span in top)
+        assert all(span.style == "border" for span in bottom)
+        for line in lines[1:-1]:
+            assert line[0].text == "│" and line[0].style == "border"
+            assert line[-1].text == "│" and line[-1].style == "border"
 
 
 def test_main_area_is_flat_with_single_divider() -> None:
@@ -207,10 +234,14 @@ def test_main_area_is_flat_with_single_divider() -> None:
     texts = render.plain_text(lines).splitlines()
     assert len(texts) == 20
     assert all(render.display_width(text) == 120 for text in texts)
-    assert texts[2].strip() == ""
-    assert texts[5].strip() == ""
-    assert texts[18].strip() == ""
-    body = texts[6:18]
+    assert texts[0].startswith("╭") and texts[0].endswith("╮")
+    assert texts[-1].startswith("╰") and texts[-1].endswith("╯")
+    inner = [text[1:-1] for text in texts[1:-1]]
+    assert len(inner) == 18
+    assert inner[2].strip() == ""
+    assert inner[5].strip() == ""
+    assert inner[16].strip() == ""
+    body = inner[6:16]
     assert all("│" in text for text in body)
     assert all(text.count("│") == 1 for text in body)
     assert not any(text.startswith("╭") or text.startswith("╰") for text in body)
@@ -225,13 +256,13 @@ def test_kpi_and_header_span_colors() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
-    header = lines[0]
+    header = lines[1]
     assert any("awaiting-approval" in span.text and span.style == "pill_yellow" for span in header)
     assert any(span.text == "s" and span.style == "grad1" for span in header)
-    tabs = lines[1]
+    tabs = lines[2]
     assert any(span.text == "2 Workspaces" and span.style == "tab_active" for span in tabs)
     assert any(span.text == "1 Overview" and span.style == "tab" for span in tabs)
-    values = lines[4]
+    values = lines[5]
     assert any(span.text == "1" and span.style == "green" for span in values)
     assert any(span.text == "1" and span.style == "blue" for span in values)
     assert any("█" in span.text for span in values)
@@ -422,13 +453,13 @@ def test_scroll_and_detail_content_height() -> None:
     }
     assert render.main_height(14) == 6
     content = render.detail_lines(data, "alpha", width=100)
-    top = screen(data, scroll=0, height=14)
-    later = screen(data, scroll=8, height=14)
+    top = screen(data, scroll=0, height=16)
+    later = screen(data, scroll=8, height=16)
     assert top != later
     assert "stage-0" in top
     assert "stage-0" not in later
     assert "stage-4" in later
-    beyond = screen(data, scroll=10_000, height=14)
+    beyond = screen(data, scroll=10_000, height=16)
     assert "stage-0" not in beyond
     assert len(content) > 30
 

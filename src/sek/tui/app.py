@@ -221,10 +221,11 @@ def _loop(screen, session: Session) -> int:
                 attrs = _init_attrs(session.theme)
                 attrs_theme = session.theme
             height, width = screen.getmaxyx()
-            main_rows = render.main_height(height, width)
+            inner_width, inner_height = render.frame_inner_size(width, height)
+            main_rows = render.main_height(inner_height, inner_width)
             framed = session.view in ("tracking", "graph")
-            left_width, right_width = render.panel_widths(width) if framed else (0, width)
-            content_width = right_width if left_width else width
+            left_width, right_width = render.panel_widths(inner_width) if framed else (0, inner_width)
+            content_width = right_width if left_width else inner_width
             data = session.visible_data()
             content = render.content_lines(
                 session.view,
@@ -235,6 +236,11 @@ def _loop(screen, session: Session) -> int:
                 board_selection=session.board_selection(),
             )
             session.clamp_scroll(main_rows, len(content))
+            prompt = (
+                (session.mode, session.input_text)
+                if session.mode in ("filter", "command")
+                else None
+            )
             lines = render.render_screen(
                 data,
                 project=session.project,
@@ -247,15 +253,12 @@ def _loop(screen, session: Session) -> int:
                 board_selection=session.board_selection(),
                 filter_text=session.filter,
                 notice=session.notice,
+                prompt=prompt,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":
                 modal = render.modal_box_lines(
                     "Shortcuts", render.help_lines(), width
-                )
-            elif session.mode in ("filter", "command") and lines:
-                lines[-1] = render.clip_spans(
-                    render.prompt_line(session.mode, session.input_text), width
                 )
             _draw(screen, lines, width, height, attrs)
             if modal:
