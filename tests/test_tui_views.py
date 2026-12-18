@@ -289,7 +289,7 @@ def test_render_screen_switches_full_width_views() -> None:
     assert "Features" in overview
     assert "Board" in board
     assert "Timeline" in timeline
-    assert "Workspaces" in overview.splitlines()[1]
+    assert "Workspaces" in overview.splitlines()[2]
 
 
 def test_wrap_display_breaks_on_words_and_truncates() -> None:

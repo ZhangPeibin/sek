@@ -350,6 +350,8 @@ def test_render_screen_view_toggle_footer_and_no_overview() -> None:
     assert "g tracking" in graph_view
     assert "Ticket flow" in graph_view
     assert "Demo feature" not in graph_view
-    tab_line = tracking.splitlines()[1]
+    screen_lines = tracking.splitlines()
+    assert screen_lines[0].startswith("╭") and screen_lines[-1].startswith("╰")
+    tab_line = screen_lines[2]
     assert "Overview" in tab_line and "Workspaces" in tab_line
-    assert tracking.splitlines()[0].count("/tmp/project") == 1
+    assert screen_lines[1].count("/tmp/project") == 1

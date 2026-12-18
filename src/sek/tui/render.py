@@ -1799,19 +1799,59 @@ def content_lines(
     return detail_lines(data, selected_slug, error=error, width=width)
 
 
-def render_screen(
+FRAME_MIN_WIDTH = 4
+FRAME_MIN_HEIGHT = 4
+
+
+def frame_inner_size(width: int, height: int) -> tuple[int, int]:
+    """Return the drawable area inside the outer frame."""
+    width = max(1, int(width))
+    height = max(1, int(height))
+    if width >= FRAME_MIN_WIDTH and height >= FRAME_MIN_HEIGHT:
+        return width - 2, height - 2
+    return width, height
+
+
+def _frame_lines(
+    lines: list[list[Span]], width: int, height: int
+) -> list[list[Span]]:
+    inner_width = width - 2
+    inner_height = height - 2
+    framed: list[list[Span]] = [
+        clip_spans([Span("╭" + "─" * inner_width + "╮", "border")], width)
+    ]
+    for row in range(inner_height):
+        inner = lines[row] if row < len(lines) else []
+        framed.append(
+            clip_spans(
+                [
+                    Span("│", "border"),
+                    *clip_spans(inner, inner_width),
+                    Span("│", "border"),
+                ],
+                width,
+            )
+        )
+    framed.append(
+        clip_spans([Span("╰" + "─" * inner_width + "╯", "border")], width)
+    )
+    return framed
+
+
+def _screen_lines(
     data: dict | None,
     *,
     project: Path | str,
-    selected_slug: str | None = None,
-    scroll: int = 0,
-    error: str | None = None,
-    width: int = 100,
-    height: int = 30,
-    view: str = "tracking",
-    board_selection: tuple[int, int] | None = None,
-    filter_text: str = "",
-    notice: str = "",
+    selected_slug: str | None,
+    scroll: int,
+    error: str | None,
+    width: int,
+    height: int,
+    view: str,
+    board_selection: tuple[int, int] | None,
+    filter_text: str,
+    notice: str,
+    prompt: tuple[str, str] | None,
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
@@ -1824,9 +1864,12 @@ def render_screen(
         [],
     ]
     top = [clip_spans(line, width) for line in top]
-    footer = clip_spans(
-        footer_line(view, filter_text=filter_text, notice=notice), width
+    footer_spans = (
+        prompt_line(prompt[0], prompt[1])
+        if prompt is not None
+        else footer_line(view, filter_text=filter_text, notice=notice)
     )
+    footer = clip_spans(footer_spans, width)
     if height <= len(top):
         return top[:height]
     if height == len(top) + 1:
@@ -1873,3 +1916,41 @@ def render_screen(
     lines.append(clip_spans([], width))
     lines.append(footer)
     return lines[:height]
+
+
+def render_screen(
+    data: dict | None,
+    *,
+    project: Path | str,
+    selected_slug: str | None = None,
+    scroll: int = 0,
+    error: str | None = None,
+    width: int = 100,
+    height: int = 30,
+    view: str = "tracking",
+    board_selection: tuple[int, int] | None = None,
+    filter_text: str = "",
+    notice: str = "",
+    prompt: tuple[str, str] | None = None,
+) -> list[list[Span]]:
+    width = max(1, int(width))
+    height = max(1, int(height))
+    framed = width >= FRAME_MIN_WIDTH and height >= FRAME_MIN_HEIGHT
+    inner_width, inner_height = frame_inner_size(width, height)
+    lines = _screen_lines(
+        data,
+        project=project,
+        selected_slug=selected_slug,
+        scroll=scroll,
+        error=error,
+        width=inner_width,
+        height=inner_height,
+        view=view,
+        board_selection=board_selection,
+        filter_text=filter_text,
+        notice=notice,
+        prompt=prompt,
+    )
+    if not framed:
+        return lines
+    return _frame_lines(lines, width, height)
