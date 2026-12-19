@@ -1,214 +1,79 @@
 ---
 name: quick-change
-description: Lightweight execution path for small, well-defined changes. Understand the request, implement it directly, verify with risk-matched evidence, and report the result without formal planning artifacts; escalate to Task Definition when scope or risk exceeds the boundary.
+description: Lightweight execution for small, well-defined changes without formal planning artifacts.
 disable-model-invocation: true
 ---
 
-# Quick Change Workflow
+# Quick Change
 
-Use this workflow for small, well-defined changes that do not need formal planning artifacts. Load and follow the project's applicable Engineering Knowledge before editing: Team Rules, Technology Rules, and Project Rules. Quick Change changes planning depth only; it never weakens engineering standards.
+Use this workflow for small, well-defined changes. Before editing, load and follow the project's applicable Team, Technology, and Project rules; project approval requirements take precedence over direct execution. Quick Change changes planning depth only, never engineering standards.
 
-## When to Use Quick Change
+## Boundary
 
-Use Quick Change only when all of these hold:
+Use Quick Change when all of these hold:
 
-- The requested change is clearly understood.
+- The requested behavior is already defined.
 - The scope is limited and identifiable.
-- The implementation does not require extensive coordination.
-- The business behavior is already defined.
-- The change can be verified with a reasonable amount of effort.
+- Implementation needs no extensive coordination.
+- The change can be verified with reasonable effort.
 
-Typical suitable changes:
+Typical suitable changes are a localized bug fix, a UI layout or styling adjustment, a validation condition correction, a function's behavior change, a simple field added to an existing interface, a text, configuration, or documentation update, or a small isolated improvement. Complexity and business risk matter more than file or line counts.
 
-- Fix a localized bug.
-- Adjust UI layout or styling.
-- Correct a validation condition.
-- Modify a function's behavior.
-- Add a simple field to an existing interface.
-- Update text, configuration, or documentation.
-- Make a small, isolated improvement.
+Do not use Quick Change, and stop if one of these appears during implementation, when the work involves:
 
-Do not use Quick Change when the task involves:
+- multiple independent features or coordinated implementation across independent tasks;
+- significant cross-module changes or architectural redesign;
+- new or unclear business rules, or unresolved important business decisions;
+- complex data model changes or migrations;
+- critical financial, payment, ledger, security, or permission logic;
+- reliable implementation that requires broader architectural planning.
 
-- Multiple independent features.
-- Significant cross-module changes.
-- New or unclear business rules.
-- Architectural redesign.
-- Complex data model changes or migrations.
-- Changes to critical financial, payment, ledger, security, or permission logic.
-- Work that requires coordinated implementation across multiple independent tasks.
+When the boundary is exceeded or discovered mid-way:
 
-Task complexity and business risk matter more than the number of files or lines changed.
-
-## Engineering Knowledge
-
-Apply the same hierarchy as every other SEK workflow:
-
-- Team Rules
-- Technology Rules
-- Project Rules
-
-Read the applicable rules before changing code. Do not create an alternative set of coding standards. User approval requirements defined by project rules always take precedence over this workflow's direct-execution policy.
+1. Stop expanding the implementation.
+2. Explain the additional complexity, affected scope, and risks.
+3. Recommend switching to Task Definition.
+4. Preserve useful investigation findings.
+5. Leave the working tree and all unfinished edits exactly as they are. Do not revert, reset, checkout, stash, or delete them.
+6. Report the modified files for inspection.
+7. Wait for the user's decision. Do not start Task Definition automatically.
 
 ## Step 1: Understand
 
-Understand the requested change before modifying code.
+Inspect the relevant source code, existing implementation, and existing tests. Identify the expected behavior, directly affected components, missing information, and risks. Keep exploration inside the requested scope.
 
-Responsibilities:
+Ask the user when a critical business decision is unclear. Never turn an assumption into confirmed behavior.
 
-- Identify the expected behavior.
-- Inspect the relevant source code.
-- Understand the existing implementation.
-- Identify directly affected components.
-- Check existing tests and project constraints.
-- Identify missing information or potential risks.
-
-Rules:
-
-- Do not assume unconfirmed business requirements.
-- Ask the user when a critical decision is unclear.
-- Avoid unnecessary exploration outside the requested scope.
-
-Output: a sufficient understanding of the requested change. Do not write a formal Requirement Brief.
+Done when the expected behavior is stated in one sentence, affected components are identified, and every blocking ambiguity has been put to the user.
 
 ## Step 2: Implement
 
-Implement the requested change directly.
+Implement the requested change directly, following existing architecture and conventions. Keep the diff focused on the requested behavior and preserve existing behavior unless the request changes it.
 
-Responsibilities:
-
-- Follow the applicable Engineering Knowledge rules.
-- Keep changes focused and minimal.
-- Preserve existing behavior unless explicitly requested otherwise.
-- Avoid unrelated refactoring.
-- Follow existing architecture and coding conventions.
-
-Rules:
-
-- Do not introduce unrelated changes.
-- Do not silently expand the scope.
-- Do not weaken existing tests or validation to make the change pass.
-- Do not introduce unconfirmed business behavior.
-
-Output: the implementation and associated code changes.
+Done when the diff contains only changes required by the request and follows the loaded rules.
 
 ## Step 3: Verify
 
-Verify that the implementation satisfies the requested behavior. Match verification depth to the change's risk and select the relevant activities:
+Match verification depth to the change's risk. Select relevant checks from unit tests, integration tests, lint and static analysis, build checks, tests added or updated for the changed behavior, final diff inspection, and checks for unintended side effects. Prefer executable evidence from commands that actually ran.
 
-- Run relevant unit tests.
-- Run integration tests when applicable.
-- Run lint and static analysis.
-- Run relevant build checks.
-- Add or update tests for changed behavior.
-- Inspect the final diff.
-- Check for unintended side effects.
+Record each check with exactly one outcome:
 
-Rules:
+- **passed**: the command ran and its result supports the requested behavior.
+- **failed**: the check ran and did not pass. Fix the issue and verify again; do not report the change complete while it still fails.
+- **not run**: the check could not be performed. Name the check and the reason; never count it as passed.
 
-- Prefer executable evidence over self-assessment.
-- Do not claim tests passed if they were not executed.
-- Report checks that could not be performed, with the reason.
-- If verification fails, fix the issue and verify again.
+If verification cannot establish correctness, state that the change is not fully verified.
 
-Output: verification results and supporting evidence.
+Done when every reported check has an outcome, passed checks cite executed commands and results, not-run checks name their reason, and failed checks are fixed and rerun or reported as unresolved.
 
 ## Step 4: Report
 
-Provide a concise completion report to the user. Include:
+Provide a concise completion report covering what changed, why, important files or components affected, verification activities performed, test results, and known limitations or unresolved issues. Follow existing project conventions for recording changes and results; no formal planning artifacts or report are required.
 
-- What changed.
-- Why it changed.
-- Important files or components affected.
-- Verification activities performed.
-- Test results.
-- Known limitations or unresolved issues.
+Done when the report covers every item and matches the verification outcomes, with unverified work labeled as such.
 
-Do not write a formal planning report.
+## Approval
 
-## Escalate to Task Definition
+Proceed directly without stage approvals when the requested behavior is clear, scope is limited, no critical business decision is needed, and the change stays within the expected risk boundary.
 
-Quick Change must not force a task to remain small when implementation reveals additional complexity. Escalate when any of these appears:
-
-- The actual scope is significantly larger than expected.
-- Multiple independent features are discovered.
-- Cross-module dependencies require coordinated planning.
-- Important business decisions remain unresolved.
-- The change affects critical system behavior.
-- A reliable implementation requires broader architectural planning.
-
-When escalating:
-
-1. Stop expanding the implementation.
-2. Explain what additional complexity was discovered.
-3. Identify the affected scope and risks.
-4. Recommend switching to Task Definition.
-5. Preserve useful investigation findings.
-6. Wait for the user's decision. Do not start Task Definition automatically.
-7. Leave existing unfinished edits untouched and report them for inspection.
-
-Do not silently convert a small change into a large implementation.
-
-## Artifacts
-
-Quick Change requires no formal planning artifacts.
-
-| Artifact | Required |
-|---|---|
-| Requirement Brief | No |
-| Code Plan | No |
-| Feature Spec | No |
-| Development Tickets | No |
-| Consistency Report | No |
-| Requested change | Yes |
-| Verification Evidence | Yes |
-| Completion Report | Yes |
-
-The requested change may be code, text, configuration, or documentation. Absence of formal planning documents does not mean absence of verification evidence. Existing project conventions for recording changes and test results still apply.
-
-## Approval Policy
-
-Quick Change does not require stage-by-stage approval.
-
-Proceed directly when:
-
-- The requested behavior is clear.
-- The scope is limited.
-- No critical business decision is required.
-- The change is within the expected risk boundary.
-
-Ask the user for clarification or approval when:
-
-- Critical requirements are ambiguous.
-- The proposed change expands the original scope.
-- A potentially breaking behavior change is necessary.
-- A high-impact decision cannot be inferred safely.
-
-User approval requirements defined by project rules always take precedence.
-
-## Core Principles
-
-1. **No Unnecessary Planning**: Do not create formal planning artifacts for simple changes.
-2. **Understand Before Editing**: Inspect the relevant implementation before making changes.
-3. **Minimal Changes**: Modify only what is necessary.
-4. **No Invented Requirements**: Never turn assumptions into confirmed business behavior.
-5. **Verification Is Mandatory**: Every completed change requires appropriate verification.
-6. **Evidence Before Completion**: Completion claims must be supported by actual results.
-7. **Escalate When Necessary**: Complex or high-risk work must move to Task Definition.
-8. **Preserve Existing Rules**: Lightweight execution does not weaken engineering standards.
-
-## Definition of Done
-
-A Quick Change task is complete only when:
-
-- The requested change has been implemented.
-- The implementation remains within the agreed scope.
-- Applicable verification activities have been performed.
-- Verification results are accurately reported.
-- Known limitations and unresolved issues are disclosed.
-
-If verification cannot establish correctness, do not report the task as fully verified.
-
-## Relationship with Task Definition
-
-Quick Change and Task Definition are complementary workflows that share the same Engineering Knowledge and engineering standards. The workflow choice determines how much planning is necessary, not how much quality is expected. Quick Change optimizes execution overhead; Task Definition optimizes planning, coordination, and traceability.
+Ask the user before proceeding when critical requirements are ambiguous, the change expands the original scope, a potentially breaking behavior change is necessary, or a high-impact decision cannot be inferred safely.
