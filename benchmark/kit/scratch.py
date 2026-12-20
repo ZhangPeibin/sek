@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,10 +23,57 @@ class Scratch:
     env: dict[str, str]
 
 
+def _active_db_credentials() -> dict[str, dict[str, str]]:
+    """Read provider keys that OpenCode stores in its local database."""
+    db = Path.home() / ".local/share/opencode/opencode.db"
+    if not db.is_file():
+        return {}
+    try:
+        connection = sqlite3.connect(
+            f"file:{db}?mode=ro", uri=True, timeout=2
+        )
+    except sqlite3.Error:
+        return {}
+    try:
+        rows = connection.execute(
+            "select integration_id, value from credential "
+            "where active in (1, '1')"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        connection.close()
+    credentials: dict[str, dict[str, str]] = {}
+    for integration, raw in rows:
+        try:
+            value = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        key = value.get("key") if isinstance(value, dict) else None
+        if isinstance(integration, str) and isinstance(key, str) and key:
+            credentials[integration] = {"type": "api", "key": key}
+    return credentials
+
+
 def _copy_auth(data: Path) -> None:
     source = Path.home() / ".local/share/opencode/auth.json"
+    target = data / "auth.json"
+    active = _active_db_credentials()
+    if not active:
+        if source.is_file():
+            shutil.copy2(source, target)
+        return
+    auth: dict[str, object] = {}
     if source.is_file():
-        shutil.copy2(source, data / "auth.json")
+        try:
+            loaded = json.loads(source.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            loaded = {}
+        if isinstance(loaded, dict):
+            auth = loaded
+    auth.update(active)
+    target.write_text(json.dumps(auth, indent=2) + "\n", encoding="utf-8")
+    os.chmod(target, 0o600)
 
 
 def _copy_state(state: Path) -> None:

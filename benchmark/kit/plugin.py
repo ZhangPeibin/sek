@@ -230,3 +230,19 @@ def skill_seen(report: str, skill: str) -> bool:
             heading = line[2:].strip()
             return bool(heading) and heading.lower() in report.lower()
     return False
+
+
+def user_invoked(skill: str) -> bool:
+    """Whether the skill is hidden from the model and started by the user."""
+    skill_file = SKILLS / skill / "SKILL.md"
+    if not skill_file.is_file():
+        return False
+    lines = skill_file.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return False
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return False
+        if line.strip() == "disable-model-invocation: true":
+            return True
+    return False

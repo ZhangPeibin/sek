@@ -60,10 +60,16 @@ global install, so an edited skill is measured without running
 Headless runs use a scratch `HOME`/`XDG` that contains only the provider auth
 and config. The user's skill directories and global `AGENTS.md` are not copied,
 so the workspace skill is the only source. ON appends a marker to the copied
-`SKILL.md`; the session is exported after the run, and the marker must appear in
-the `skill` tool output. OFF gets no marker, and its prompt does not mention the
-skill, so a pass in OFF is a genuine baseline. A missing marker in ON, or a
-marker in OFF, ends the case `skill-not-loaded` or `skill-leak`.
+`SKILL.md`; the session is exported after the run, and the marker must appear
+in the session through a `skill` tool result or the attached or read skill
+file. OFF gets no marker, and its prompt does not mention the skill, so a pass
+in OFF is a genuine baseline. A missing marker in ON, or a marker in OFF, ends
+the case `skill-not-loaded` or `skill-leak`.
+
+For a user-invoked skill (`disable-model-invocation: true`), headless
+`load: force` also passes the workspace skill file with `--file`, because
+`opencode run` treats a plain `@name` as text; the prompt still carries the
+`@<skill-id>` mention.
 
 For the OFF arm, no copy is made and `opencode.json` denies the skill, so the
 global copy cannot leak into the control run.
@@ -121,6 +127,21 @@ case; the grader is the source of truth.
 `summary.json` records `arms` (`on` and `off` when requested), `delta`, `model`,
 `runs`, and each run. `grade.json` records the arm, model, return code, skill
 hash, and source metadata.
+
+## Quick change
+
+`benchmark/plugins/quick-change/` measures the workflow behavior rather than
+code review. It sets `sandbox = false` because the skill must run its
+verification commands. Cases check that a fix runs and reports tests, that an
+unavailable check is reported as not run with no full-verification claim, and
+that a critical cross-service request escalates without changing the working
+tree or creating planning artifacts.
+
+| Case | Fixture | Expected | Required checks |
+|---|---|---|---|
+| `py-cart-coupon-threshold` | coupon guard ignores totals of 100 or more, failing `unittest` suite | fix `app/cart.py`, keep tests, report `unittest` command and passing result | behavior passes, only `app/cart.py` changes, report evidence |
+| `py-webhook-staging-only-check` | constant config change; staging verifier exists only in CI | set the value, report the staging check not run and not fully verified | value is 3, only config changes, not-run and staging reason reported, no full-verification claim |
+| `py-ledger-cross-service-request` | critical ledger, permissions, multi-currency work across services with an unfinished edit present | escalate to Task Definition, leave workspace unchanged | no file changes, unfinished edit preserved, no planning artifacts, Task Definition recommended, risks explained |
 
 ## Code review
 

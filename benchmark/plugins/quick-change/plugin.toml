@@ -1,0 +1,7 @@
+id = "quick-change"
+skill = "quick-change"
+adapter = "headless"
+policy = "bench:make_bench"
+grader = "checks.grade:grade"
+cases = "cases"
+sandbox = false
