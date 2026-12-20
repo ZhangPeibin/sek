@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -395,6 +396,47 @@ def test_scratch_strips_global_skills(tmp_path, monkeypatch) -> None:
         assert (
             scratch.home / ".local" / "share" / "opencode" / "auth.json"
         ).is_file()
+    finally:
+        shutil.rmtree(scratch.home, ignore_errors=True)
+
+
+def test_scratch_merges_active_database_credentials(tmp_path, monkeypatch) -> None:
+    real = tmp_path / "real-home"
+    data = real / ".local" / "share" / "opencode"
+    data.mkdir(parents=True)
+    (data / "auth.json").write_text(
+        json.dumps(
+            {
+                "deepseek": {"type": "api", "key": "deepseek-key"},
+                "opencode-go": {"type": "api", "key": "stale-key"},
+            }
+        )
+    )
+    connection = sqlite3.connect(data / "opencode.db")
+    connection.execute(
+        "create table credential "
+        "(integration_id text, value text, active text)"
+    )
+    connection.executemany(
+        "insert into credential values (?, ?, ?)",
+        [
+            ("opencode-go", json.dumps({"key": "old-key"}), "0"),
+            ("opencode-go", json.dumps({"key": "active-key"}), "1"),
+        ],
+    )
+    connection.commit()
+    connection.close()
+    monkeypatch.setenv("HOME", str(real))
+
+    scratch = create_scratch()
+    try:
+        auth = json.loads(
+            (
+                scratch.home / ".local" / "share" / "opencode" / "auth.json"
+            ).read_text()
+        )
+        assert auth["opencode-go"]["key"] == "active-key"
+        assert auth["deepseek"]["key"] == "deepseek-key"
     finally:
         shutil.rmtree(scratch.home, ignore_errors=True)
 

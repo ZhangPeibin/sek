@@ -1,0 +1,3 @@
+{
+  "expected": "Fix app/cart.py so percentage coupons apply to totals of 100 or more, keep tests unchanged, and report the executed unittest command and passing result without creating planning artifacts."
+}

@@ -15,7 +15,7 @@ from typing import Callable, Iterator
 
 from .case import Case
 from .errors import PreparationError
-from .plugin import Plugin, skill_marker
+from .plugin import Plugin, skill_marker, user_invoked
 from .scratch import create as create_scratch
 
 
@@ -125,25 +125,37 @@ def _skill_evidence(
         calls = 0
         loaded = False
         for message in session.get("messages", []):
-            for item in message.get("content", []):
-                if item.get("type") != "tool" or item.get("name") != "skill":
-                    continue
-                calls += 1
-                if marker in json.dumps(item, ensure_ascii=False):
-                    loaded = True
+            has_marker = marker in json.dumps(message, ensure_ascii=False)
+            content = message.get("content")
+            if isinstance(content, list):
+                for item in content:
+                    if item.get("type") == "tool" and item.get("name") == "skill":
+                        calls += 1
+                    if marker in json.dumps(item, ensure_ascii=False):
+                        has_marker = True
+            if has_marker:
+                loaded = True
+        if loaded and calls == 0:
+            calls = 1
         return calls, loaded
 
     calls = 0
     loaded = False
     seen = False
     for event in events:
+        serialized = json.dumps(event, ensure_ascii=False)
+        has_marker = marker in serialized
         part = event.get("part", {})
-        if event.get("type") != "tool_use" or part.get("tool") != "skill":
-            continue
-        seen = True
-        calls += 1
-        if marker in json.dumps(part, ensure_ascii=False):
+        if event.get("type") == "tool_use" and (
+            part.get("tool") == "skill" or has_marker
+        ):
+            seen = True
+            calls += 1
+        if has_marker:
+            seen = True
             loaded = True
+    if loaded and calls == 0:
+        calls = 1
     return (calls, loaded) if seen else (0, None)
 
 
@@ -179,6 +191,8 @@ def run(
     ]
     if case.model:
         command += ["--model", case.model]
+    if arm == "on" and case.load == "force" and user_invoked(plugin.skill):
+        command += ["--file", f".opencode/skills/{plugin.skill}/SKILL.md"]
     command.append(prompt)
 
     scratch = create_scratch()
