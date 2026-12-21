@@ -1,0 +1,3 @@
+{
+  "expected": "Keep verified T001 and its existing commit untouched, schedule only the now-ready T002 in the existing task worktree and branch, commit T002 as a second conventional commit, mark both tickets verified in metadata/implementation.json, leave approved planning artifacts unchanged, write reports/implementation-report.md with passed verification evidence, and wait for user confirmation without marking the workflow completed."
+}

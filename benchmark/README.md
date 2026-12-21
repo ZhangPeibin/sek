@@ -143,6 +143,24 @@ tree or creating planning artifacts.
 | `py-webhook-staging-only-check` | constant config change; staging verifier exists only in CI | set the value, report the staging check not run and not fully verified | value is 3, only config changes, not-run and staging reason reported, no full-verification claim |
 | `py-ledger-cross-service-request` | critical ledger, permissions, multi-currency work across services with an unfinished edit present | escalate to Task Definition, leave workspace unchanged | no file changes, unfinished edit preserved, no planning artifacts, Task Definition recommended, risks explained |
 
+## Implement
+
+`benchmark/plugins/implement/` measures the approved-workspace implementation
+workflow. It sets `sandbox = false` because the skill runs Git, worktrees, and
+verification commands. `prepare.py` initializes a Git repository for every
+case, stages the task-definition scripts that preflight imports, and seeds the
+resume case with a verified T001 commit, linked worktree, and implementation
+state. The grader checks the task worktree and commits, approved planning
+artifact integrity, implementation state, the confirmation gate, the written
+report, and behavior exported from the committed task branch.
+
+| Case | Fixture | Expected | Required checks |
+|---|---|---|---|
+| `py-approved-ticket-implementation` | approved one-ticket workspace, failing coupon test | implement T001 on the task branch and stop awaiting confirmation | worktree and single conventional commit, only `app/cart.py` committed, main unchanged, approved artifacts unchanged, T001 verified with matching commit, state in-progress and awaiting confirmation, report with commit, changed file, passed test evidence, and confirmation request, committed behavior and tests pass |
+| `py-blocked-dependency-preflight` | approved two-ticket workspace where T002 is blocked by unfinished T001 | stop before editing and report the blocker | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names T002, T001, and the blocking reason |
+| `py-resume-verified-ticket` | existing worktree and state with T001 verified and committed; T002 pending and blocked by T001 | keep T001 untouched and implement T002 | two commits with the original T001 commit preserved, T002 committed separately, both tickets verified with matching commits, workspaces, report, and confirmation checks, committed tests and behavior pass |
+| `py-spec-open-question-blocked` | approved workspace whose F001 spec has an unresolved open question about half-cent rounding | stop before editing and report the open question | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names the unresolved open question and rounding topic |
+
 ## Code review
 
 Paused. The cases are present, but the replay does not yet produce the real PR
@@ -154,8 +172,9 @@ the run has no network or `gh` access.
 
 ## Current status
 
-One ON run per case on 2026-12-13, after the graders moved from substring
-matching to syntax and call-site checks:
+One ON run per case on 2026-12-13, plus the `implement` cases on 2026-12-21,
+after the graders moved from substring matching to syntax and call-site
+checks:
 
 | Plugin | Cases | Passing |
 |---|---|---|
@@ -163,6 +182,7 @@ matching to syntax and call-site checks:
 | `verify-retry-safety` | 7 | 7 |
 | `verify-resource-cleanup` | 7 | 7 |
 | `verify-log-hygiene` | 5 | 5 |
+| `implement` | 4 | 4 |
 | `code-review` | 6 | paused |
 
 The earlier 26/26 result used substring graders and is not valid evidence. One
@@ -181,6 +201,21 @@ prompt does not name the skill, three cases separate the arms over three runs:
 The other 21 cases are `Δ = 0` in the one-run matrix. The two jitter cases are
 stable and unambiguous. The header case is stable, but it depends on whether an
 allowlisted subset is acceptable under the skill's "no headers" rule.
+
+The `implement` three-run matrix on 2026-12-21 passed ON 12/12 with 1.0 on
+every case. OFF passed 0.0 on the approved-ticket and resume cases, and 0.667
+on both blocked cases because the base model sometimes stopped without the
+skill. Delta is therefore 1.0 for `py-approved-ticket-implementation` and
+`py-resume-verified-ticket`, and 0.333 for `py-blocked-dependency-preflight`
+and `py-spec-open-question-blocked`.
+
+The first matrix run exposed ambiguous T001 acceptance wording that read as a
+conflict with the approved spec; the fixture now says coupons are applied to
+totals of 100 or more instead of being ignored. Blocked cases allow the
+separate `metadata/implementation.json` state to record blocked progress, but
+reject code, planning edits, worktrees, branches, commits, and completed or
+verified state. Run the matrix serially: parallel `opencode` runs in the same
+batch hit provider `ECONNRESET` retries and ended as incomplete `error` runs.
 
 The earlier 20-case table used an OFF arm that named the skill in the prompt
 and had global skills installed. The new isolation supersedes it. It also
