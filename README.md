@@ -393,8 +393,8 @@ There is no `projects/` directory. Project rules live with the project.
 - `quick-change` is the lightweight path for small, well-defined changes. It
   runs Understand, Implement, Verify, and Report without formal planning
   artifacts or stage approvals, keeps the shared Team, Technology, and Project
-  rules, and escalates to Task Definition when scope or risk exceeds its
-  boundary.
+  rules, escalates to Task Definition when scope or risk exceeds its boundary,
+  and hands off approved planning workspaces to `implement`.
 - `implement` executes an approved task-definition planning workspace in
   dependency order, using a task worktree, per-ticket commits, independent
   verification, separate implementation state, and a confirmation-gated
@@ -417,8 +417,9 @@ Each skill's `SKILL.md` states what it does. `task-definition`, `quick-change`,
 and `implement` are user-invoked: you start them by name. `task-definition`
 writes its plan under `.sek/planning/`; `quick-change` applies the rules
 directly to small changes and escalates when the work outgrows the lightweight
-path; `implement` executes an approved plan with separate worktree commits and
-progress state. The rules still constrain how the planned work is implemented.
+path; `quick-change` hands approved planning workspaces to `implement`, which
+executes a plan with separate worktree commits and progress state. The rules
+still constrain how the planned work is implemented.
 The planning benchmark under `benchmark/task-definition/` runs the Task
 Definition workflow end to end.
 

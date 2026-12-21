@@ -106,6 +106,9 @@ def test_quick_change_skill_is_installed_and_listed(
     text = installed.read_text(encoding="utf-8")
     assert "name: quick-change" in text
     assert "disable-model-invocation: true" in text
+    assert "## Working with Implement" in text
+    assert "recommend `implement`" in text
+    assert "Do not start Task Definition or `implement` automatically" in text
 
     capsys.readouterr()
     assert cli.run("skills", "list") == 0
