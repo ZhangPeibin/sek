@@ -173,6 +173,48 @@ def test_overview_renders_progress_attention_and_features() -> None:
     } for line in selected for span in line)
 
 
+def test_overview_feature_columns_are_aligned() -> None:
+    first = workspace(
+        "alpha",
+        features=[
+            {"id": "F1", "title": "Short", "spec_ready": True, "tickets": ["T001"]},
+            {
+                "id": "F002",
+                "title": "A much longer feature title that needs fitting",
+                "spec_ready": False,
+                "tickets": ["T002", "T003"],
+            },
+        ],
+    )
+    second = workspace(
+        "beta",
+        features=[
+            {"id": "F10", "title": "Another", "spec_ready": True, "tickets": ["T001"]},
+        ],
+    )
+    data = payload(first, second)
+    lines = render.overview_lines(data, "alpha", width=100)
+    texts = render.plain_text(lines).splitlines()
+    section = next(i for i, line in enumerate(texts) if line.startswith("Features ─"))
+    rows = texts[section + 2 : section + 5]
+    assert len(rows) == 3
+    assert all(render.display_width(row) <= 100 for row in rows)
+    spec_columns = {row.index("[spec") for row in rows}
+    bar_columns = {
+        min(index for index, char in enumerate(row) if char in "█░")
+        for row in rows
+    }
+    slug_columns = {
+        row.index(slug) for row, slug in zip(rows, ("alpha", "alpha", "beta"))
+    }
+    assert len(spec_columns) == 1
+    assert len(bar_columns) == 1
+    assert len(slug_columns) == 1
+    bar_column = bar_columns.pop()
+    tickets = [row[bar_column + 9 :].split()[0] for row in rows]
+    assert tickets == ["1/1", "0/2", "1/1"]
+
+
 def test_overview_narrow_and_empty_states() -> None:
     data = payload(workspace())
     narrow = text(render.overview_lines(data, "alpha", width=70))
@@ -252,44 +294,345 @@ def test_timeline_narrow_and_empty() -> None:
     assert "No planning workspaces in this project." in empty
 
 
-def test_tabs_and_footer_highlight_active_view() -> None:
-    lines = render.tabs_line("board")
-    rendered = "".join(span.text for span in lines)
-    for label in ("1 Overview", "2 Workspaces", "3 Board", "4 Timeline", "5 Flow"):
-        assert label in rendered
-    active = [span.text for span in lines if span.style == "tab_active"]
-    assert active == ["3 Board"]
-    assert "g flow" in render.plain_text([render.footer_line("tracking")])
-    assert "g tracking" in render.plain_text([render.footer_line("graph")])
-    assert "1-5 views" in render.plain_text([render.footer_line("overview")])
+def test_area_header_and_footer_highlight_active_area() -> None:
+    active = render.area_header("board", True, 50)
+    assert "▌ Board" in render.plain_text([active])
+    assert "active" in render.plain_text([active])
+    assert any(span.style == "area_board" for span in active)
+    inactive = render.area_header("board", False, 50)
+    assert "▌" not in render.plain_text([inactive])
+    assert "active" not in render.plain_text([inactive])
+    styles = {
+        area: next(
+            span.style
+            for span in render.area_header(area, False, 20)
+            if span.text == render.AREA_TITLES[area]
+        )
+        for area in render.AREA_TITLES
+    }
+    assert styles == {
+        "workspaces": "area_workspaces",
+        "board": "area_board",
+        "timeline": "area_timeline",
+        "flow": "area_flow",
+    }
+
+    assert "j/k workspace" in render.plain_text([render.footer_line("workspaces")])
+    assert "h/l column" in render.plain_text([render.footer_line("board")])
+    assert "Enter workspaces" in render.plain_text([render.footer_line("timeline")])
+    assert "g workspaces" in render.plain_text([render.footer_line("flow")])
+    assert "Tab areas" in render.plain_text([render.footer_line("workspaces")])
 
 
-def test_render_screen_switches_full_width_views() -> None:
+def test_left_right_layout_has_project_workspace_list_and_areas() -> None:
+    data = payload(
+        workspace(
+            "alpha",
+            attention={"kind": "approval", "stage": "tickets", "message": "Plan ready"},
+            updated_at="2026-12-17T10:00:00Z",
+        ),
+        workspace("beta", title="Beta requirement", updated_at="2026-12-18T09:30:00Z"),
+    )
+    width, height = 140, 50
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=width,
+        height=height,
+        active_area="workspaces",
+    )
+    screen_text = text(lines)
+    left_text = "\n".join(line[:44] for line in screen_text.splitlines())
+    assert "▌ PROJECT" in screen_text
+    assert "▌ WORKSPACES" in screen_text
+    assert "SPEC STATUS" not in screen_text
+    assert "project /tmp/project" in left_text
+    assert "Progress " in left_text
+    for expected in ("Done", "In progress", "Attention", "Features", "Tickets", "Published", "Status"):
+        assert expected in left_text
+    assert "beta" in left_text and "alpha" in left_text
+    assert left_text.index("beta") < left_text.index("alpha")
+    assert "12-18 09:30" in left_text and "12-17 10:00" in left_text
+    assert "!" in left_text
+    assert "F001" not in left_text
+    assert "▌ WORKSPACES  active" in left_text
+    assert "▌ Workspaces" not in screen_text
+    assert "  Workspaces ─" in screen_text
+    assert "  Board ─" in screen_text
+    assert "  Timeline ─" in screen_text
+    assert "  Flow ─" in screen_text
+    assert "First done ticket" in screen_text
+
+    inner_w, _ = render.frame_inner_size(width, height)
+    left_w, right_w = render.column_widths(inner_w)
+    assert left_w == 44
+    assert right_w > 60
+    area_lines, offsets = render.area_layout(
+        data, "alpha", width=right_w, active_area="board"
+    )
+    assert offsets["workspaces"] < offsets["board"] < offsets["timeline"] < offsets["flow"]
+    area_text = text(area_lines)
+    assert "▌ Board" in area_text
+    assert "▌ Workspaces" not in area_text
+    assert "Flow" in area_text
+    assert "Ticket flow" not in area_text
+
+    # Scrolling the right column keeps the left project and workspace list fixed.
+    inner_h = render.frame_inner_size(width, height)[1]
+    main_rows = render.main_height(inner_h, inner_w)
+    scrolled = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=width,
+        height=height,
+        active_area="board",
+        scroll=offsets["board"],
+    )
+    scrolled_text = text(scrolled)
+    assert "▌ PROJECT" in scrolled_text
+    assert "WORKSPACES" in scrolled_text
+    assert "▌ WORKSPACES" not in scrolled_text
+    assert "▌ Board" in scrolled_text
+    assert len(scrolled_text.splitlines()) == height
+    assert main_rows > 0
+
+
+def test_right_areas_render_single_section_title() -> None:
+    data = payload(workspace())
+    lines, offsets = render.area_layout(data, "alpha", width=100)
+    workspaces = text(lines[offsets["workspaces"] : offsets["board"]])
+    board = text(lines[offsets["board"] : offsets["timeline"]])
+    timeline = text(lines[offsets["timeline"] : offsets["flow"]])
+    flow = text(lines[offsets["flow"] :])
+    assert workspaces.count("Workspaces") == 1
+    assert board.count("Board") == 1
+    assert "◆ Alpha requirement" in board
+    assert timeline.count("Timeline") == 1
+    assert "Stage progress" not in timeline
+    assert flow.count("Flow") == 1
+    assert "Ticket flow" not in flow
+    assert "◆ Alpha requirement" in flow
+
+
+def test_focus_marker_moves_between_left_list_and_right_areas() -> None:
+    data = payload(workspace())
+    expected_active = {
+        "workspaces": "▌ WORKSPACES  active",
+        "board": "▌ Board",
+        "timeline": "▌ Timeline",
+        "flow": "▌ Flow",
+    }
+    for area, marker in expected_active.items():
+        screen_text = text(
+            render.render_screen(
+                data,
+                project="/tmp/project",
+                selected_slug="alpha",
+                width=140,
+                height=80,
+                active_area=area,
+            )
+        )
+        assert marker in screen_text
+        assert "  Workspaces ─" in screen_text
+        assert "▌ Workspaces" not in screen_text
+        if area == "workspaces":
+            assert "▌ Board" not in screen_text
+            assert "▌ Timeline" not in screen_text
+            assert "▌ Flow" not in screen_text
+        else:
+            assert "▌ WORKSPACES" not in screen_text
+
+
+def test_right_areas_follow_selected_workspace() -> None:
+    alpha = workspace("alpha", title="Alpha requirement")
+    beta = workspace(
+        "beta",
+        title="Beta requirement",
+        features=[
+            {
+                "id": "F009",
+                "title": "Beta feature",
+                "spec_ready": False,
+                "tickets": ["T009"],
+            }
+        ],
+        tickets=[ticket("T009", title="Beta ticket")],
+    )
+    data = payload(alpha, beta)
+    alpha_lines, offsets = render.area_layout(data, "alpha", width=80)
+    beta_lines, beta_offsets = render.area_layout(data, "beta", width=80)
+    alpha_workspaces = text(alpha_lines[offsets["workspaces"] : offsets["board"]])
+    beta_workspaces = text(beta_lines[beta_offsets["workspaces"] : beta_offsets["board"]])
+    assert "Alpha requirement" in alpha_workspaces
+    assert "Beta feature" not in alpha_workspaces
+    assert "Beta requirement" in beta_workspaces
+    assert "Beta feature" in beta_workspaces
+    assert "Alpha requirement" not in beta_workspaces
+
+    alpha_board = text(alpha_lines[offsets["board"] : offsets["timeline"]])
+    beta_board = text(beta_lines[beta_offsets["board"] : beta_offsets["timeline"]])
+    assert "T001" in alpha_board and "T009" not in alpha_board
+    assert "T009" in beta_board and "T001" not in beta_board
+
+    alpha_flow = text(alpha_lines[offsets["flow"] :])
+    beta_flow = text(beta_lines[beta_offsets["flow"] :])
+    assert "T001" in alpha_flow and "T009" not in alpha_flow
+    assert "T009" in beta_flow and "T001" not in beta_flow
+
+    alpha_timeline = text(alpha_lines[offsets["timeline"] : offsets["flow"]])
+    beta_timeline = text(beta_lines[beta_offsets["timeline"] : beta_offsets["flow"]])
+    assert "Alpha requirement" in alpha_timeline and "Beta requirement" in alpha_timeline
+    assert "Alpha requirement" in beta_timeline and "Beta requirement" in beta_timeline
+
+
+def test_narrow_width_falls_back_to_single_column() -> None:
+    data = payload(workspace())
+    width, height = 80, 40
+    inner_w, _ = render.frame_inner_size(width, height)
+    assert render.column_widths(inner_w) == (0, inner_w)
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=width,
+        height=height,
+    )
+    screen_text = text(lines)
+    assert "▌ PROJECT" in screen_text
+    assert "▌ WORKSPACES  active" in screen_text
+    assert "▌ Workspaces" not in screen_text
+    assert "  Workspaces ─" in screen_text
+    assert len(screen_text.splitlines()) == height
+
+
+def test_left_workspace_list_sorts_by_updated_and_keeps_selection_visible() -> None:
+    workspaces = []
+    for index in range(12):
+        month = 12
+        day = 28 - index
+        workspaces.append(
+            workspace(
+                f"ws{index:02d}",
+                features=[],
+                updated_at=f"2026-{month:02d}-{day:02d}T10:00:00Z",
+            )
+        )
+    workspaces.append(
+        workspace("ws-newest", features=[], updated_at="2026-12-31T10:00:00Z")
+    )
+    workspaces.append(workspace("ws-missing", features=[], updated_at=None))
+    data = payload(*workspaces)
+    lines = render.left_column_lines(
+        data,
+        "/tmp/project",
+        "ws00",
+        width=40,
+        height=18,
+        active=True,
+    )
+    assert len(lines) <= 18
+    rendered = text(lines)
+    assert "▌ PROJECT" in rendered
+    assert "▌ WORKSPACES  active" in rendered
+    assert "ws00" in rendered
+    assert "more" in rendered
+    assert rendered.index("ws-newest") < rendered.index("ws00")
+
+    full = render.plain_text(
+        render._left_workspace_lines(data, "ws00", 40)
+    )
+    assert full.index("ws-newest") < full.index("ws00")
+    assert full.index("ws00") < full.index("ws-missing")
+    selected = [
+        line
+        for line in render._left_workspace_lines(data, "ws00", 40)
+        if any(span.style == "selected" for span in line)
+    ]
+    assert len(selected) == 1
+    assert "ws00" in render.plain_text(selected)
+
+
+def test_render_screen_shows_one_page_with_active_footer() -> None:
     data = payload(
         workspace(
             attention={"kind": "approval", "stage": "tickets", "message": "Plan ready"}
         )
     )
-    overview = text(
-        render.render_screen(
-            data, project="/tmp/project", selected_slug="alpha", width=120, height=30, view="overview"
-        )
+    inner_w, _ = render.frame_inner_size(120, 40)
+    _, offsets = render.page_layout(data, "alpha", width=inner_w, active_area="board")
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="alpha",
+        width=120,
+        height=40,
+        active_area="board",
+        scroll=offsets["board"],
     )
-    board = text(
-        render.render_screen(
-            data, project="/tmp/project", selected_slug="alpha", width=120, height=30, view="board"
-        )
+    screen_text = text(lines)
+    assert "1 Overview" not in screen_text
+    assert "2 Workspaces" not in screen_text
+    assert "5 Flow" not in screen_text
+    assert "/tmp/project" in screen_text
+    assert "h/l column" in screen_text
+    assert "▌ Board" in screen_text
+    # The full body still contains every area even when the viewport is short.
+    full = text(render.page_lines(data, "alpha", width=120, active_area="board"))
+    for expected in ("Workspaces", "Board", "Timeline", "Flow"):
+        assert expected in full
+    assert "Ticket flow" not in full
+
+
+
+def test_focus_scroll_reveals_area_and_overview_returns_to_top(tmp_path: Path) -> None:
+    data = payload(workspace())
+    session = Session(tmp_path / "project", lambda project: data)
+    width, height = 120, 20
+    inner_w, inner_h = render.frame_inner_size(width, height)
+    main_rows = render.main_height(inner_h, inner_w)
+    session.set_area("flow")
+    left_w, right_w = render.column_widths(inner_w)
+    assert left_w > 0
+    content, offsets = render.area_layout(
+        data,
+        session.selected_slug,
+        width=right_w,
+        active_area=session.active_area,
     )
-    timeline = text(
-        render.render_screen(
-            data, project="/tmp/project", selected_slug="alpha", width=120, height=30, view="timeline"
-        )
+    session.reveal_pending(offsets, main_rows, len(content))
+    session.clamp_scroll(main_rows, len(content))
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug=session.selected_slug,
+        scroll=session.scroll,
+        width=width,
+        height=height,
+        active_area=session.active_area,
     )
-    assert "Project progress" in overview
-    assert "Features" in overview
-    assert "Board" in board
-    assert "Timeline" in timeline
-    assert "Workspaces" in overview.splitlines()[2]
+    screen_text = text(lines)
+    assert "▌ Flow" in screen_text
+    assert "Ticket flow" not in screen_text
+    assert "g workspaces" in screen_text
+
+    assert session.run_command("dashboard") is True
+    top = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug=session.selected_slug,
+        scroll=session.scroll,
+        width=width,
+        height=height,
+        active_area=session.active_area,
+    )
+    top_text = text(top)
+    assert "▌ PROJECT" in top_text
+    assert "WORKSPACES" in top_text
+    assert "▌ WORKSPACES" not in top_text
+    assert "g workspaces" in top_text
 
 
 def test_wrap_display_breaks_on_words_and_truncates() -> None:
@@ -305,36 +648,44 @@ def test_wrap_display_breaks_on_words_and_truncates() -> None:
     assert wrapped[1].endswith("…")
 
 
-def test_state_supports_multiple_views_and_view_keys() -> None:
-    assert state.action_for_key("1") == "view-overview"
-    assert state.action_for_key("3") == "view-board"
-    assert state.action_for_key("4") == "view-timeline"
-    assert state.action_for_key("tab") == "next-view"
-    assert state.action_for_key("shift-tab") == "prev-view"
-    assert state.VIEWS == ("overview", "tracking", "board", "timeline", "graph")
-    assert app._map_key(ord("3")) == "view-board"
-    assert app._map_key(ord("5")) == "view-graph"
-    assert app._map_key(9) == "next-view"
+def test_state_supports_areas_and_area_keys() -> None:
+    assert state.action_for_key("1") == "area-workspaces"
+    assert state.action_for_key("2") == "area-board"
+    assert state.action_for_key("3") == "area-timeline"
+    assert state.action_for_key("4") == "area-flow"
+    assert state.action_for_key("5") is None
+    assert state.action_for_key("tab") == "next-area"
+    assert state.action_for_key("shift-tab") == "prev-area"
+    assert state.AREAS == ("workspaces", "board", "timeline", "flow")
+    assert app._map_key(ord("2")) == "area-board"
+    assert app._map_key(ord("4")) == "area-flow"
+    assert app._map_key(ord("5")) is None
+    assert app._map_key(9) == "next-area"
+    assert app._map_key(353) == "prev-area"
+    assert app._map_key(ord("g")) == "toggle-flow"
 
 
-def test_session_cycles_views_and_keeps_per_view_scroll(tmp_path: Path) -> None:
+def test_session_cycles_areas_and_keeps_single_scroll(tmp_path: Path) -> None:
     data = payload(workspace())
     session = Session(tmp_path / "project", lambda project: data)
-    assert session.view == "overview"
+    assert session.active_area == "workspaces"
     session.scroll_by(1, 5)
-    assert session.active_scroll() == 5
-    session.cycle_view(1)
-    assert session.view == "tracking"
-    assert session.active_scroll() == 0
-    session.scroll_by(1, 2)
-    assert session.scroll == 2
-    session.set_view("board")
-    session.scroll_by(1, 3)
-    assert session.view_scrolls["board"] == 3
-    session.set_view("overview")
-    assert session.active_scroll() == 5
-    session.set_view("unknown")
-    assert session.view == "overview"
-    session.move_selection(0)
-    session.reset_scrolls()
-    assert session.active_scroll() == 0
+    assert session.scroll == 5
+    session.cycle_area(1)
+    assert session.active_area == "board"
+    assert session.pending_reveal == "board"
+    assert session.scroll == 5
+    session.cycle_area(3)
+    assert session.active_area == "workspaces"
+    session.cycle_area(-1)
+    assert session.active_area == "flow"
+    session.set_area("unknown")
+    assert session.active_area == "flow"
+    session.set_area("timeline")
+    assert session.active_area == "timeline"
+    assert session.scroll == 5
+    session.cycle_area(1)
+    assert session.active_area == "flow"
+    session.cycle_area(1)
+    assert session.active_area == "workspaces"
+

@@ -58,6 +58,8 @@ from planning_common import (
 
 SCHEMA = 1
 WORKFLOW = "task-definition@3"
+IMPLEMENTATION_STATUSES = ("pending", "in-progress", "completed", "failed", "blocked")
+IMPLEMENTATION_PHASES = ("pending", "in-progress", "verified", "failed", "blocked")
 GATES = {
     "requirement": "Requirement",
     "tickets": "Plan",
@@ -425,6 +427,75 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
     return features, ticket_entries
 
 
+def _safe_text(value: object) -> str:
+    text = "" if value is None else str(value)
+    return "".join(
+        " "
+        if ord(char) < 32 or ord(char) == 127 or 0x80 <= ord(char) <= 0x9F
+        else char
+        for char in text
+    )
+
+
+def _implementation(
+    workspace: Path,
+    ticket_entries: list[dict],
+) -> tuple[dict | None, dict[str, str]]:
+    path = workspace / "metadata" / "implementation.json"
+    if not path.is_file():
+        return None, {}
+    ticket_ids = [str(item.get("id") or "") for item in ticket_entries]
+    problems: list[str] = []
+    data: object = None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        problems.append(_safe_text(f"implementation state unreadable: {exc}"))
+    if not isinstance(data, dict):
+        problems.append("implementation state root must be an object")
+        data = {}
+    status = data.get("status")
+    if not isinstance(status, str) or status not in IMPLEMENTATION_STATUSES:
+        problems.append(_safe_text(f"invalid implementation status: {status!r}"))
+        status = "unknown"
+    raw_tickets = data.get("tickets", {})
+    if not isinstance(raw_tickets, dict):
+        problems.append("implementation tickets must be an object")
+        raw_tickets = {}
+    phases: dict[str, str] = {}
+    for ticket_id in ticket_ids:
+        raw_entry = raw_tickets.get(ticket_id)
+        if raw_entry is None:
+            phases[ticket_id] = "pending"
+            continue
+        phase = raw_entry.get("status") if isinstance(raw_entry, dict) else None
+        if not isinstance(phase, str) or phase not in IMPLEMENTATION_PHASES:
+            problems.append(_safe_text(f"invalid implementation phase for {ticket_id}: {phase!r}"))
+            phases[ticket_id] = "unknown"
+        else:
+            phases[ticket_id] = phase
+    if problems:
+        return (
+            {
+                "status": "unknown",
+                "verified": 0,
+                "total": len(ticket_ids),
+                "problems": problems,
+            },
+            {ticket_id: "unknown" for ticket_id in ticket_ids},
+        )
+    verified = sum(1 for ticket_id in ticket_ids if phases.get(ticket_id) == "verified")
+    return (
+        {
+            "status": status,
+            "verified": verified,
+            "total": len(ticket_ids),
+            "problems": [],
+        },
+        phases,
+    )
+
+
 def _summary(workspaces: list[dict]) -> dict:
     by_status = {"done": 0, "invalid-done": 0, "in-progress": 0, "invalid": 0}
     attention = 0
@@ -544,7 +615,11 @@ def workspace_status(workspace: Path) -> dict:
     brief = read(workspace / "requirement-brief.md")
     published = _published(workspace)
     features, ticket_entries = _hierarchy(workspace, published)
-    return {
+    implementation, phases = _implementation(workspace, ticket_entries)
+    if implementation is not None:
+        for ticket in ticket_entries:
+            ticket["implementation"] = phases.get(ticket["id"], "pending")
+    result = {
         "slug": workspace.name,
         "title": _title(brief),
         "requirement": _requirement(brief),
@@ -560,6 +635,9 @@ def workspace_status(workspace: Path) -> dict:
         "published": published,
         "updated_at": _updated_at(workspace),
     }
+    if implementation is not None:
+        result["implementation"] = implementation
+    return result
 
 
 def collect(planning_dir: Path) -> dict:
@@ -588,6 +666,18 @@ def render_text(data: dict) -> str:
             )
         stages = " ".join(f"{stage['id']}={stage['status']}" for stage in item["stages"])
         lines.append(f"  stages: {stages}")
+        implementation = item.get("implementation")
+        if isinstance(implementation, dict):
+            line = (
+                f"  implementation: {_safe_text(implementation.get('status') or 'unknown')}"
+                f" verified={implementation.get('verified', 0)}/{implementation.get('total', 0)}"
+            )
+            problems = implementation.get("problems") or []
+            if problems:
+                line += " problems: " + "; ".join(
+                    _safe_text(problem) for problem in problems
+                )
+            lines.append(line)
         published = item.get("published") or {}
         issues = published.get("issues") or []
         if issues:

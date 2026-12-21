@@ -40,6 +40,10 @@ def spawn(
     set_size(master, 30, 100)
     env = dict(os.environ)
     env["TERM"] = "xterm-256color"
+    home = project / ".ptytest-home"
+    home.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(home)
+    env.pop("SEK_TUI_THEME", None)
     env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
     env["SEK_TASK_DEFINITION_SCRIPTS"] = str(
         ROOT / "skills" / "task-definition" / "scripts"
@@ -111,8 +115,8 @@ def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        data = read_until(master, b"login")
-        assert b"login" in data
+        data = read_until(master, b"Workspaces")
+        assert b"PROJECT" in data
         assert b"Workspaces" in data
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
@@ -194,22 +198,57 @@ def drain(master: int, timeout: float = 0.3) -> bytes:
     return data
 
 
-def test_pty_g_toggles_graph_view_and_refresh_keeps_it(tmp_path: Path) -> None:
+def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"login" in read_until(master, b"login")
+        assert b"PROJECT" in read_until(master, b"PROJECT")
         os.write(master, b"g")
-        graph_output = read_until(master, b"Ticket flow")
-        assert b"Ticket flow" in graph_output
-        if b"tracking" not in graph_output:
-            graph_output += read_until(master, b"tracking", timeout=3.0)
-        assert b"tracking" in graph_output
+        flow_output = read_until(master, b"Flow")
+        assert b"Flow" in flow_output
+        if b"g workspaces" not in flow_output:
+            flow_output += read_until(master, b"g workspaces", timeout=3.0)
+        assert b"g workspaces" in flow_output
         drain(master)
         os.write(master, b"r")
         drain(master, timeout=0.5)
         os.write(master, b"g")
         assert b"Features" in read_until(master, b"Features")
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_area_focus_keys_and_enter_from_board(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"PROJECT" in read_until(master, b"PROJECT")
+        os.write(master, b"2")
+        board = read_until(master, b"h/l column")
+        assert b"h/l column" in board
+        os.write(master, b"\r")
+        workspaces = read_until(master, b"g flow")
+        assert b"g flow" in workspaces
+        drain(master)
+        os.write(master, b"\t")
+        board = read_until(master, b"h/l column")
+        assert b"h/l column" in board
+        drain(master)
+        os.write(master, b"\t")
+        timeline = read_until(master, b"j/k workspace")
+        assert b"j/k workspace" in timeline
+        drain(master)
+        os.write(master, b"\t")
+        drain(master)
+        assert proc.poll() is None
+        os.write(master, b"\t")
+        wrapped = read_until(master, b"g flow")
+        assert b"g flow" in wrapped
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -237,8 +276,66 @@ def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) ->
         moved = read_until(master, b"Second workspace")
         assert b"Second workspace" in moved
         os.write(master, b"g")
-        graph = read_until(master, b"Ticket flow")
-        assert b"Ticket flow" in graph
+        graph = read_until(master, b"Flow")
+        assert b"Flow" in graph
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_theme_selector_preview_apply_cancel_and_save(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    home = tmp_path / ".ptytest-home"
+    config_file = home / ".sek" / "config.toml"
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"Workspaces" in read_until(master, b"Workspaces")
+        os.write(master, b":themes\r")
+        assert b"Themes" in read_until(master, b"Themes")
+        os.write(master, b"q")
+        for key in (b"j", b"1", b"/", b":", b"r", b"?"):
+            os.write(master, key)
+        drain(master, timeout=0.3)
+        assert proc.poll() is None
+        os.write(master, b"\x1b")
+        drain(master, timeout=0.5)
+        assert not config_file.exists()
+
+        os.write(master, b":theme\r")
+        assert b"Themes" in read_until(master, b"Themes")
+        os.write(master, b"\x1bOB")
+        drain(master, timeout=0.2)
+        os.write(master, b"\r")
+        drain(master, timeout=0.5)
+        assert 'theme = "tokyo_night"' in config_file.read_text(encoding="utf-8")
+
+        os.write(master, b":theme dracula\r")
+        drain(master, timeout=0.5)
+        assert 'theme = "dracula"' in config_file.read_text(encoding="utf-8")
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    state_path = workspace / "metadata" / "implementation.json"
+    state_path.write_text(
+        '{"schema": 1, "status": "in-progress", "tickets": {"T001": {"status": "verified", "attempts": 0}}}',
+        encoding="utf-8",
+    )
+    proc, master = spawn(tmp_path)
+    try:
+        output = read_until(master, b"1/1 verified")
+        assert b"1/1 verified" in output
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

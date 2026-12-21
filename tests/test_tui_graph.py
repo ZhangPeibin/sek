@@ -190,10 +190,10 @@ def test_graph_lines_wide_layout_edges_and_status_colors() -> None:
             selected_slug="demo",
             width=120,
             height=30,
-            view="graph",
+            active_area="flow",
         )
     )
-    assert "g tracking" in screen
+    assert "g workspaces" in screen
 
 
 def test_graph_lines_narrow_fallback_is_indented_layered_list() -> None:
@@ -303,7 +303,7 @@ def test_rag_demo_like_sixteen_ticket_graph_is_complete_and_scrollable() -> None
             selected_slug="demo",
             width=120,
             height=20,
-            view="graph",
+            active_area="flow",
             scroll=0,
         )
     )
@@ -314,44 +314,48 @@ def test_rag_demo_like_sixteen_ticket_graph_is_complete_and_scrollable() -> None
             selected_slug="demo",
             width=120,
             height=20,
-            view="graph",
+            active_area="flow",
             scroll=10,
         )
     )
     assert screen_top != screen_later
-    assert "Ticket flow" in screen_top
-    assert "g tracking" in screen_top
+    full = render.plain_text(render.page_lines(data, "demo", width=100))
+    assert "Flow" in full
+    assert "Ticket flow" not in full
+    assert "g workspaces" in screen_top
 
 
-def test_render_screen_view_toggle_footer_and_no_overview() -> None:
+def test_render_screen_single_page_footer_and_active_area() -> None:
     data = data_for(ticket("T001"), ticket("T002", blocked_by=["T001"]))
-    tracking = render.plain_text(
+    workspaces = render.plain_text(
         render.render_screen(
             data,
             project="/tmp/project",
             selected_slug="demo",
             width=120,
             height=24,
-            view="tracking",
+            active_area="workspaces",
         )
     )
-    graph_view = render.plain_text(
+    flow = render.plain_text(
         render.render_screen(
             data,
             project="/tmp/project",
             selected_slug="demo",
             width=120,
             height=24,
-            view="graph",
+            active_area="flow",
         )
     )
-    assert "g flow" in tracking
-    assert "Features" in tracking
-    assert "g tracking" in graph_view
-    assert "Ticket flow" in graph_view
-    assert "Demo feature" not in graph_view
-    screen_lines = tracking.splitlines()
+    full = render.plain_text(render.page_lines(data, "demo", width=100))
+    assert "g flow" in workspaces
+    assert "Features" in full
+    assert "g workspaces" in flow
+    assert "Flow" in full
+    assert "Ticket flow" not in full
+    assert "Demo feature" in full
+    screen_lines = workspaces.splitlines()
     assert screen_lines[0].startswith("╭") and screen_lines[-1].startswith("╰")
-    tab_line = screen_lines[2]
-    assert "Overview" in tab_line and "Workspaces" in tab_line
-    assert screen_lines[1].count("/tmp/project") == 1
+    assert "1 Overview" not in workspaces
+    assert "2 Workspaces" not in workspaces
+    assert any("/tmp/project" in line for line in screen_lines[:6])

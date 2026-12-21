@@ -68,3 +68,51 @@ def test_overview_hero_panels_and_rail() -> None:
     assert "▁" in text or "█" in text
     narrow = render.plain_text(render.overview_lines(data, "alpha", width=60))
     assert "╭─ Overall progress" not in narrow
+
+
+def _bar_cells(text: str) -> int:
+    return text.count("█") + text.count("░")
+
+
+def test_overview_compact_hero_bars_share_adaptive_width() -> None:
+    from test_tui_views import payload, workspace
+
+    data = payload(workspace())
+    previous = 0
+    for width in (12, 30, 60, 95):
+        lines = render.overview_lines(data, "alpha", width=width)
+        first = render.plain_text([lines[0]])
+        second = render.plain_text([lines[1]])
+        first_bar = _bar_cells(first)
+        second_bar = _bar_cells(second)
+        assert first_bar == second_bar
+        assert first_bar <= render.MAX_HERO_BAR_WIDTH
+        assert render.display_width(first) <= width
+        assert render.display_width(second) <= width
+        assert first_bar >= previous
+        previous = first_bar
+    assert previous == render.MAX_HERO_BAR_WIDTH
+
+
+def test_overview_compact_hero_handles_tiny_widths() -> None:
+    from test_tui_views import payload, workspace
+
+    data = payload(workspace())
+    for width in range(1, 6):
+        lines = render.overview_lines(data, "alpha", width=width)
+        for line in lines[:2]:
+            assert render.display_width(render.plain_text([line])) <= width
+
+
+def test_overview_wide_hero_panels_share_bar_width() -> None:
+    from test_tui_views import payload, workspace
+
+    data = payload(workspace())
+    for width in (96, 120, 160):
+        lines = render.overview_lines(data, "alpha", width=width)
+        segments = render.plain_text([lines[1]]).split("│")
+        assert len(segments) >= 5
+        left_bar = _bar_cells(segments[1])
+        right_bar = _bar_cells(segments[3])
+        assert left_bar == right_bar
+        assert 0 < left_bar <= render.MAX_HERO_BAR_WIDTH
