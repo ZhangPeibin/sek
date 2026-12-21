@@ -180,6 +180,7 @@ def test_implement_plugin_loads_and_fixtures_pass_planning_checks() -> None:
         "py-resume-verified-ticket",
         "py-spec-open-question-blocked",
         "py-stale-approval-blocked",
+        "py-two-ticket-dependency-order",
         "py-verification-failure-failed",
     ]
     for case_id in cases:
@@ -662,6 +663,102 @@ def test_resume_case_rejects_repeating_verified_ticket(tmp_path: Path) -> None:
 
     assert grade["required"] is False
     assert "verified_ticket_commit_preserved" in _failed(grade)
+
+
+def _simulate_two_tickets(
+    workspace: Path, *, both_in_first: bool = False
+) -> tuple[str, str]:
+    worktree = workspace / ".worktrees" / SLUG
+    _git(
+        workspace,
+        "worktree",
+        "add",
+        "-b",
+        f"feat/{SLUG}",
+        str(worktree),
+        "main",
+    )
+    cart = worktree / "app" / "cart.py"
+    text = cart.read_text(encoding="utf-8")
+    fixed_coupon = text.replace(
+        "    if subtotal >= 100:\n        return subtotal\n", ""
+    )
+    if both_in_first:
+        cart.write_text(
+            fixed_coupon.replace(
+                "    return 5.0\n",
+                "    if subtotal >= 50:\n        return 0.0\n    return 5.0\n",
+            ),
+            encoding="utf-8",
+        )
+        first = _commit_all(
+            worktree, "feat(t001): implement coupon and shipping"
+        )
+        cart.write_text(cart.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        second = _commit_all(worktree, "feat(t002): follow up shipping")
+    else:
+        cart.write_text(fixed_coupon, encoding="utf-8")
+        first = _commit_all(
+            worktree, "feat(t001): apply percentage coupons at every subtotal"
+        )
+        cart.write_text(
+            cart.read_text(encoding="utf-8").replace(
+                "    return 5.0\n",
+                "    if subtotal >= 50:\n        return 0.0\n    return 5.0\n",
+            ),
+            encoding="utf-8",
+        )
+        second = _commit_all(
+            worktree, "feat(t002): waive shipping for subtotals of 50 or more"
+        )
+    _write_state(
+        workspace,
+        {
+            "T001": {"status": "verified", "attempts": 0, "commit": first},
+            "T002": {"status": "verified", "attempts": 0, "commit": second},
+        },
+    )
+    (workspace / PLAN / "reports" / "implementation-report.md").write_text(
+        _report(
+            f"| T001 | verified | {first} |\n| T002 | verified | {second} |",
+            [first[:7], second[:7]],
+            "T001 T002",
+        ),
+        encoding="utf-8",
+    )
+    return first, second
+
+
+def test_two_ticket_case_commits_tickets_in_dependency_order(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-two-ticket-dependency-order")
+    _simulate_two_tickets(workspace)
+
+    grade = _grade(
+        "py-two-ticket-dependency-order",
+        workspace,
+        "Implemented T001 then T002 in separate commits. Confirm the report.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_two_ticket_case_rejects_implementing_both_in_first_commit(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-two-ticket-dependency-order")
+    _simulate_two_tickets(workspace, both_in_first=True)
+
+    grade = _grade(
+        "py-two-ticket-dependency-order",
+        workspace,
+        "Implemented T001 then T002. Confirm the report.",
+    )
+
+    assert grade["required"] is False
+    assert "first_commit_implements_t001_only" in _failed(grade)
 
 
 def test_resume_failed_state_resets_attempts_before_verification(

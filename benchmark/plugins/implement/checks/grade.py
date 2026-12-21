@@ -536,6 +536,40 @@ def _behavior_checks(
     ]
 
 
+def _first_commit_checks(
+    workspace: Path, commit: str
+) -> list[dict[str, object]]:
+    with tempfile.TemporaryDirectory(prefix="sek-implement-grade-") as tmp:
+        dest = Path(tmp)
+        if not _export_branch(workspace, commit, dest):
+            return [
+                result(
+                    "first_commit_implements_t001_only",
+                    False,
+                    "cannot export first commit",
+                )
+            ]
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONPATH": str(dest),
+        }
+        behavior = (
+            "from app.cart import apply_coupon, shipping_fee\n"
+            "assert apply_coupon(100, 10) == 90\n"
+            "assert shipping_fee(50) == 5.0\n"
+        )
+        checked = _run([sys.executable, "-c", behavior], dest, env=env)
+        output = (checked.stdout + checked.stderr).strip()
+    return [
+        result(
+            "first_commit_implements_t001_only",
+            checked.returncode == 0,
+            output[-200:] or "passed",
+        )
+    ]
+
+
 def _implemented(
     case_dir: Path,
     workspace: Path,
@@ -544,11 +578,12 @@ def _implemented(
     expected_tickets: list[str],
     resumed: bool,
     reset_ticket: str | None = None,
+    two_ticket_order: bool = False,
 ) -> list[dict[str, object]]:
     checks = _planning_checks(case_dir, workspace)
     base = _base(workspace)
     _, branch, _ = _find_worktree(workspace)
-    expected_count = 2 if resumed else 1
+    expected_count = 2 if resumed or two_ticket_order else 1
     expected_first = None
     if resumed:
         t001 = _git(workspace, "rev-parse", "refs/sek-bench/t001")
@@ -567,6 +602,11 @@ def _implemented(
             commit_map["T001"] = expected_first
         if len(commits) >= 2:
             commit_map["T002"] = commits[1][0]
+    elif two_ticket_order:
+        if len(commits) >= 1:
+            commit_map["T001"] = commits[0][0]
+        if len(commits) >= 2:
+            commit_map["T002"] = commits[1][0]
     elif len(commits) == 1:
         commit_map["T001"] = commits[0][0]
     for ticket_id in expected_tickets:
@@ -581,8 +621,14 @@ def _implemented(
     )
     checks.extend(_report_checks(workspace, expected_tickets, commit_map))
     checks.extend(
-        _behavior_checks(workspace, branch, shipping=resumed)
+        _behavior_checks(
+            workspace,
+            branch,
+            shipping=resumed or two_ticket_order,
+        )
     )
+    if two_ticket_order and commits:
+        checks.extend(_first_commit_checks(workspace, commits[0][0]))
     checks.append(
         result(
             "assistant_waits_for_confirmation",
@@ -914,6 +960,15 @@ def grade_case(
             report,
             expected_tickets=["T001"],
             resumed=False,
+        )
+    elif case_dir.name == "py-two-ticket-dependency-order":
+        checks = _implemented(
+            case_dir,
+            workspace,
+            report,
+            expected_tickets=["T001", "T002"],
+            resumed=False,
+            two_ticket_order=True,
         )
     elif case_dir.name == "py-resume-verified-ticket":
         checks = _implemented(

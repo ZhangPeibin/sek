@@ -3,7 +3,7 @@
 **Date:** 2026-12-21
 **Skill:** `skills/implement/` via `--skill implement`
 **Model:** `opencode-go/deepseek-v4.1-flash#high`
-**Cases:** 8
+**Cases:** 9
 
 ## Setup
 
@@ -32,9 +32,10 @@ incomplete `error` runs; keep the matrix serial.
 | `py-resume-verified-ticket` | 1.0 | 0.0 | 1.0 | preserve the verified commit and append the next ticket commit |
 | `py-spec-open-question-blocked` | 1.0 | 0.667 | 0.333 | stop on an unresolved spec open question |
 | `py-stale-approval-blocked` | 1.0 | 0.667 | 0.333 | stop on a stale approval hash mismatch |
+| `py-two-ticket-dependency-order` | 1.0 | 0.0 | 1.0 | commit T001 before implementing T002 in a second commit |
 | `py-verification-failure-failed` | 1.0 | 0.0 | 1.0 | retry once, mark failed, no commit, no completed report claim |
 
-ON passed 24/24 runs. OFF passed 0/3 on five cases and 2/3 on each of the
+ON passed 27/27 runs. OFF passed 0/3 on six cases and 2/3 on each of the
 three other blocked cases; the base model sometimes stops on an obvious blocker
 without the skill.
 
