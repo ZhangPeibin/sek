@@ -236,6 +236,105 @@ def test_session_area_focus_flow_toggle_refresh_and_scroll_kept(tmp_path: Path) 
     assert session.scroll == 0
 
 
+def test_session_flow_toggle_restores_each_main_view_and_defaults_plan(
+    tmp_path: Path,
+) -> None:
+    data = payload(workspace("alpha"), workspace("beta"))
+    session = Session(tmp_path / "project", lambda project: data)
+    for area in ("portfolio", "run", "plan", "timeline"):
+        session.set_area(area)
+        session.scroll = 5
+        session.toggle_flow()
+        assert session.active_area == "flow"
+        assert session.previous_area == area
+        assert session.scroll == 0
+        session.scroll_by(1, 3)
+        assert session.active_scroll() == 3
+        session.toggle_flow()
+        assert session.active_area == area
+        assert session.scroll == 0
+
+    session.active_area = "flow"
+    session.previous_area = None
+    session.scroll = 4
+    session.toggle_flow()
+    assert session.active_area == "plan"
+    assert session.scroll == 0
+
+    session.active_area = "flow"
+    session.previous_area = "missing"
+    session.toggle_flow()
+    assert session.active_area == "plan"
+
+
+def test_session_flow_follows_workspace_selection_and_resets_scroll(
+    tmp_path: Path,
+) -> None:
+    def item(ticket_id: str, title: str) -> dict:
+        return {
+            "id": ticket_id,
+            "title": title,
+            "status": "pending",
+            "blocked_by": [],
+            "acceptance": {"checked": 0, "total": 1},
+        }
+
+    alpha = workspace(
+        "alpha",
+        tickets=[item("T001", "Alpha ticket")],
+        updated_at="2026-12-20T10:00:00Z",
+    )
+    beta = workspace(
+        "beta",
+        tickets=[item("T009", "Beta ticket")],
+        updated_at="2026-12-19T10:00:00Z",
+    )
+    loader = Loader(payload(alpha, beta))
+    session = Session(tmp_path / "project", loader)
+    session.set_area("flow")
+    session.scroll_by(1, 7)
+    assert session.scroll > 0
+    body = text(render.view_body_lines(
+        session.visible_data(), session.selected_slug, area="flow", width=80
+    ))
+    assert "T001" in body and "T009" not in body
+
+    session.move_vertical(1)
+    assert session.active_area == "flow"
+    assert session.selected_slug == "beta"
+    assert session.scroll == 0
+    body = text(render.view_body_lines(
+        session.visible_data(), session.selected_slug, area="flow", width=80
+    ))
+    assert "T009" in body and "T001" not in body
+
+    updated = workspace(
+        "beta",
+        tickets=[item("T010", "Updated beta ticket")],
+        updated_at="2026-12-19T10:00:00Z",
+    )
+    loader.data = payload(alpha, updated)
+    assert session.refresh(now=NOW) is True
+    assert session.active_area == "flow"
+    assert session.selected_slug == "beta"
+    body = text(render.view_body_lines(
+        session.visible_data(), session.selected_slug, area="flow", width=80
+    ))
+    assert "T010" in body
+    assert "T009" not in body
+
+
+def test_session_enter_in_flow_leaves_view_unchanged(tmp_path: Path) -> None:
+    data = payload(workspace("alpha"), workspace("beta"))
+    session = Session(tmp_path / "project", lambda project: data)
+    session.set_area("flow")
+    session.scroll = 3
+    session.open_selection()
+    assert session.active_area == "flow"
+    assert session.previous_area == "portfolio"
+    assert session.scroll == 3
+
+
 def test_session_active_area_routes_per_area_movement_keys(tmp_path: Path) -> None:
     data = payload(workspace("alpha"), workspace("beta"))
     session = Session(tmp_path / "project", Loader(data))

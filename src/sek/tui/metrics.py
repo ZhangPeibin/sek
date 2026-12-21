@@ -543,6 +543,78 @@ def run_lanes(workspace: dict) -> list[tuple[str, str, list[dict]]]:
     ]
 
 
+FLOW_PHASE_ROLES = {
+    "in-progress": "now",
+    "verifying": "verifying",
+    "verified": "verified",
+    "failed": "failed",
+    "blocked": "blocked",
+}
+
+
+def flow_roles(workspace: dict) -> dict[str, str] | None:
+    """Map ticket ids to Flow display roles from the status execution summary.
+
+    Returns ``None`` when the workspace has no execution summary so planning-only
+    Flow rendering stays unchanged.
+    """
+    execution = execution_summary(workspace)
+    if execution is None:
+        return None
+    by_id = _card_ticket(workspace)
+    phases = {
+        ticket_id: ticket_phase(ticket, workspace)
+        for ticket_id, ticket in by_id.items()
+    }
+    roles: dict[str, str] = {}
+    for ticket_id, phase in phases.items():
+        role = FLOW_PHASE_ROLES.get(phase)
+        if role is not None:
+            roles[ticket_id] = role
+    for key, role in (
+        ("developing", "now"),
+        ("verifying", "verifying"),
+        ("retrying", "retry"),
+        ("failed", "failed"),
+        ("blocked", "blocked"),
+    ):
+        for entry in execution_tickets(workspace, key):
+            ticket_id = entry.get("id")
+            if isinstance(ticket_id, str) and ticket_id:
+                roles[ticket_id] = role
+
+    ready_ids = _ready_ids(execution)
+    ready_set = set(ready_ids)
+    next_id = execution.get("next")
+    if not isinstance(next_id, str) or next_id not in ready_set:
+        next_id = ready_ids[0] if ready_ids else None
+    verified_ids = {
+        ticket_id
+        for ticket_id, phase in phases.items()
+        if phase in ("verified", "done")
+    }
+    for ticket_id, ticket in by_id.items():
+        if ticket_id in roles or phases[ticket_id] != "pending":
+            continue
+        if _card_attempts({}, ticket) > 0:
+            roles[ticket_id] = "retry"
+            continue
+        raw_blockers = ticket.get("blocked_by")
+        blockers = (
+            [item for item in raw_blockers if isinstance(item, str) and item]
+            if isinstance(raw_blockers, list)
+            else []
+        )
+        if any(blocker not in verified_ids for blocker in blockers):
+            roles[ticket_id] = "waiting"
+            continue
+        if ticket_id in ready_set:
+            roles[ticket_id] = "next" if ticket_id == next_id else "ready"
+            continue
+        roles[ticket_id] = "pending"
+    return roles
+
+
 def feature_implementation(
     workspace: dict, ticket_ids: list[str]
 ) -> dict | None:

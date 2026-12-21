@@ -368,3 +368,357 @@ def test_render_screen_single_view_footer_and_active_area() -> None:
     assert "1 Overview" not in plan
     assert "2 Workspaces" not in plan
     assert any("/tmp/project" in line for line in screen_lines[:6])
+
+
+def flow_execution_data() -> dict:
+    def impl_ticket(
+        ticket_id: str,
+        phase: str,
+        *,
+        title: str,
+        status: str = "pending",
+        blocked_by: list[str] | None = None,
+        attempts: int = 0,
+        commit: str | None = None,
+    ) -> dict:
+        item = ticket(
+            ticket_id,
+            status=status,
+            blocked_by=blocked_by,
+            title=title,
+        )
+        item["implementation"] = phase
+        item["implementation_attempts"] = attempts
+        if commit:
+            item["implementation_commit"] = commit
+        return item
+
+    tickets = [
+        impl_ticket(
+            "T001",
+            "in-progress",
+            title="Developing ticket",
+            status="in-progress",
+            attempts=1,
+            commit="abcdef123456",
+        ),
+        impl_ticket(
+            "T002",
+            "verifying",
+            title="Verifying ticket",
+            status="in-progress",
+            attempts=1,
+        ),
+        impl_ticket("T003", "pending", title="Next ready ticket"),
+        impl_ticket("T004", "pending", title="Later ready ticket"),
+        impl_ticket(
+            "T005",
+            "pending",
+            title="Waiting ticket",
+            blocked_by=["T002"],
+        ),
+        impl_ticket("T006", "pending", title="Retry ticket", attempts=2),
+        impl_ticket(
+            "T007",
+            "failed",
+            title="Failed ticket",
+            attempts=1,
+            commit="deadbeefcafe",
+        ),
+        impl_ticket("T008", "blocked", title="Blocked ticket"),
+        impl_ticket(
+            "T009",
+            "verified",
+            title="Verified ticket",
+            status="done",
+            commit="0123456789ab",
+        ),
+    ]
+    execution = {
+        "started_at": "2026-12-22T11:00:00Z",
+        "developing": [
+            {
+                "id": "T001",
+                "title": "Developing ticket",
+                "phase": "in-progress",
+                "attempts": 1,
+                "commit": "abcdef123456",
+            }
+        ],
+        "verifying": [
+            {
+                "id": "T002",
+                "title": "Verifying ticket",
+                "phase": "verifying",
+                "attempts": 1,
+            }
+        ],
+        "retrying": [
+            {
+                "id": "T006",
+                "title": "Retry ticket",
+                "phase": "pending",
+                "attempts": 2,
+            }
+        ],
+        "ready": ["T003", "T004"],
+        "next": "T003",
+        "failed": [
+            {
+                "id": "T007",
+                "title": "Failed ticket",
+                "phase": "failed",
+                "attempts": 1,
+                "commit": "deadbeefcafe",
+            }
+        ],
+        "blocked": [
+            {
+                "id": "T008",
+                "title": "Blocked ticket",
+                "phase": "blocked",
+                "attempts": 0,
+            }
+        ],
+        "awaiting_confirmation": False,
+        "recent_events": [],
+        "events": [],
+    }
+    return data_for(
+        *tickets,
+        implementation={
+            "status": "in-progress",
+            "verified": 1,
+            "total": 9,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        execution=execution,
+    )
+
+
+FLOW_ROLE_STYLES = {
+    "now": "blue",
+    "verifying": "blue",
+    "next": "green",
+    "ready": "green",
+    "waiting": "yellow",
+    "retry": "yellow",
+    "verified": "green",
+    "failed": "red",
+    "blocked": "yellow",
+}
+
+
+def test_graph_lines_execution_roles_wide_and_narrow() -> None:
+    data = flow_execution_data()
+    for width in (120, 50):
+        lines = render.graph_lines(data, "demo", width=width)
+        text = render.plain_text(lines)
+        for role, style in FLOW_ROLE_STYLES.items():
+            matches = [
+                span
+                for line in lines
+                for span in line
+                if span.text == role and span.style == style
+            ]
+            assert matches, f"missing {role} marker at width {width}"
+        for phase in (
+            " in-progress ",
+            " verifying ",
+            " pending ",
+            " failed ",
+            " blocked ",
+            " verified ",
+        ):
+            assert phase in text
+        for expected in ("T001", "T009", "commit abcdef12", "commit deadbeef"):
+            assert expected in text
+        if width == 50:
+            for ticket_id, role in (
+                ("T001", "now"),
+                ("T002", "verifying"),
+                ("T003", "next"),
+                ("T004", "ready"),
+                ("T005", "waiting"),
+                ("T006", "retry"),
+                ("T007", "failed"),
+                ("T008", "blocked"),
+                ("T009", "verified"),
+            ):
+                line = next(
+                    row for row in lines if any(span.text == ticket_id for span in row)
+                )
+                assert any(
+                    span.text == role and span.style == FLOW_ROLE_STYLES[role]
+                    for span in line
+                )
+    screen = render.plain_text(
+        render.render_screen(
+            data,
+            project="/tmp/project",
+            selected_slug="demo",
+            width=140,
+            height=50,
+            active_area="flow",
+        )
+    )
+    for role in FLOW_ROLE_STYLES:
+        assert role in screen
+    assert "▌ Flow" in screen
+    assert "g back" in screen
+
+
+def test_graph_lines_planning_only_keeps_status_without_roles() -> None:
+    data = data_for(
+        ticket("T001", status="done", title="Done ticket"),
+        ticket("T002", status="in-progress", title="Active ticket"),
+        ticket("T003", status="pending", title="Pending ticket"),
+    )
+    role_words = set(FLOW_ROLE_STYLES) | {"pending"}
+    for width in (100, 50):
+        lines = render.graph_lines(data, "demo", width=width)
+        assert not any(
+            span.text in role_words for line in lines for span in line
+        )
+        text = render.plain_text(lines)
+        for expected in (
+            " done ",
+            " in-progress ",
+            " pending ",
+            "T001",
+            "T002",
+            "T003",
+        ):
+            assert expected in text
+    wide = render.graph_lines(data, "demo", width=100)
+    for status, style in (
+        ("done", "pill_green"),
+        ("in-progress", "pill_blue"),
+        ("pending", "pill_gray"),
+    ):
+        assert any(
+            f" {status} " == span.text and span.style == style
+            for line in wide
+            for span in line
+        )
+
+
+def test_graph_lines_execution_markers_survive_missing_references_and_cycles() -> None:
+    tickets = [
+        {
+            **ticket("T001", title="Waiting ticket", blocked_by=["T999"]),
+            "implementation": "pending",
+            "implementation_attempts": 0,
+        },
+        {
+            **ticket("T002", title="Developing ticket", blocked_by=["T003"]),
+            "implementation": "in-progress",
+            "implementation_attempts": 1,
+        },
+        {
+            **ticket("T003", title="Verifying ticket", blocked_by=["T002"]),
+            "implementation": "verifying",
+            "implementation_attempts": 1,
+        },
+    ]
+    execution = {
+        "started_at": "2026-12-22T11:00:00Z",
+        "developing": [
+            {
+                "id": "T002",
+                "title": "Developing ticket",
+                "phase": "in-progress",
+                "attempts": 1,
+            }
+        ],
+        "verifying": [
+            {
+                "id": "T003",
+                "title": "Verifying ticket",
+                "phase": "verifying",
+                "attempts": 1,
+            }
+        ],
+        "retrying": [],
+        "ready": [],
+        "next": None,
+        "failed": [],
+        "blocked": [],
+        "awaiting_confirmation": False,
+        "recent_events": [],
+        "events": [],
+    }
+    data = data_for(
+        *tickets,
+        implementation={
+            "status": "in-progress",
+            "verified": 0,
+            "total": 3,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        execution=execution,
+    )
+    lines = render.graph_lines(data, "demo", width=100)
+    text = render.plain_text(lines)
+    assert "T001 blocked by T999 (missing)" in text
+    assert "Cycle detected among: T002, T003" in text
+    for role, style in (
+        ("waiting", "yellow"),
+        ("now", "blue"),
+        ("verifying", "blue"),
+    ):
+        assert any(
+            span.text == role and span.style == style
+            for line in lines
+            for span in line
+        )
+    assert "T001" in text and "T002" in text and "T003" in text
+
+
+def test_flow_tiny_and_narrow_terminals_never_overflow() -> None:
+    empty_execution = flow_execution_data()
+    empty_execution["workspaces"][0]["tickets"] = []
+    empty_execution["workspaces"][0]["features"] = []
+    missing_workspace = flow_execution_data()
+    cases = [
+        (flow_execution_data(), "demo"),
+        (data_for(ticket("T001")), "demo"),
+        (empty_execution, "demo"),
+        (flow_execution_data(), "missing"),
+        ({"schema": 1, "project": "/tmp/project", "workspaces": []}, None),
+    ]
+    for data, slug in cases:
+        for width in (1, 2, 3, 4, 10, 20, 40, 59, 60, 100, 140):
+            for height in (1, 2, 3, 4, 6, 10, 24):
+                lines = render.render_screen(
+                    data,
+                    project="/tmp/project",
+                    selected_slug=slug,
+                    width=width,
+                    height=height,
+                    active_area="flow",
+                )
+                assert len(lines) == height
+                for line in lines:
+                    assert (
+                        render.display_width("".join(span.text for span in line))
+                        == width
+                    )
+    empty_text = render.plain_text(
+        render.graph_lines(empty_execution, "demo", width=80)
+    )
+    assert "No tickets in this workspace." in empty_text
+    missing_text = render.plain_text(
+        render.graph_lines(missing_workspace, "missing", width=80)
+    )
+    assert "Select a workspace." in missing_text
+    no_workspaces = render.plain_text(
+        render.graph_lines(
+            {"schema": 1, "project": "/tmp/project", "workspaces": []},
+            None,
+            width=80,
+        )
+    )
+    assert "No planning workspaces in this project." in no_workspaces

@@ -127,7 +127,7 @@ class Session:
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
         self.active_area = "portfolio"
-        self.previous_area = "portfolio"
+        self.previous_area: str | None = None
         self.loaded_at: datetime | None = None
         self.now: datetime | None = None
         self._next_poll_at: datetime | None = None
@@ -312,7 +312,7 @@ class Session:
         if self.active_area == "flow":
             target = self.previous_area
             if target not in AREAS:
-                target = "portfolio"
+                target = "plan"
             self.scroll = 0
             self.active_area = target
             return
@@ -322,6 +322,7 @@ class Session:
         self.scroll = 0
 
     def open_selection(self) -> None:
+        # Flow is diagnostic only; Enter stays put there.
         if self.active_area in ("run", "timeline"):
             self.set_area("plan")
 

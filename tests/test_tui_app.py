@@ -227,6 +227,35 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
             proc.kill()
 
 
+def test_pty_g_toggles_flow_from_plan_and_restores(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert "Portfolio · j/k workspace".encode("utf-8") in read_until(
+            master, "Portfolio · j/k workspace".encode("utf-8")
+        )
+        os.write(master, b"3")
+        plan = read_until(master, b"Stages")
+        assert b"Stages" in plan
+        drain(master, timeout=0.2)
+        os.write(master, b"g")
+        flow = read_until(master, b"Level")
+        assert b"Flow" in flow
+        assert b"Level" in flow
+        os.write(master, b"\r")
+        drain(master, timeout=0.2)
+        os.write(master, b"g")
+        back = read_until(master, b"Features")
+        assert b"Features" in back
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
 def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)

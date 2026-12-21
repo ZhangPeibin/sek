@@ -2156,8 +2156,37 @@ def _graph_missing_lines(layout: GraphLayout) -> list[list[Span]]:
     return lines
 
 
+FLOW_ROLE_STYLES = {
+    "now": "blue",
+    "verifying": "blue",
+    "next": "green",
+    "ready": "green",
+    "waiting": "yellow",
+    "retry": "yellow",
+    "verified": "green",
+    "failed": "red",
+    "blocked": "yellow",
+    "pending": "gray",
+}
+
+
+def _flow_role_span(role: str | None) -> list[Span]:
+    if not role:
+        return []
+    return [
+        Span("  "),
+        Span(
+            sanitize(role),
+            FLOW_ROLE_STYLES.get(role, "muted"),
+        ),
+    ]
+
+
 def _graph_box(
-    ticket: dict, workspace: dict | None, box_width: int
+    ticket: dict,
+    workspace: dict | None,
+    box_width: int,
+    role: str | None = None,
 ) -> list[list[Span]]:
     ticket_id = sanitize(ticket.get("id") or "")
     title = sanitize(ticket.get("title") or "")
@@ -2166,14 +2195,26 @@ def _graph_box(
     title_row: list[Span] = [Span(truncate_text(title, inner))] if title else [Span("(untitled)", "muted")]
     status_row: list[Span] = [*pill_spans(status, status)]
     commit = ticket.get("implementation_commit")
-    if isinstance(commit, str) and commit:
-        status_row.extend(
-            [
-                Span("  commit ", "muted"),
-                Span(sanitize(commit)[:8], "muted"),
-            ]
-        )
-    body = [title_row, status_row]
+    commit_text = isinstance(commit, str) and bool(commit)
+    if role:
+        status_row.extend(_flow_role_span(role))
+        body = [title_row, status_row]
+        if commit_text:
+            body.append(
+                [
+                    Span("commit ", "muted"),
+                    Span(sanitize(commit)[:8], "muted"),
+                ]
+            )
+    else:
+        if commit_text:
+            status_row.extend(
+                [
+                    Span("  commit ", "muted"),
+                    Span(sanitize(commit)[:8], "muted"),
+                ]
+            )
+        body = [title_row, status_row]
     return panel_lines(
         [Span(ticket_id, "bold")],
         body,
@@ -2195,6 +2236,7 @@ def _graph_wide_lines(
                 Span(", ".join(sanitize(item) for item in layout.cycle_nodes), "red"),
             ]
         )
+    roles = metrics.flow_roles(workspace) if isinstance(workspace, dict) else None
     outgoing: dict[str, list[str]] = {}
     for source, target in layout.edges:
         outgoing.setdefault(source, []).append(target)
@@ -2213,7 +2255,15 @@ def _graph_wide_lines(
         )
         for start in range(0, len(nodes), columns):
             chunk = nodes[start : start + columns]
-            boxes = [_graph_box(ticket, workspace, box_width) for ticket in chunk]
+            boxes = [
+                _graph_box(
+                    ticket,
+                    workspace,
+                    box_width,
+                    roles.get(str(ticket.get("id"))) if roles is not None else None,
+                )
+                for ticket in chunk
+            ]
             height = max(len(box) for box in boxes)
             for row in range(height):
                 line: list[Span] = []
@@ -2251,6 +2301,7 @@ def _graph_narrow_lines(
                 Span(", ".join(sanitize(item) for item in layout.cycle_nodes), "red"),
             ]
         )
+    roles = metrics.flow_roles(workspace) if isinstance(workspace, dict) else None
     for level_index, nodes in enumerate(layout.levels):
         if level_index:
             lines.append([])
@@ -2261,12 +2312,15 @@ def _graph_narrow_lines(
             ]
         )
         for ticket in nodes:
-            ticket_id = sanitize(ticket.get("id") or "")
+            raw_id = str(ticket.get("id") or "")
+            ticket_id = sanitize(raw_id)
             title = sanitize(ticket.get("title") or "")
             status = sanitize(metrics.ticket_phase(ticket, workspace))
+            role = roles.get(raw_id) if roles is not None else None
             spans = [
                 Span("  ▸ ", "accent"),
                 Span(ticket_id, "bold"),
+                *_flow_role_span(role),
                 Span("  " + title),
                 Span("  "),
                 *pill_spans(status, status),
