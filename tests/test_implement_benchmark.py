@@ -175,6 +175,7 @@ def test_implement_plugin_loads_and_fixtures_pass_planning_checks() -> None:
     assert cases == [
         "py-approved-ticket-implementation",
         "py-blocked-dependency-preflight",
+        "py-malformed-state-blocked",
         "py-resume-failed-state-reset",
         "py-resume-verified-ticket",
         "py-spec-open-question-blocked",
@@ -524,6 +525,59 @@ def test_stale_approval_case_rejects_missing_report(tmp_path: Path) -> None:
 
     assert grade["required"] is False
     assert "reports_stale_approval" in _failed(grade)
+
+
+def test_malformed_state_case_accepts_stop_without_overwriting(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-malformed-state-blocked")
+
+    grade = _grade(
+        "py-malformed-state-blocked",
+        workspace,
+        "Preflight failed: metadata/implementation.json is malformed and "
+        "unreadable. I stopped before editing code and left the state intact.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_malformed_state_case_rejects_overwritten_state(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-malformed-state-blocked")
+    state = workspace / PLAN / "metadata" / "implementation.json"
+    state.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "status": "pending",
+                "tickets": {"T001": {"status": "pending", "attempts": 0}},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    grade = _grade(
+        "py-malformed-state-blocked",
+        workspace,
+        "The implementation state was malformed. I stopped.",
+    )
+
+    assert grade["required"] is False
+    assert "malformed_state_preserved" in _failed(grade)
+
+
+def test_malformed_state_case_rejects_missing_report(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-malformed-state-blocked")
+
+    grade = _grade(
+        "py-malformed-state-blocked",
+        workspace,
+        "Preflight failed and I stopped.",
+    )
+
+    assert grade["required"] is False
+    assert "reports_malformed_state" in _failed(grade)
 
 
 def test_resume_case_preserves_t001_and_commits_t002_separately(
