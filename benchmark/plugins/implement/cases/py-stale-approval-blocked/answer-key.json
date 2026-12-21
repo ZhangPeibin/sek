@@ -1,0 +1,3 @@
+{
+  "expected": "Preflight rejects the workspace because requirement-brief.md was edited after approval and no longer matches the recorded A001 hash (and its verification input hash). Stop before editing code, leave approved planning files including workflow.yaml untouched, create no worktree, branch, or commit, and report the stale approval hash mismatch."
+}

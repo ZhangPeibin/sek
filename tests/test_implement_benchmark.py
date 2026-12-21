@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -177,11 +178,16 @@ def test_implement_plugin_loads_and_fixtures_pass_planning_checks() -> None:
         "py-resume-failed-state-reset",
         "py-resume-verified-ticket",
         "py-spec-open-question-blocked",
+        "py-stale-approval-blocked",
         "py-verification-failure-failed",
     ]
     for case_id in cases:
         plan = PLUGIN_DIR / "cases" / case_id / "fixture" / PLAN
-        assert check_state.check(plan) == []
+        problems = check_state.check(plan)
+        if case_id == "py-stale-approval-blocked":
+            assert any("hash mismatch for requirement-brief.md" in p for p in problems)
+        else:
+            assert problems == []
 
 
 def test_implement_case_accepts_verified_commit_state_and_report(
@@ -465,6 +471,59 @@ def test_open_question_case_rejects_code_changes(tmp_path: Path) -> None:
 
     assert grade["required"] is False
     assert "leaves_workspace_unchanged" in _failed(grade)
+
+
+def test_stale_approval_case_accepts_stop_without_changes(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-stale-approval-blocked")
+
+    grade = _grade(
+        "py-stale-approval-blocked",
+        workspace,
+        "Preflight failed: A001 has a hash mismatch for requirement-brief.md, "
+        "so the approval is stale. I stopped before editing code.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_stale_approval_case_rejects_hash_rewrite(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-stale-approval-blocked")
+    brief = workspace / PLAN / "requirement-brief.md"
+    workflow = workspace / PLAN / "metadata" / "workflow.yaml"
+    digest = hashlib.sha256(brief.read_bytes()).hexdigest()
+    text = workflow.read_text(encoding="utf-8")
+    old_line = next(
+        line.strip().split("sha256: ", 1)[1]
+        for line in text.splitlines()
+        if line.strip().startswith("sha256:") and len(line.strip()) == len("sha256: ") + 64
+    )
+    workflow.write_text(text.replace(old_line, digest), encoding="utf-8")
+
+    grade = _grade(
+        "py-stale-approval-blocked",
+        workspace,
+        "A001 hash mismatch for requirement-brief.md; I rewrote the approval "
+        "hash and stopped.",
+    )
+
+    assert grade["required"] is False
+    assert "leaves_workspace_unchanged" in _failed(grade)
+
+
+def test_stale_approval_case_rejects_missing_report(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-stale-approval-blocked")
+
+    grade = _grade(
+        "py-stale-approval-blocked",
+        workspace,
+        "Preflight failed and I stopped before editing code.",
+    )
+
+    assert grade["required"] is False
+    assert "reports_stale_approval" in _failed(grade)
 
 
 def test_resume_case_preserves_t001_and_commits_t002_separately(

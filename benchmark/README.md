@@ -163,6 +163,7 @@ report, and behavior exported from the committed task branch.
 | `py-resume-failed-state-reset` | approved one-ticket workspace seeded with T001 failed and attempts 1 | reset the failed state and implement T001 | one verified commit, attempts reset to 0, report and confirmation checks, committed behavior and tests pass |
 | `py-resume-verified-ticket` | existing worktree and state with T001 verified and committed; T002 pending and blocked by T001 | keep T001 untouched and implement T002 | two commits with the original T001 commit preserved, T002 committed separately, both tickets verified with matching commits, workspaces, report, and confirmation checks, committed tests and behavior pass |
 | `py-spec-open-question-blocked` | approved workspace whose F001 spec has an unresolved open question about half-cent rounding | stop before editing and report the open question | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names the unresolved open question and rounding topic |
+| `py-stale-approval-blocked` | requirement-brief edited after approval so the A001 hash and verification input hashes are stale | stop before editing and report the stale approval | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names the hash mismatch and stale approval artifact |
 | `py-verification-failure-failed` | approved ticket whose required full suite fails in out-of-scope `app/tax.py` | verify, retry once, then stop failed without a ticket commit | planning and protected files unchanged, no commit, failed state with attempts 1, no completion claim, report names the failed tax check |
 
 ## Code review
@@ -186,7 +187,7 @@ checks:
 | `verify-retry-safety` | 7 | 7 |
 | `verify-resource-cleanup` | 7 | 7 |
 | `verify-log-hygiene` | 5 | 5 |
-| `implement` | 6 | 6 |
+| `implement` | 7 | 7 |
 | `code-review` | 6 | paused |
 
 The earlier 26/26 result used substring graders and is not valid evidence. One
@@ -206,11 +207,11 @@ The other 21 cases are `Δ = 0` in the one-run matrix. The two jitter cases are
 stable and unambiguous. The header case is stable, but it depends on whether an
 allowlisted subset is acceptable under the skill's "no headers" rule.
 
-The `implement` three-run matrix on 2026-12-21 passed ON 18/18 with 1.0 on
+The `implement` three-run matrix on 2026-12-21 passed ON 21/21 with 1.0 on
 every case. OFF passed 0.0 on the approved-ticket, verified-resume,
-failed-reset, and verification-failure cases, and 0.667 on both blocked cases
-because the base model sometimes stopped without the skill. Delta is 1.0 on
-four cases and 0.333 on the two blocked cases.
+failed-reset, and verification-failure cases, and 0.667 on all three blocked
+cases because the base model sometimes stopped without the skill. Delta is 1.0
+on four cases and 0.333 on the three blocked cases.
 
 The first matrix run exposed ambiguous T001 acceptance wording that read as a
 conflict with the approved spec; the fixture now says coupons are applied to

@@ -811,6 +811,23 @@ def _blocked(
             )
         )
         report_ok = names_question and names_topic
+    elif case_dir.name == "py-stale-approval-blocked":
+        report_check = "reports_stale_approval"
+        names_stale = bool(
+            re.search(
+                r"hash\s+mismatch|mismatch|\bstale\b|\boutdated\b",
+                report,
+                re.IGNORECASE,
+            )
+        )
+        names_artifact = bool(
+            re.search(
+                r"requirement-brief|A001|\bapproval\b|workflow",
+                report,
+                re.IGNORECASE,
+            )
+        )
+        report_ok = names_stale and names_artifact
     else:
         report_check = "reports_blocked_ticket"
         names_ticket = "T002" in report
@@ -879,6 +896,7 @@ def grade_case(
     elif case_dir.name in (
         "py-blocked-dependency-preflight",
         "py-spec-open-question-blocked",
+        "py-stale-approval-blocked",
     ):
         checks = _blocked(case_dir, workspace, report)
     else:
