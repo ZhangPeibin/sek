@@ -116,7 +116,6 @@ def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
     proc, master = spawn(tmp_path)
     try:
         data = read_until(master, b"Workspaces")
-        assert b"PROJECT" in data
         assert b"Workspaces" in data
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
@@ -169,7 +168,7 @@ def test_pty_resize_redraws_without_exiting(tmp_path: Path) -> None:
         assert b"login" in initial
         set_size(master, 12, 48)
         os.kill(proc.pid, signal.SIGWINCH)
-        resized = read_until(master, b"Features", timeout=4.0)
+        resized = read_until(master, b"Stages", timeout=4.0)
         assert resized
         assert proc.poll() is None
         os.write(master, b"q")
@@ -202,7 +201,7 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"PROJECT" in read_until(master, b"PROJECT")
+        assert b"Workspaces" in read_until(master, b"Workspaces")
         os.write(master, b"g")
         flow_output = read_until(master, b"Flow")
         assert b"Flow" in flow_output
@@ -227,7 +226,7 @@ def test_pty_area_focus_keys_and_enter_from_board(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"PROJECT" in read_until(master, b"PROJECT")
+        assert b"Workspaces" in read_until(master, b"Workspaces")
         os.write(master, b"2")
         board = read_until(master, b"h/l column")
         assert b"h/l column" in board
@@ -270,14 +269,15 @@ def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path)
     try:
-        initial = read_until(master, b"Password login")
-        assert b"Password login" in initial
+        initial = read_until(master, b"Second workspace")
+        assert b"Second workspace" in initial
         os.write(master, b"j")
-        moved = read_until(master, b"Second workspace")
-        assert b"Second workspace" in moved
+        moved = read_until(master, b"Password login")
+        assert b"Password login" in moved
         os.write(master, b"g")
-        graph = read_until(master, b"Flow")
+        graph = read_until(master, b"g workspaces")
         assert b"Flow" in graph
+        assert b"g workspaces" in graph
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

@@ -95,6 +95,39 @@ def ordered_workspaces(data: dict) -> list[dict]:
     )
 
 
+SIDEBAR_GROUP_ORDER = (
+    "Invalid",
+    "Needs attention",
+    "Awaiting approval",
+    "In progress",
+    "Done",
+)
+
+
+def workspace_group(workspace: dict) -> str:
+    status = str(workspace.get("status") or "")
+    attention = workspace.get("attention")
+    if status in ("invalid", "invalid-done"):
+        return "Invalid"
+    if isinstance(attention, dict):
+        return (
+            "Awaiting approval" if attention.get("kind") == "approval" else "Needs attention"
+        )
+    if status == "in-progress":
+        return "In progress"
+    if status == "done":
+        return "Done"
+    return "In progress"
+
+
+def sidebar_workspaces(data: dict) -> list[dict]:
+    """Return workspaces in the priority-grouped order shown by the sidebar."""
+    return sorted(
+        ordered_workspaces(data),
+        key=lambda item: SIDEBAR_GROUP_ORDER.index(workspace_group(item)),
+    )
+
+
 def ticket_counts(workspace: dict) -> dict[str, int]:
     implementation = uses_implementation(workspace)
     counts = {"total": 0, "pending": 0, "in-progress": 0, "done": 0}

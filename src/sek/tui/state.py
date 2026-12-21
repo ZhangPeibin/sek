@@ -86,7 +86,7 @@ def empty_data(project: Path | str | None = None) -> dict:
 def workspace_slugs(data: dict) -> list[str]:
     return [
         item["slug"]
-        for item in metrics.ordered_workspaces(data)
+        for item in metrics.sidebar_workspaces(data)
         if isinstance(item.get("slug"), str) and item["slug"]
     ]
 
@@ -128,7 +128,6 @@ class Session:
         self.selected_slug: str | None = None
         self.active_area = "workspaces"
         self.previous_area = "workspaces"
-        self.pending_reveal: str | None = None
         self.scroll = 0
         self.error: str | None = None
         self.theme = self._theme_loader()
@@ -178,6 +177,7 @@ class Session:
         self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
         if self.selected_slug != previous:
             self.reset_board()
+            self.scroll = 0
         return True
 
     def selected_workspace(self) -> dict | None:
@@ -199,6 +199,7 @@ class Session:
         if selected != self.selected_slug:
             self.selected_slug = selected
             self.reset_board()
+            self.scroll = 0
 
     def _board_columns(self) -> list[tuple[str, str, list[dict]]]:
         workspace = self.selected_workspace()
@@ -254,8 +255,8 @@ class Session:
             return
         if area == "flow" and self.active_area != "flow":
             self.previous_area = self.active_area
+        self.scroll = 0
         self.active_area = area
-        self.pending_reveal = area
         if area == "board":
             self.clamp_board()
 
@@ -269,29 +270,12 @@ class Session:
             if target not in AREAS or target == "flow":
                 target = "workspaces"
             self.active_area = target
-            self.pending_reveal = target
+            self.scroll = 0
             return
         self.set_area("flow")
 
     def focus_top(self) -> None:
         self.scroll = 0
-        self.pending_reveal = None
-
-    def reveal_pending(
-        self,
-        offsets: dict[str, int],
-        viewport_height: int,
-        content_height: int,
-    ) -> None:
-        area = self.pending_reveal
-        if area is None:
-            return
-        offset = max(0, int(offsets.get(area, 0)))
-        viewport = max(0, int(viewport_height))
-        if offset < self.scroll or offset >= self.scroll + viewport:
-            max_scroll = max(0, int(content_height) - viewport)
-            self.scroll = max(0, min(offset, max_scroll))
-        self.pending_reveal = None
 
     def open_selection(self) -> None:
         if self.active_area in ("board", "timeline"):
@@ -305,6 +289,7 @@ class Session:
         self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
         if self.selected_slug != previous:
             self.reset_board()
+            self.scroll = 0
 
     def start_filter(self) -> None:
         self.mode = "filter"
@@ -386,6 +371,7 @@ class Session:
             self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
             if self.selected_slug != previous:
                 self.reset_board()
+                self.scroll = 0
         elif mode == "command":
             self.run_command(text)
 

@@ -160,19 +160,18 @@ def test_tui_renders_implementation_summary_phases_and_board(tmp_path: Path) -> 
     board = render.plain_text(render.board_lines(data, "login", width=90))
     assert "✓ verified" in board
 
-    left = render.plain_text(
-        render.left_column_lines(
+    screen = render.plain_text(
+        render.render_screen(
             data,
-            "/tmp/project",
-            "login",
-            width=44,
-            height=30,
-            active=True,
+            project="/tmp/project",
+            selected_slug="login",
+            width=140,
+            height=40,
         )
     )
-    assert "Implementation" in left
-    assert "in-progress" in left
-    assert "1/1 verified" in left
+    assert "Implementation" in screen
+    assert "in-progress" in screen
+    assert "1/1 verified" in screen
 
 
 def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> None:
@@ -184,16 +183,16 @@ def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> Non
     assert "impl: unknown" in detail
     board = render.plain_text(render.board_lines(data, "login", width=90))
     assert "? unknown" in board
-    left = render.plain_text(
-        render.left_column_lines(
+    screen = render.plain_text(
+        render.render_screen(
             data,
-            "/tmp/project",
-            "login",
-            width=40,
-            height=30,
+            project="/tmp/project",
+            selected_slug="login",
+            width=140,
+            height=40,
         )
     )
-    assert "unavailable/problem" in left
+    assert "unavailable/problem" in screen
 
     crafted = _status_data(workspace)
     crafted["workspaces"][0]["implementation"] = {

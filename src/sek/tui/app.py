@@ -278,26 +278,16 @@ def _loop(screen, session: Session) -> int:
             main_rows = render.main_height(inner_height, inner_width)
             data = session.visible_data()
             left_width, right_width = render.column_widths(inner_width)
-            if left_width:
-                content, offsets = render.area_layout(
-                    data,
-                    session.selected_slug,
-                    width=right_width,
-                    active_area=session.active_area,
-                    board_selection=session.board_selection(),
-                )
-            else:
-                content, offsets = render.single_column_layout(
-                    data,
-                    session.project,
-                    session.selected_slug,
-                    error=session.error,
-                    width=inner_width,
-                    active_area=session.active_area,
-                    board_selection=session.board_selection(),
-                )
-            session.reveal_pending(offsets, main_rows, len(content))
-            session.clamp_scroll(main_rows, len(content))
+            pane_width = right_width if left_width else inner_width
+            body = render.view_body_lines(
+                data,
+                session.selected_slug,
+                area=session.active_area,
+                width=pane_width,
+                board_selection=session.board_selection(),
+                error=session.error,
+            )
+            session.clamp_scroll(render.view_rows(main_rows), len(body))
             prompt = (
                 (session.mode, session.input_text)
                 if session.mode in ("filter", "command")

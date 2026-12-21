@@ -120,7 +120,7 @@ def test_sidebar_rows_show_slug_and_stage_progress() -> None:
     lines = render.sidebar_lines(data(ws), "alpha", width=40)
     row = next(line for line in lines if any("alpha" in span.text for span in line))
     joined = "".join(span.text for span in row)
-    assert joined.startswith("alpha")
+    assert joined.startswith("● alpha")
     assert joined.endswith("2/5")
     assert render.display_width(joined) == 40
     assert all(span.style == "selected" for span in row)
@@ -133,7 +133,7 @@ def test_selected_row_uses_reverse_style_only() -> None:
     beta_lines = [line for line in lines if any(span.style == "selected" for span in line)]
     assert len(beta_lines) == 1
     assert all(span.style == "selected" for span in beta_lines[0])
-    assert all(span.style in {"plain", "bold", "muted"} for span in alpha_line)
+    assert all(span.style in {"plain", "bold", "muted", "green"} for span in alpha_line)
     assert not any("▌" in span.text for line in lines for span in line)
 
 

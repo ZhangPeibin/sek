@@ -319,13 +319,22 @@ def test_rag_demo_like_sixteen_ticket_graph_is_complete_and_scrollable() -> None
         )
     )
     assert screen_top != screen_later
-    full = render.plain_text(render.page_lines(data, "demo", width=100))
-    assert "Flow" in full
-    assert "Ticket flow" not in full
+    flow_screen = render.plain_text(
+        render.render_screen(
+            data,
+            project="/tmp/project",
+            selected_slug="demo",
+            width=120,
+            height=40,
+            active_area="flow",
+        )
+    )
+    assert "Flow" in flow_screen
+    assert "Ticket flow" not in flow_screen
     assert "g workspaces" in screen_top
 
 
-def test_render_screen_single_page_footer_and_active_area() -> None:
+def test_render_screen_single_view_footer_and_active_area() -> None:
     data = data_for(ticket("T001"), ticket("T002", blocked_by=["T001"]))
     workspaces = render.plain_text(
         render.render_screen(
@@ -347,13 +356,13 @@ def test_render_screen_single_page_footer_and_active_area() -> None:
             active_area="flow",
         )
     )
-    full = render.plain_text(render.page_lines(data, "demo", width=100))
     assert "g flow" in workspaces
-    assert "Features" in full
+    assert "Features" in workspaces
+    assert "Demo feature" in workspaces
     assert "g workspaces" in flow
-    assert "Flow" in full
-    assert "Ticket flow" not in full
-    assert "Demo feature" in full
+    assert "Flow" in flow
+    assert "Ticket flow" not in flow
+    assert "Level 0" in flow
     screen_lines = workspaces.splitlines()
     assert screen_lines[0].startswith("╭") and screen_lines[-1].startswith("╰")
     assert "1 Overview" not in workspaces

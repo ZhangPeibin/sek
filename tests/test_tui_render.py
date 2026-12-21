@@ -168,7 +168,7 @@ def test_project_status_aggregation() -> None:
     assert render.project_status({"workspaces": [in_progress]}) == "in-progress"
 
 
-def test_two_column_layout_has_project_workspace_list_and_areas() -> None:
+def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
     data = sample_data()
     text = screen(data)
     lines = text.splitlines()
@@ -181,15 +181,14 @@ def test_two_column_layout_has_project_workspace_list_and_areas() -> None:
     assert "2 Workspaces" not in text
     assert "5 Flow" not in text
     body = [line[2:-2] for line in lines[2:-2]]
-    header = body[0]
-    assert "▌ PROJECT" in header
-    assert "▌ Workspaces" not in header
-    assert "  Workspaces ─" in header
-    assert header.count("│") == 1  # one column separator between left and right
-    frame = "\n".join(body)
+    assert "◆" in body[0] and "sek" in body[0]
+    assert "project /tmp/project" in body[0]
+    assert "updated 2026-12-17T10:00:00Z" in body[0]
+    inner_w, _ = render.frame_inner_size(140, 40)
+    left_w, _ = render.column_widths(inner_w)
+    left_text = "\n".join(line[:left_w] for line in body)
+    right_text = "\n".join(line[left_w + 3 :] for line in body)
     for expected in (
-        "/tmp/project",
-        "updated 2026-12-17T10:00:00Z",
         "Progress",
         "Done",
         "In progress",
@@ -197,14 +196,23 @@ def test_two_column_layout_has_project_workspace_list_and_areas() -> None:
         "Features",
         "Tickets",
         "Published",
-        "Status",
-        "▌ WORKSPACES  active",
-        "WORKSPACES",
-        "Tab areas",
     ):
-        assert expected in frame
-    assert "SPEC STATUS" not in frame
-    assert "alpha" in frame and "beta" in frame
+        assert expected in text
+    assert "Workspaces  2" in left_text
+    assert "1 attention" in left_text
+    assert "Awaiting approval  1" in left_text
+    assert "Done  1" in left_text
+    assert "alpha" in left_text and "beta" in left_text
+    assert "▌ Workspaces" in right_text
+    assert "Board" in right_text and "Timeline" in right_text and "Flow" in right_text
+    assert "◆ Alpha requirement" in right_text
+    assert "Stages" in right_text
+    assert "Features" in right_text
+    assert "Alpha ticket" in right_text
+    assert "https://github.com/ZhangPeibin/sek/issues/12" in right_text
+    assert "SPEC STATUS" not in text
+    assert "Pending" not in right_text
+    assert "Level 0" not in text
 
 
 def test_outer_border_uses_border_style_and_wraps_page() -> None:
@@ -236,24 +244,26 @@ def test_outer_border_uses_border_style_and_wraps_page() -> None:
             assert text.startswith("│ ") and text.endswith(" │")
 
 
-def test_right_workspaces_and_flow_areas_have_no_duplicate_sidebar() -> None:
-    lines, offsets = render.area_layout(
-        sample_data(), "alpha", width=80, active_area="workspaces"
-    )
+def test_view_body_does_not_duplicate_sidebar_or_headers() -> None:
+    data = sample_data()
     workspaces = render.plain_text(
-        lines[offsets["workspaces"] : offsets["board"]]
+        render.view_body_lines(data, "alpha", area="workspaces", width=80)
     )
-    assert "Alpha requirement" in workspaces
-    assert "Beta requirement" not in workspaces
+    assert "Alpha requirement" not in workspaces
+    assert "alpha" not in workspaces
+    assert "Attention" in workspaces
+    assert "Plan is ready for approval" in workspaces
     assert "1 attention" not in workspaces
-    flow = render.plain_text(lines[offsets["flow"] :])
-    assert "Flow" in flow
+    flow = render.plain_text(
+        render.view_body_lines(data, "alpha", area="flow", width=80)
+    )
+    assert "Level 0" in flow
     assert "Ticket flow" not in flow
     assert "1 attention" not in flow
-    assert "alpha" not in flow.split("Flow", 1)[0]
+    assert "alpha" not in flow.split("Level 0", 1)[0]
 
 
-def test_project_panel_and_area_header_span_colors() -> None:
+def test_project_header_and_active_tab_span_colors() -> None:
     lines = render.render_screen(
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
@@ -262,13 +272,16 @@ def test_project_panel_and_area_header_span_colors() -> None:
         "awaiting-approval" in span.text and span.style == "pill_yellow"
         for span in spans
     )
-    assert any(span.text == "sek" and span.style == "bold" for span in spans)
-    assert any(span.text == "PROJECT" and span.style == "accent" for span in spans)
+    assert any(span.text == "s" and span.style == "grad1" for span in spans)
+    assert any(span.text == "e" and span.style == "grad2" for span in spans)
+    assert any(span.text == "k" and span.style == "grad3" for span in spans)
     assert any(
         span.text == "Workspaces" and span.style == "area_workspaces"
         for span in spans
     )
-    assert any(span.text == "Board" and span.style == "area_board" for span in spans)
+    assert any(
+        span.text == "Board" and span.style == "muted" for span in spans
+    )
     assert not any(span.style == "tab_active" for span in spans)
     assert any(span.text.startswith("█") and span.style.startswith("grad") for span in spans)
     assert any(
@@ -291,9 +304,7 @@ def test_kpi_strip_drops_low_priority_blocks_on_narrow_width() -> None:
 
 
 def test_sidebar_and_workspace_detail() -> None:
-    text = render.plain_text(
-        render.page_lines(sample_data(), "alpha", width=120, active_area="workspaces")
-    )
+    text = screen(sample_data(), width=140, height=50)
     assert "Workspaces" in text
     assert "alpha" in text
     assert "beta" in text
@@ -328,9 +339,7 @@ def test_sidebar_status_and_selection_use_tokens() -> None:
 
 
 def test_feature_ticket_rows_for_second_workspace() -> None:
-    text = render.plain_text(
-        render.page_lines(sample_data(), "beta", width=120, active_area="workspaces")
-    )
+    text = screen(sample_data(), selected_slug="beta", width=140, height=50)
     assert "Beta requirement" in text
     assert "REQ-002" in text
     assert "F002" in text
@@ -348,17 +357,17 @@ def test_ticket_issue_link_requires_repo_and_number() -> None:
     beta = data["workspaces"][1]
     beta["published"] = {"repo": "ZhangPeibin/sek", "issues": [], "problems": []}
     beta["tickets"][0]["issue"] = 7
-    text = render.plain_text(render.page_lines(data, "beta", width=120))
+    text = screen(data, selected_slug="beta", width=140, height=50)
     assert "https://github.com/ZhangPeibin/sek/issues/7" in text
 
     beta["published"] = {"repo": "", "issues": [], "problems": []}
-    text = render.plain_text(render.page_lines(data, "beta", width=120))
+    text = screen(data, selected_slug="beta", width=140, height=50)
     assert "https://github.com" not in text
     assert "issue #7" in text
 
     beta["published"] = {"repo": "ZhangPeibin/sek", "issues": [], "problems": []}
     beta["tickets"][0]["issue"] = None
-    text = render.plain_text(render.page_lines(data, "beta", width=120))
+    text = screen(data, selected_slug="beta", width=140, height=50)
     assert "issue" not in text.lower()
 
 
@@ -380,13 +389,12 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
     assert "No planning workspaces in this project." in text
     assert "Done" in text and "Published" in text
     assert "0" in text
-    full_empty = render.plain_text(render.page_lines(empty, None, width=120))
-    assert full_empty.count("No planning workspaces in this project.") >= 4
-    assert "▌ PROJECT" in full_empty
-    assert "▌ WORKSPACES" in full_empty
-    assert "(none)" in full_empty
-    for section in ("  Workspaces ─", "  Board ─", "  Timeline ─", "  Flow ─"):
-        assert section in full_empty
+    assert "Workspaces  0" in text
+    assert "(none)" in text
+    for title in ("Workspaces", "Board", "Timeline", "Flow"):
+        assert title in text
+    assert "▌ PROJECT" not in text
+    assert "▌ WORKSPACES" not in text
 
     workspace = beta_workspace(features=[], tickets=[])
     data = {
@@ -402,7 +410,7 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
         ),
         "workspaces": [workspace],
     }
-    text = screen(data, selected_slug="beta")
+    text = screen(data, selected_slug="beta", width=140, height=50)
     assert "(no features)" in text
     assert "(no tickets)" in text
 
@@ -437,15 +445,19 @@ def test_error_and_sanitization_are_inert() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    text = render.plain_text(
-        render.page_lines(data, "alpha", error="load \x1b[31mfailed\x07", width=120)
+    text = screen(
+        data,
+        selected_slug="alpha",
+        width=140,
+        height=50,
+        error="load \x1b[31mfailed\x07",
     )
     assert "\x1b" not in text
     assert "\x07" not in text
     assert "\r" not in text
     assert "Status error" in text
-    assert "  Workspaces ─" in text
-    assert "  Board ─" in text
+    assert "Workspaces" in text
+    assert "Board" in text
     assert "load  [31mfailed" in text
     assert "[31mRed" in text
     assert "bad message" in text
@@ -479,13 +491,13 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 12
+    assert render.main_height(14) == 9
     inner_w, _ = render.frame_inner_size(120, 20)
     left_w, right_w = render.column_widths(inner_w)
     assert left_w > 0
-    content, offsets = render.area_layout(data, "alpha", width=right_w)
-    top = screen(data, scroll=offsets["workspaces"], height=20, width=120)
-    later = screen(data, scroll=offsets["workspaces"] + 8, height=20, width=120)
+    content = render.view_body_lines(data, "alpha", area="workspaces", width=right_w)
+    top = screen(data, scroll=0, height=20, width=120)
+    later = screen(data, scroll=8, height=20, width=120)
     assert top != later
     assert "stage-0" in top
     assert "stage-0" not in later
