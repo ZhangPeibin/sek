@@ -8,6 +8,29 @@ TICKET_COLUMNS = (
     ("in-progress", "In Progress"),
     ("done", "Done"),
 )
+IMPLEMENTATION_COLUMNS = (
+    ("pending", "Pending"),
+    ("in-progress", "In Progress"),
+    ("verified", "Verified"),
+    ("failed", "Failed"),
+    ("blocked", "Blocked"),
+)
+
+
+def uses_implementation(workspace: dict) -> bool:
+    return isinstance(workspace, dict) and isinstance(
+        workspace.get("implementation"), dict
+    )
+
+
+def ticket_phase(ticket: dict, workspace: dict | None = None) -> str:
+    if workspace is not None and uses_implementation(workspace):
+        phase = ticket.get("implementation") if isinstance(ticket, dict) else None
+        if isinstance(phase, str) and phase:
+            return phase
+    if isinstance(ticket, dict):
+        return str(ticket.get("status") or "pending")
+    return "pending"
 
 
 def _tickets(workspace: dict) -> list[dict]:
@@ -73,12 +96,21 @@ def ordered_workspaces(data: dict) -> list[dict]:
 
 
 def ticket_counts(workspace: dict) -> dict[str, int]:
+    implementation = uses_implementation(workspace)
     counts = {"total": 0, "pending": 0, "in-progress": 0, "done": 0}
+    if implementation:
+        counts.update({"verified": 0, "failed": 0, "blocked": 0})
     for ticket in _tickets(workspace):
         counts["total"] += 1
-        status = str(ticket.get("status") or "")
+        status = (
+            ticket_phase(ticket, workspace)
+            if implementation
+            else str(ticket.get("status") or "")
+        )
         if status in counts and status != "total":
             counts[status] += 1
+        if implementation and status == "verified":
+            counts["done"] += 1
     return counts
 
 
@@ -102,13 +134,18 @@ def acceptance_percent(ticket: dict) -> int | None:
 
 def ticket_columns(workspace: dict) -> list[tuple[str, str, list[dict]]]:
     tickets = _tickets(workspace)
-    known = {status for status, _ in TICKET_COLUMNS}
+    definitions = (
+        IMPLEMENTATION_COLUMNS
+        if uses_implementation(workspace)
+        else TICKET_COLUMNS
+    )
+    known = {status for status, _ in definitions}
     columns: list[tuple[str, str, list[dict]]] = [
-        (status, label, []) for status, label in TICKET_COLUMNS
+        (status, label, []) for status, label in definitions
     ]
     extras: dict[str, list[dict]] = {}
     for ticket in tickets:
-        status = str(ticket.get("status") or "pending")
+        status = ticket_phase(ticket, workspace)
         if status in known:
             for index, (column_status, _, items) in enumerate(columns):
                 if column_status == status:
@@ -120,6 +157,47 @@ def ticket_columns(workspace: dict) -> list[tuple[str, str, list[dict]]]:
         label = status.replace("-", " ").title()
         columns.append((status, label, extras[status]))
     return columns
+
+
+def feature_implementation(
+    workspace: dict, ticket_ids: list[str]
+) -> dict | None:
+    if not uses_implementation(workspace):
+        return None
+    tickets = {ticket["id"]: ticket for ticket in _tickets(workspace)}
+    known = [tickets[item] for item in ticket_ids if item in tickets]
+    phases = [ticket_phase(ticket, workspace) for ticket in known]
+    total = len(known)
+    verified = sum(1 for phase in phases if phase == "verified")
+    failed = sum(1 for phase in phases if phase == "failed")
+    blocked = sum(1 for phase in phases if phase == "blocked")
+    pending = sum(1 for phase in phases if phase == "pending")
+    in_progress = sum(1 for phase in phases if phase == "in-progress")
+    summary = workspace.get("implementation") or {}
+    overall = str(summary.get("status") or "unknown")
+    if overall == "unknown" or any(phase == "unknown" for phase in phases):
+        status = "unknown"
+    elif summary.get("awaiting_confirmation") and total and verified == total:
+        status = "awaiting-confirmation"
+    elif total and verified == total:
+        status = "completed" if overall == "completed" else "verified"
+    elif failed:
+        status = "failed"
+    elif blocked:
+        status = "blocked"
+    elif in_progress or verified:
+        status = "in-progress"
+    else:
+        status = "pending"
+    return {
+        "status": status,
+        "verified": verified,
+        "failed": failed,
+        "blocked": blocked,
+        "pending": pending,
+        "in_progress": in_progress,
+        "total": total,
+    }
 
 
 def features_with_progress(workspace: dict) -> list[dict]:
@@ -136,13 +214,19 @@ def features_with_progress(workspace: dict) -> list[dict]:
         ]
         known = [tickets[item] for item in ticket_ids if item in tickets]
         done = sum(1 for ticket in known if str(ticket.get("status")) == "done")
-        result.append(
-            {
-                "id": feature["id"],
-                "title": str(feature.get("title") or ""),
-                "spec_ready": bool(feature.get("spec_ready")),
-                "done": done,
-                "total": len(known),
-            }
-        )
+        entry = {
+            "id": feature["id"],
+            "title": str(feature.get("title") or ""),
+            "spec_ready": bool(feature.get("spec_ready")),
+            "done": done,
+            "total": len(known),
+        }
+        flow = feature_implementation(workspace, ticket_ids)
+        if flow is not None:
+            entry["done"] = flow["verified"]
+            entry["implementation"] = flow["status"]
+            entry["verified"] = flow["verified"]
+            entry["failed"] = flow["failed"]
+            entry["blocked"] = flow["blocked"]
+        result.append(entry)
     return result
