@@ -6,30 +6,30 @@ import logging
 from pathlib import Path
 from typing import Callable
 
-from .. import status
+from .. import config, status
+from ..errors import SekError
 from . import metrics, theme
 
 LOGGER = logging.getLogger(__name__)
 
-VIEWS = ("overview", "tracking", "board", "timeline", "graph")
-VIEW_KEYS = {
-    "1": "overview",
-    "2": "tracking",
-    "3": "board",
-    "4": "timeline",
-    "5": "graph",
+AREAS = ("workspaces", "board", "timeline", "flow")
+AREA_KEYS = {
+    "1": "workspaces",
+    "2": "board",
+    "3": "timeline",
+    "4": "flow",
 }
-VIEW_COMMANDS = {
-    "overview": "overview",
-    "dashboard": "overview",
-    "tracking": "tracking",
-    "workspaces": "tracking",
-    "workspace": "tracking",
+AREA_COMMANDS = {
+    "overview": "top",
+    "dashboard": "top",
+    "tracking": "workspaces",
+    "workspaces": "workspaces",
+    "workspace": "workspaces",
     "board": "board",
     "kanban": "board",
     "timeline": "timeline",
-    "flow": "graph",
-    "graph": "graph",
+    "flow": "flow",
+    "graph": "flow",
 }
 
 KEY_ACTIONS = {
@@ -43,18 +43,18 @@ KEY_ACTIONS = {
     "right": "right",
     "pgup": "page-up",
     "pgdn": "page-down",
-    "g": "toggle-view",
+    "g": "toggle-flow",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
-    "tab": "next-view",
-    "shift-tab": "prev-view",
+    "tab": "next-area",
+    "shift-tab": "prev-area",
     ":": "start-command",
     "/": "start-filter",
     "?": "help",
     "esc": "escape",
     "enter": "open",
-    **{key: f"view-{name}" for key, name in VIEW_KEYS.items()},
+    **{key: f"area-{name}" for key, name in AREA_KEYS.items()},
 }
 
 
@@ -84,13 +84,10 @@ def empty_data(project: Path | str | None = None) -> dict:
 
 
 def workspace_slugs(data: dict) -> list[str]:
-    workspaces = data.get("workspaces") if isinstance(data, dict) else None
-    if not isinstance(workspaces, list):
-        return []
     return [
         item["slug"]
-        for item in workspaces
-        if isinstance(item, dict) and isinstance(item.get("slug"), str) and item["slug"]
+        for item in metrics.ordered_workspaces(data)
+        if isinstance(item.get("slug"), str) and item["slug"]
     ]
 
 
@@ -115,17 +112,28 @@ def clamp_scroll(scroll: int, content_height: int, viewport_height: int) -> int:
 
 
 class Session:
-    def __init__(self, project: Path, loader: Callable[[Path], dict] | None = None) -> None:
+    def __init__(
+        self,
+        project: Path,
+        loader: Callable[[Path], dict] | None = None,
+        *,
+        theme_loader: Callable[[], str] | None = None,
+        theme_saver: Callable[[str], None] | None = None,
+    ) -> None:
         self.project = Path(project)
         self._loader = status.collect if loader is None else loader
+        self._theme_loader = theme.startup_theme if theme_loader is None else theme_loader
+        self._theme_saver = config.save_theme if theme_saver is None else theme_saver
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
-        self.view = "overview"
+        self.active_area = "workspaces"
+        self.previous_area = "workspaces"
+        self.pending_reveal: str | None = None
         self.scroll = 0
-        self.graph_scroll = 0
-        self.view_scrolls = {name: 0 for name in ("overview", "board", "timeline")}
         self.error: str | None = None
-        self.theme = theme.default_theme()
+        self.theme = self._theme_loader()
+        self.theme_selector_index = 0
+        self._theme_before_selector: str | None = None
         self.filter = ""
         self.mode = "normal"
         self.input_text = ""
@@ -169,7 +177,6 @@ class Session:
         self.error = None
         self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
         if self.selected_slug != previous:
-            self.reset_scrolls()
             self.reset_board()
         return True
 
@@ -182,12 +189,6 @@ class Session:
                 return item
         return None
 
-    def reset_scrolls(self) -> None:
-        self.scroll = 0
-        self.graph_scroll = 0
-        for name in self.view_scrolls:
-            self.view_scrolls[name] = 0
-
     def reset_board(self) -> None:
         self.board_column = 0
         self.board_row = 0
@@ -197,7 +198,6 @@ class Session:
         selected = move_slug(slugs, self.selected_slug, delta)
         if selected != self.selected_slug:
             self.selected_slug = selected
-            self.reset_scrolls()
             self.reset_board()
 
     def _board_columns(self) -> list[tuple[str, str, list[dict]]]:
@@ -240,31 +240,62 @@ class Session:
                 )
 
     def move_vertical(self, delta: int) -> None:
-        if self.view == "board":
+        if self.active_area == "board":
             self.move_board(0, delta)
         else:
             self.move_selection(delta)
 
     def move_horizontal(self, delta: int) -> None:
-        if self.view == "board":
+        if self.active_area == "board":
             self.move_board(delta, 0)
 
-    def set_view(self, view: str) -> None:
-        if view in VIEWS:
-            self.view = view
-            if view == "board":
-                self.clamp_board()
+    def set_area(self, area: str) -> None:
+        if area not in AREAS:
+            return
+        if area == "flow" and self.active_area != "flow":
+            self.previous_area = self.active_area
+        self.active_area = area
+        self.pending_reveal = area
+        if area == "board":
+            self.clamp_board()
 
-    def cycle_view(self, delta: int) -> None:
-        index = VIEWS.index(self.view) if self.view in VIEWS else 0
-        self.set_view(VIEWS[(index + delta) % len(VIEWS)])
+    def cycle_area(self, delta: int) -> None:
+        index = AREAS.index(self.active_area) if self.active_area in AREAS else 0
+        self.set_area(AREAS[(index + delta) % len(AREAS)])
 
-    def toggle_view(self) -> None:
-        self.view = "graph" if self.view != "graph" else "tracking"
+    def toggle_flow(self) -> None:
+        if self.active_area == "flow":
+            target = self.previous_area
+            if target not in AREAS or target == "flow":
+                target = "workspaces"
+            self.active_area = target
+            self.pending_reveal = target
+            return
+        self.set_area("flow")
+
+    def focus_top(self) -> None:
+        self.scroll = 0
+        self.pending_reveal = None
+
+    def reveal_pending(
+        self,
+        offsets: dict[str, int],
+        viewport_height: int,
+        content_height: int,
+    ) -> None:
+        area = self.pending_reveal
+        if area is None:
+            return
+        offset = max(0, int(offsets.get(area, 0)))
+        viewport = max(0, int(viewport_height))
+        if offset < self.scroll or offset >= self.scroll + viewport:
+            max_scroll = max(0, int(content_height) - viewport)
+            self.scroll = max(0, min(offset, max_scroll))
+        self.pending_reveal = None
 
     def open_selection(self) -> None:
-        if self.view in ("overview", "board", "timeline"):
-            self.set_view("tracking")
+        if self.active_area in ("board", "timeline"):
+            self.set_area("workspaces")
 
     def clear_filter(self) -> None:
         if not self.filter:
@@ -273,7 +304,6 @@ class Session:
         previous = self.selected_slug
         self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
         if self.selected_slug != previous:
-            self.reset_scrolls()
             self.reset_board()
 
     def start_filter(self) -> None:
@@ -287,7 +317,53 @@ class Session:
     def show_help(self) -> None:
         self.mode = "help"
 
+    def open_theme_selector(self) -> None:
+        names = theme.theme_names()
+        if not names:
+            return
+        self._theme_before_selector = self.theme
+        self.theme_selector_index = (
+            names.index(self.theme) if self.theme in names else 0
+        )
+        self.theme = names[self.theme_selector_index]
+        self.mode = "theme-select"
+        self.input_text = ""
+        self.notice = ""
+
+    def move_theme_selection(self, delta: int) -> None:
+        if self.mode != "theme-select":
+            return
+        names = theme.theme_names()
+        if not names:
+            return
+        self.theme_selector_index = (
+            self.theme_selector_index + delta
+        ) % len(names)
+        self.theme = names[self.theme_selector_index]
+
+    def _persist_theme(self, name: str) -> bool:
+        try:
+            self._theme_saver(name)
+        except (OSError, SekError) as exc:
+            self.notice = f"could not save theme: {exc}"
+            return False
+        self.notice = ""
+        return True
+
+    def confirm_theme_selection(self) -> bool:
+        if self.mode != "theme-select":
+            return False
+        chosen = self.theme
+        self.mode = "normal"
+        self._theme_before_selector = None
+        self.input_text = ""
+        self._persist_theme(chosen)
+        return True
+
     def cancel_modal(self) -> None:
+        if self.mode == "theme-select" and self._theme_before_selector is not None:
+            self.theme = self._theme_before_selector
+        self._theme_before_selector = None
         self.mode = "normal"
         self.input_text = ""
 
@@ -309,7 +385,6 @@ class Session:
             previous = self.selected_slug
             self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
             if self.selected_slug != previous:
-                self.reset_scrolls()
                 self.reset_board()
         elif mode == "command":
             self.run_command(text)
@@ -322,44 +397,40 @@ class Session:
         if command in ("q", "quit"):
             self.quit_requested = True
             return True
-        if len(parts) == 1 and command in VIEW_COMMANDS:
-            self.set_view(VIEW_COMMANDS[command])
+        if len(parts) == 1 and command in AREA_COMMANDS:
+            target = AREA_COMMANDS[command]
+            if target == "top":
+                self.focus_top()
+            else:
+                self.set_area(target)
             self.notice = ""
             return True
         if command == "refresh" and len(parts) == 1:
             self.refresh()
             self.notice = ""
             return True
+        if command == "theme" and len(parts) == 1:
+            self.open_theme_selector()
+            return True
+        if command == "themes" and len(parts) == 1:
+            self.open_theme_selector()
+            return True
         if command == "theme" and len(parts) == 2:
             chosen = theme.resolve(parts[1])
             if chosen is not None:
                 self.theme = chosen.name
-                self.notice = ""
+                self._persist_theme(chosen.name)
                 return True
             self.notice = f"unknown theme: {parts[1]}"
             return False
         self.notice = f"unknown command: {text.strip()}"
         return False
 
-    def _set_active_scroll(self, value: int) -> None:
-        if self.view == "graph":
-            self.graph_scroll = value
-        elif self.view == "tracking":
-            self.scroll = value
-        else:
-            self.view_scrolls[self.view] = value
-
     def active_scroll(self) -> int:
-        if self.view == "graph":
-            return self.graph_scroll
-        if self.view == "tracking":
-            return self.scroll
-        return self.view_scrolls.get(self.view, 0)
+        return self.scroll
 
     def scroll_by(self, delta: int, page: int) -> None:
-        value = max(0, self.active_scroll() + delta * max(1, page))
-        self._set_active_scroll(value)
+        self.scroll = max(0, self.scroll + delta * max(1, page))
 
     def clamp_scroll(self, viewport_height: int, content_height: int) -> None:
-        value = clamp_scroll(self.active_scroll(), content_height, viewport_height)
-        self._set_active_scroll(value)
+        self.scroll = clamp_scroll(self.scroll, content_height, viewport_height)

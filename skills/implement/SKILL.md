@@ -1,0 +1,125 @@
+---
+name: implement
+description: Implement approved task-definition tickets in dependency order with fresh agents, isolated worktree commits, and separate progress state.
+disable-model-invocation: true
+---
+
+# Implement Workflow
+
+Implement an approved task-definition planning workspace by scheduling tickets
+in dependency order, coordinating fresh implementation and verification agents,
+committing verified tickets separately, and recording progress outside the
+approved planning artifacts.
+
+This workflow references and adapts the `peibin-skills` `implement` skill's
+behavior: worktree policy, unblocked confirmation, TDD at agreed seams,
+risk-based verification, scoped review, commit, and safe ticket/tracker
+handling, adapted so this repository's approved planning artifacts stay
+immutable.
+
+## Inputs
+
+- Required: an approved `.sek/planning/<slug>/` workspace from
+  `task-definition`.
+- Optional: a single `TNNN` ticket identifier; without one, run all ready
+  tickets by default.
+- Follow `docs/agents/worktrees.md` and all applicable Team, Technology, and
+  Project rules before changing files.
+
+## Preflight
+
+Run the skill's preflight helper from this skill's directory:
+
+```sh
+python3 scripts/preflight.py <workspace> [--ticket T001]
+```
+
+Stop before editing code if preflight is not `ok`. Report every problem.
+Specifically stop when:
+
+- the planning workspace is missing, stale, malformed, or not approved;
+- the ticket has an unfinished `Blocked by` ticket;
+- a spec has an unresolved open question;
+- the ticket identifier is unknown;
+- implementation state is unreadable or malformed.
+
+## Workflow state
+
+Implementation progress is stored separately in
+`metadata/implementation.json`; never edit approved planning files, ticket
+checkboxes, approvals, or their hashes. Use the helper scripts in
+`scripts/`:
+
+- `implementation_state.py`: show/init/resume/set-phase/confirm state
+- `workflow.py`: ready-ticket scheduling, retry/stop transitions
+- `worktree.py`: policy-safe worktree setup and per-ticket commits
+- `report.py`: confirmation-ready implementation report
+
+If no state exists, initialize it with all planning ticket ids. On resume, keep
+`verified` tickets, reset `in-progress`, `failed`, and `blocked` tickets to
+`pending`, and continue remaining ready work without repeating verified
+tickets or their commits.
+
+## Coordinator loop
+
+1. Compute ready tickets from `Blocked by` edges and verified state. Process
+   tickets one at a time; ties use ticket-id order. With a supplied ticket id,
+   only that ticket may run.
+2. Set the selected ticket `in-progress`.
+3. Start a **fresh implementer agent** for that ticket. Give it only
+   self-contained inputs: workspace, ticket, its spec, relevant code-plan
+   boundary, applicable rules, worktree/branch, current state, completed
+   blocker results, and explicit scope limits. Never pass prior conversation
+   history.
+4. The implementer follows worktree policy, uses test-first development at
+   seams agreed in the spec Testing Decisions or ticket Testing Strategy, does
+   not add a new seam without asking the user, implements only the ticket, and
+   runs focused checks. It must not modify approved planning artifacts.
+5. Start an **independent fresh verifier agent** for the ticket. It checks the
+   acceptance criteria, changed behavior, and actual test evidence and returns
+   pass or fail without fixing code.
+6. On pass, commit the ticket changes separately on the task branch. On fail,
+   start a new fresh implementer for one retry; if verification fails again,
+   mark the ticket and overall status `failed`, stop, and report.
+7. If implementation discovers a missing spec, unresolved design question,
+   requirement/rule conflict, blocker, or scope change, mark the ticket and
+   overall status `blocked`, stop immediately, and ask the user. Do not retry
+   automatically and do not edit the planning documents.
+8. Continue until all processed tickets are verified or the workflow stops.
+
+Never run multiple agents concurrently in the same worktree in the first
+version. If the host cannot provide fresh contexts for implementers and
+verifiers, stop and say so.
+
+## Worktree and commits
+
+Before changing files, read and follow `docs/agents/worktrees.md`. Use one
+worktree and task branch per planning workspace under `.worktrees/<slug>`.
+Run `git worktree list`; repair stale/prunable entries with
+`git worktree repair` and stop if repair cannot resolve them. Never overwrite,
+delete, or silently replace a worktree. Reuse a path only for the same task.
+
+Commit each verified ticket separately with the repository's Conventional
+Commit convention. Do not create a pull request, merge, or update GitHub
+issues. If a Git operation fails, stop and report it.
+
+## Final verification, report, and confirmation
+
+After all processed tickets are verified, start a fresh final integration
+verifier/reviewer to run project-required full checks and review the aggregate
+scoped diff. If final verification fails, set overall status `failed`, preserve
+completed commits, and stop without claiming completion.
+
+Render the implementation report and write it under the planning workspace's
+`reports/implementation-report.md`. Include overall status, per-ticket phases,
+commits, changed files, verification outcomes as passed/failed/not run,
+blockers/conflicts, and known limitations. Present it to the user and wait for
+explicit confirmation; record `completed` only after the user confirms. If the
+report is rejected, stop automatic code changes and handle the requested
+revision separately.
+
+## Reporting rules
+
+Report only executed checks as passed. Name every failed or not-run check and
+its reason. Report actual changed files, commits, blockers, and limitations.
+Never claim completion before the user confirms the final report.

@@ -395,6 +395,10 @@ There is no `projects/` directory. Project rules live with the project.
   artifacts or stage approvals, keeps the shared Team, Technology, and Project
   rules, and escalates to Task Definition when scope or risk exceeds its
   boundary.
+- `implement` executes an approved task-definition planning workspace in
+  dependency order, using a task worktree, per-ticket commits, independent
+  verification, separate implementation state, and a confirmation-gated
+  report.
 - `code-review` reviews a pull request against the team's standards, with
   parallel reviewers and validated findings.
 - `tech-select` reads the codebase and compares implementation routes for
@@ -409,13 +413,14 @@ There is no `projects/` directory. Project rules live with the project.
 - `verify-resource-cleanup` checks that files, connections, locks, and processes
   are released on every path.
 
-Each skill's `SKILL.md` states what it does. `task-definition` and
-`quick-change` are user-invoked: you start them by name. `task-definition`
+Each skill's `SKILL.md` states what it does. `task-definition`, `quick-change`,
+and `implement` are user-invoked: you start them by name. `task-definition`
 writes its plan under `.sek/planning/`; `quick-change` applies the rules
 directly to small changes and escalates when the work outgrows the lightweight
-path. The rules still constrain how the planned work is implemented. The
-planning benchmark under `benchmark/task-definition/` runs the Task Definition
-workflow end to end.
+path; `implement` executes an approved plan with separate worktree commits and
+progress state. The rules still constrain how the planned work is implemented.
+The planning benchmark under `benchmark/task-definition/` runs the Task
+Definition workflow end to end.
 
 ## Stack expectations
 

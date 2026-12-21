@@ -59,7 +59,47 @@ def _validate_summary(summary: object) -> None:
         )
 
 
+def _sanitize(value: object) -> str:
+    text = "" if value is None else str(value)
+    return "".join(
+        " "
+        if ord(char) < 32 or ord(char) == 127 or 0x80 <= ord(char) <= 0x9F
+        else char
+        for char in text
+    )
+
+
+def _validate_implementation(item: dict) -> None:
+    implementation = item.get("implementation")
+    if implementation is None:
+        return
+    if not isinstance(implementation, dict):
+        raise SekError(
+            3, "invalid workspace status output: implementation must be an object"
+        )
+    if not isinstance(implementation.get("status"), str):
+        raise SekError(
+            3, "invalid workspace status output: implementation.status must be a string"
+        )
+    if not _is_int(implementation.get("verified")) or not _is_int(
+        implementation.get("total")
+    ):
+        raise SekError(
+            3,
+            "invalid workspace status output: implementation counts must be integers",
+        )
+    problems = implementation.get("problems", [])
+    if not isinstance(problems, list) or any(
+        not isinstance(problem, str) for problem in problems
+    ):
+        raise SekError(
+            3,
+            "invalid workspace status output: implementation.problems must be a list of strings",
+        )
+
+
 def _validate_hierarchy(item: dict) -> None:
+    _validate_implementation(item)
     features = item.get("features")
     entries = item.get("tickets")
     if not isinstance(features, list) or not isinstance(entries, list):
@@ -93,6 +133,10 @@ def _validate_hierarchy(item: dict) -> None:
             or not _is_int(acceptance.get("checked"))
             or not _is_int(acceptance.get("total"))
             or (ticket.get("issue") is not None and not _is_int(ticket.get("issue")))
+            or (
+                ticket.get("implementation") is not None
+                and not isinstance(ticket.get("implementation"), str)
+            )
         ):
             raise SekError(
                 3, "invalid workspace status output: malformed ticket entry"
@@ -218,6 +262,16 @@ def render_text(data: dict) -> str:
         )
         if stages:
             lines.append(f"  stages: {stages}")
+        implementation = item.get("implementation")
+        if isinstance(implementation, dict):
+            status = _sanitize(implementation.get("status") or "unknown")
+            verified = implementation.get("verified", 0)
+            total = implementation.get("total", 0)
+            problems = implementation.get("problems") or []
+            line = f"  implementation: {status} verified={verified}/{total}"
+            if problems:
+                line += " problems: " + "; ".join(_sanitize(problem) for problem in problems)
+            lines.append(line)
         published = item.get("published") or {}
         issues = published.get("issues") or []
         if issues:

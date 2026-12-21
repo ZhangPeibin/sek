@@ -60,6 +60,18 @@ def overall_percent(data: dict) -> int:
     return round(total / len(entries))
 
 
+def ordered_workspaces(data: dict) -> list[dict]:
+    raw = data.get("workspaces") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    entries = [item for item in raw if isinstance(item, dict)]
+    return sorted(
+        entries,
+        key=lambda item: str(item.get("updated_at") or ""),
+        reverse=True,
+    )
+
+
 def ticket_counts(workspace: dict) -> dict[str, int]:
     counts = {"total": 0, "pending": 0, "in-progress": 0, "done": 0}
     for ticket in _tickets(workspace):

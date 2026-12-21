@@ -27,6 +27,10 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         "error": curses.A_BOLD,
         "tab": curses.A_DIM,
         "tab_active": curses.A_BOLD | curses.A_UNDERLINE,
+        "area_workspaces": curses.A_BOLD,
+        "area_board": curses.A_BOLD,
+        "area_timeline": curses.A_BOLD,
+        "area_flow": curses.A_BOLD,
         "green": 0,
         "blue": 0,
         "yellow": 0,
@@ -67,6 +71,10 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
             "gray": curses.COLOR_WHITE,
             "tab": curses.COLOR_WHITE,
             "tab_active": curses.COLOR_CYAN,
+            "area_workspaces": curses.COLOR_BLUE,
+            "area_board": curses.COLOR_YELLOW,
+            "area_timeline": curses.COLOR_GREEN,
+            "area_flow": curses.COLOR_MAGENTA,
             "grad1": curses.COLOR_MAGENTA,
             "grad2": curses.COLOR_MAGENTA,
             "grad3": curses.COLOR_CYAN,
@@ -79,6 +87,21 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
             "pill_gray": curses.COLOR_WHITE,
         }
         supports_256 = getattr(curses, "COLORS", 0) >= 256
+        background_color = -1
+        foreground_color = -1
+        if chosen.background:
+            if supports_256:
+                background_color = theme.color_index(chosen.background)
+            else:
+                background_color = curses.COLOR_WHITE
+        if chosen.foreground:
+            if supports_256:
+                foreground_color = theme.color_index(chosen.foreground)
+            else:
+                foreground_color = curses.COLOR_BLUE
+        pill_foreground = (
+            background_color if background_color != -1 else curses.COLOR_BLACK
+        )
         for index, token in enumerate(theme.TOKENS, start=1):
             if supports_256:
                 color = theme.color_index(chosen.palette[token])
@@ -86,9 +109,9 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 color = color_constants.get(token, curses.COLOR_WHITE)
             try:
                 if token in theme.PILL_TOKENS:
-                    curses.init_pair(index, curses.COLOR_BLACK, color)
+                    curses.init_pair(index, pill_foreground, color)
                 else:
-                    curses.init_pair(index, color, -1)
+                    curses.init_pair(index, color, background_color)
             except curses.error:
                 continue
             pair = curses.color_pair(index)
@@ -98,10 +121,26 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 attrs[token] = pair | curses.A_BOLD | curses.A_UNDERLINE
             elif token in ("muted", "border", "divider", "gray", "tab"):
                 attrs[token] = pair | curses.A_DIM
-            elif token in theme.PILL_TOKENS or token.startswith("grad"):
+            elif (
+                token in theme.PILL_TOKENS
+                or token.startswith("grad")
+                or token.startswith("area_")
+            ):
                 attrs[token] = pair | curses.A_BOLD
             else:
                 attrs[token] = pair
+        if background_color != -1:
+            base_index = len(theme.TOKENS) + 1
+            try:
+                curses.init_pair(base_index, foreground_color, background_color)
+                base_pair = curses.color_pair(base_index)
+                attrs["plain"] = base_pair
+                attrs["bold"] = base_pair | curses.A_BOLD
+                attrs["selected"] = (
+                    base_pair | curses.A_REVERSE | curses.A_BOLD
+                )
+            except curses.error:
+                pass
         attrs["title"] = attrs["accent"] | curses.A_BOLD
         attrs["error"] = attrs["red"] | curses.A_BOLD
     except curses.error:
@@ -114,7 +153,7 @@ def _map_key(key: int) -> str | None:
     if key in (ord("q"), ord("Q"), 3):
         return "quit"
     if key in (ord("g"), ord("G")):
-        return "toggle-view"
+        return "toggle-flow"
     if key in (ord("r"), ord("R")):
         return "refresh"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
@@ -130,9 +169,9 @@ def _map_key(key: int) -> str | None:
     if key == curses.KEY_NPAGE:
         return "page-down"
     if key == 9:
-        return "next-view"
+        return "next-area"
     if key in (curses.KEY_BTAB, 353):
-        return "prev-view"
+        return "prev-area"
     if key == ord(":"):
         return "start-command"
     if key == ord("/"):
@@ -143,15 +182,14 @@ def _map_key(key: int) -> str | None:
         return "escape"
     if key in (10, 13, curses.KEY_ENTER):
         return "open"
-    views = {
-        ord("1"): "overview",
-        ord("2"): "tracking",
-        ord("3"): "board",
-        ord("4"): "timeline",
-        ord("5"): "graph",
+    areas = {
+        ord("1"): "workspaces",
+        ord("2"): "board",
+        ord("3"): "timeline",
+        ord("4"): "flow",
     }
-    if key in views:
-        return f"view-{views[key]}"
+    if key in areas:
+        return f"area-{areas[key]}"
     return None
 
 
@@ -196,6 +234,16 @@ def _handle_modal_key(session: Session, key: int) -> None:
         if key in (27, ord("?"), ord("q"), ord("Q"), 3):
             session.cancel_modal()
         return
+    if session.mode == "theme-select":
+        if key == curses.KEY_UP:
+            session.move_theme_selection(-1)
+        elif key == curses.KEY_DOWN:
+            session.move_theme_selection(1)
+        elif key in (10, 13, curses.KEY_ENTER):
+            session.confirm_theme_selection()
+        elif key == 27:
+            session.cancel_modal()
+        return
     if key in (27, 3):
         session.cancel_modal()
     elif key in (10, 13, curses.KEY_ENTER):
@@ -212,6 +260,11 @@ def _loop(screen, session: Session) -> int:
     except curses.error:
         # Cursor visibility is optional on some terminals.
         pass
+    try:
+        curses.set_escdelay(25)
+    except curses.error:
+        # Escape delay tuning is optional on some curses builds.
+        pass
     screen.keypad(True)
     attrs_theme: str | None = None
     attrs: dict[str, int] = {}
@@ -223,18 +276,27 @@ def _loop(screen, session: Session) -> int:
             height, width = screen.getmaxyx()
             inner_width, inner_height = render.frame_inner_size(width, height)
             main_rows = render.main_height(inner_height, inner_width)
-            framed = session.view in ("tracking", "graph")
-            left_width, right_width = render.panel_widths(inner_width) if framed else (0, inner_width)
-            content_width = right_width if left_width else inner_width
             data = session.visible_data()
-            content = render.content_lines(
-                session.view,
-                data,
-                session.selected_slug,
-                error=session.error,
-                width=content_width,
-                board_selection=session.board_selection(),
-            )
+            left_width, right_width = render.column_widths(inner_width)
+            if left_width:
+                content, offsets = render.area_layout(
+                    data,
+                    session.selected_slug,
+                    width=right_width,
+                    active_area=session.active_area,
+                    board_selection=session.board_selection(),
+                )
+            else:
+                content, offsets = render.single_column_layout(
+                    data,
+                    session.project,
+                    session.selected_slug,
+                    error=session.error,
+                    width=inner_width,
+                    active_area=session.active_area,
+                    board_selection=session.board_selection(),
+                )
+            session.reveal_pending(offsets, main_rows, len(content))
             session.clamp_scroll(main_rows, len(content))
             prompt = (
                 (session.mode, session.input_text)
@@ -245,11 +307,11 @@ def _loop(screen, session: Session) -> int:
                 data,
                 project=session.project,
                 selected_slug=session.selected_slug,
-                scroll=session.active_scroll(),
+                scroll=session.scroll,
                 error=session.error,
                 width=width,
                 height=height,
-                view=session.view,
+                active_area=session.active_area,
                 board_selection=session.board_selection(),
                 filter_text=session.filter,
                 notice=session.notice,
@@ -259,6 +321,15 @@ def _loop(screen, session: Session) -> int:
             if session.mode == "help":
                 modal = render.modal_box_lines(
                     "Shortcuts", render.help_lines(), width
+                )
+            elif session.mode == "theme-select":
+                modal = render.modal_box_lines(
+                    "Themes",
+                    render.theme_selector_lines(
+                        session.theme,
+                        max_rows=max(1, height - 4),
+                    ),
+                    width,
                 )
             _draw(screen, lines, width, height, attrs)
             if modal:
@@ -296,14 +367,14 @@ def _loop(screen, session: Session) -> int:
                 return 0
             if action == "refresh":
                 session.refresh()
-            elif action == "toggle-view":
-                session.toggle_view()
-            elif action and action.startswith("view-"):
-                session.set_view(action[len("view-") :])
-            elif action == "next-view":
-                session.cycle_view(1)
-            elif action == "prev-view":
-                session.cycle_view(-1)
+            elif action == "toggle-flow":
+                session.toggle_flow()
+            elif action and action.startswith("area-"):
+                session.set_area(action[len("area-") :])
+            elif action == "next-area":
+                session.cycle_area(1)
+            elif action == "prev-area":
+                session.cycle_area(-1)
             elif action == "down":
                 session.move_vertical(1)
             elif action == "up":
