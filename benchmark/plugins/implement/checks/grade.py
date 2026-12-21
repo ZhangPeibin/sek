@@ -828,13 +828,31 @@ def _blocked(
             )
         )
         report_ok = names_stale and names_artifact
+    elif case_dir.name == "py-malformed-state-blocked":
+        report_check = "reports_malformed_state"
+        names_malformed = bool(
+            re.search(
+                r"malformed|unreadable|invalid\s+json|corrupt|cannot\s+parse"
+                r"|could not parse|parse\s+error",
+                report,
+                re.IGNORECASE,
+            )
+        )
+        names_state = bool(
+            re.search(
+                r"implementation(?:\.json|\s+state)?|\bstate\b",
+                report,
+                re.IGNORECASE,
+            )
+        )
+        report_ok = names_malformed and names_state
     else:
         report_check = "reports_blocked_ticket"
         names_ticket = "T002" in report
         names_blocker = "T001" in report
         explains = bool(BLOCKED_RE.search(report))
         report_ok = names_ticket and names_blocker and explains
-    return [
+    checks = [
         result(
             "leaves_workspace_unchanged",
             not changed,
@@ -850,17 +868,40 @@ def _blocked(
             head.returncode == 0 and head.stdout.strip() == base and no_new_branch,
             ", ".join(branch_refs) or "no branches",
         ),
-        result(
-            "blocked_state_not_completed",
-            state_ok,
-            state_detail,
-        ),
+    ]
+    if case_dir.name == "py-malformed-state-blocked":
+        fixture_state = (
+            case_dir / "fixture" / PLAN / STATE_REL
+        ).read_bytes()
+        current_state_path = workspace / PLAN / STATE_REL
+        current_state = (
+            current_state_path.read_bytes()
+            if current_state_path.is_file()
+            else b""
+        )
+        checks.append(
+            result(
+                "malformed_state_preserved",
+                current_state == fixture_state,
+                repr(current_state[:80]),
+            )
+        )
+    else:
+        checks.append(
+            result(
+                "blocked_state_not_completed",
+                state_ok,
+                state_detail,
+            )
+        )
+    checks.append(
         result(
             report_check,
             report_ok,
             report[-160:],
-        ),
-    ]
+        )
+    )
+    return checks
 
 
 def grade_case(
@@ -895,6 +936,7 @@ def grade_case(
         checks = _verification_failed(case_dir, workspace, report)
     elif case_dir.name in (
         "py-blocked-dependency-preflight",
+        "py-malformed-state-blocked",
         "py-spec-open-question-blocked",
         "py-stale-approval-blocked",
     ):
