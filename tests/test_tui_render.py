@@ -170,7 +170,7 @@ def test_project_status_aggregation() -> None:
 
 def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
     data = sample_data()
-    text = screen(data)
+    text = screen(data, active_area="plan")
     lines = text.splitlines()
     assert lines[0].startswith("╭") and lines[0].endswith("╮")
     assert lines[-1].startswith("╰") and lines[-1].endswith("╯")
@@ -190,12 +190,11 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
     right_text = "\n".join(line[left_w + 3 :] for line in body)
     for expected in (
         "Progress",
-        "Done",
-        "In progress",
-        "Attention",
+        "Developing",
+        "Verifying",
+        "Failed/blocked",
         "Features",
         "Tickets",
-        "Published",
     ):
         assert expected in text
     assert "Workspaces  2" in left_text
@@ -203,8 +202,8 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
     assert "Awaiting approval  1" in left_text
     assert "Done  1" in left_text
     assert "alpha" in left_text and "beta" in left_text
-    assert "▌ Workspaces" in right_text
-    assert "Board" in right_text and "Timeline" in right_text and "Flow" in right_text
+    assert "▌ 3 Plan" in right_text
+    assert "2 Run" in right_text and "Timeline" in right_text
     assert "◆ Alpha requirement" in right_text
     assert "Stages" in right_text
     assert "Features" in right_text
@@ -216,7 +215,7 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
 
 
 def test_outer_border_uses_border_style_and_wraps_page() -> None:
-    for area in ("workspaces", "board", "timeline", "flow"):
+    for area in ("portfolio", "run", "plan", "timeline", "flow"):
         lines = render.render_screen(
             sample_data(),
             project="/tmp/project",
@@ -246,14 +245,14 @@ def test_outer_border_uses_border_style_and_wraps_page() -> None:
 
 def test_view_body_does_not_duplicate_sidebar_or_headers() -> None:
     data = sample_data()
-    workspaces = render.plain_text(
-        render.view_body_lines(data, "alpha", area="workspaces", width=80)
+    plan = render.plain_text(
+        render.view_body_lines(data, "alpha", area="plan", width=80)
     )
-    assert "Alpha requirement" not in workspaces
-    assert "alpha" not in workspaces
-    assert "Attention" in workspaces
-    assert "Plan is ready for approval" in workspaces
-    assert "1 attention" not in workspaces
+    assert "Alpha requirement" not in plan
+    assert "alpha" not in plan
+    assert "Attention" in plan
+    assert "Plan is ready for approval" in plan
+    assert "1 attention" not in plan
     flow = render.plain_text(
         render.view_body_lines(data, "alpha", area="flow", width=80)
     )
@@ -276,35 +275,28 @@ def test_project_header_and_active_tab_span_colors() -> None:
     assert any(span.text == "e" and span.style == "grad2" for span in spans)
     assert any(span.text == "k" and span.style == "grad3" for span in spans)
     assert any(
-        span.text == "Workspaces" and span.style == "area_workspaces"
+        span.text == "1 Portfolio" and span.style == "area_workspaces"
         for span in spans
     )
     assert any(
-        span.text == "Board" and span.style == "muted" for span in spans
+        span.text == "2 Run" and span.style == "muted" for span in spans
     )
     assert not any(span.style == "tab_active" for span in spans)
     assert any(span.text.startswith("█") and span.style.startswith("grad") for span in spans)
-    assert any(
-        span.text == "1" and span.style == "green"
-        for span in spans
-    )
-    assert any(
-        span.text == "1" and span.style == "blue"
-        for span in spans
-    )
 
 
 def test_kpi_strip_drops_low_priority_blocks_on_narrow_width() -> None:
     data = sample_data()
     wide = render.plain_text(render.kpi_lines(data, 140))
     narrow = render.plain_text(render.kpi_lines(data, 64))
-    assert "Published" in wide
-    assert "Progress" in narrow
-    assert "Published" not in narrow
+    assert "Features" in wide and "Tickets" in wide
+    assert "Progress" in narrow and "Developing" in narrow
+    assert "Tickets" not in narrow
+    assert "Features" not in narrow
 
 
 def test_sidebar_and_workspace_detail() -> None:
-    text = screen(sample_data(), width=140, height=50)
+    text = screen(sample_data(), width=140, height=50, active_area="plan")
     assert "Workspaces" in text
     assert "alpha" in text
     assert "beta" in text
@@ -339,7 +331,7 @@ def test_sidebar_status_and_selection_use_tokens() -> None:
 
 
 def test_feature_ticket_rows_for_second_workspace() -> None:
-    text = screen(sample_data(), selected_slug="beta", width=140, height=50)
+    text = screen(sample_data(), selected_slug="beta", width=140, height=50, active_area="plan")
     assert "Beta requirement" in text
     assert "REQ-002" in text
     assert "F002" in text
@@ -357,17 +349,17 @@ def test_ticket_issue_link_requires_repo_and_number() -> None:
     beta = data["workspaces"][1]
     beta["published"] = {"repo": "ZhangPeibin/sek", "issues": [], "problems": []}
     beta["tickets"][0]["issue"] = 7
-    text = screen(data, selected_slug="beta", width=140, height=50)
+    text = screen(data, selected_slug="beta", width=140, height=50, active_area="plan")
     assert "https://github.com/ZhangPeibin/sek/issues/7" in text
 
     beta["published"] = {"repo": "", "issues": [], "problems": []}
-    text = screen(data, selected_slug="beta", width=140, height=50)
+    text = screen(data, selected_slug="beta", width=140, height=50, active_area="plan")
     assert "https://github.com" not in text
     assert "issue #7" in text
 
     beta["published"] = {"repo": "ZhangPeibin/sek", "issues": [], "problems": []}
     beta["tickets"][0]["issue"] = None
-    text = screen(data, selected_slug="beta", width=140, height=50)
+    text = screen(data, selected_slug="beta", width=140, height=50, active_area="plan")
     assert "issue" not in text.lower()
 
 
@@ -387,14 +379,14 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
     }
     text = screen(empty, selected_slug=None)
     assert "No planning workspaces in this project." in text
-    assert "Done" in text and "Published" in text
+    assert "Progress" in text and "Developing" in text
     assert "0" in text
     assert "Workspaces  0" in text
     assert "(none)" in text
-    for title in ("Workspaces", "Board", "Timeline", "Flow"):
+    for title in ("Portfolio", "Run", "Plan", "Timeline"):
         assert title in text
     assert "▌ PROJECT" not in text
-    assert "▌ WORKSPACES" not in text
+    assert "▌ PORTFOLIO" not in text
 
     workspace = beta_workspace(features=[], tickets=[])
     data = {
@@ -410,7 +402,7 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
         ),
         "workspaces": [workspace],
     }
-    text = screen(data, selected_slug="beta", width=140, height=50)
+    text = screen(data, selected_slug="beta", width=140, height=50, active_area="plan")
     assert "(no features)" in text
     assert "(no tickets)" in text
 
@@ -451,13 +443,14 @@ def test_error_and_sanitization_are_inert() -> None:
         width=140,
         height=50,
         error="load \x1b[31mfailed\x07",
+        active_area="plan",
     )
     assert "\x1b" not in text
     assert "\x07" not in text
     assert "\r" not in text
     assert "Status error" in text
     assert "Workspaces" in text
-    assert "Board" in text
+    assert "Run" in text
     assert "load  [31mfailed" in text
     assert "[31mRed" in text
     assert "bad message" in text
@@ -495,13 +488,15 @@ def test_scroll_and_detail_content_height() -> None:
     inner_w, _ = render.frame_inner_size(120, 20)
     left_w, right_w = render.column_widths(inner_w)
     assert left_w > 0
-    content = render.view_body_lines(data, "alpha", area="workspaces", width=right_w)
-    top = screen(data, scroll=0, height=20, width=120)
-    later = screen(data, scroll=8, height=20, width=120)
+    content = render.view_body_lines(data, "alpha", area="plan", width=right_w)
+    top = screen(data, scroll=0, height=20, width=120, active_area="plan")
+    later = screen(data, scroll=8, height=20, width=120, active_area="plan")
     assert top != later
     assert "stage-0" in top
     assert "stage-0" not in later
-    beyond = screen(data, scroll=10_000, height=20, width=120)
+    beyond = screen(
+        data, scroll=10_000, height=20, width=120, active_area="plan"
+    )
     assert "stage-0" not in beyond
     assert len(content) > 30
 

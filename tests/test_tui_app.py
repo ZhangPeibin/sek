@@ -201,18 +201,22 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"Workspaces" in read_until(master, b"Workspaces")
+        initial = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
+        assert "Portfolio · j/k workspace".encode("utf-8") in initial
+        assert b"g flow" in initial
+        # Enter is a no-op on Portfolio, so toggling Flow afterwards returns here.
+        os.write(master, b"\r")
+        drain(master, timeout=0.2)
         os.write(master, b"g")
-        flow_output = read_until(master, b"Flow")
+        flow_output = read_until(master, b"g back")
         assert b"Flow" in flow_output
-        if b"g workspaces" not in flow_output:
-            flow_output += read_until(master, b"g workspaces", timeout=3.0)
-        assert b"g workspaces" in flow_output
+        assert b"g back" in flow_output
         drain(master)
         os.write(master, b"r")
         drain(master, timeout=0.5)
         os.write(master, b"g")
-        assert b"Features" in read_until(master, b"Features")
+        back = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
+        assert "Portfolio · j/k workspace".encode("utf-8") in back
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -222,32 +226,31 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
             proc.kill()
 
 
-def test_pty_area_focus_keys_and_enter_from_board(tmp_path: Path) -> None:
+def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"Workspaces" in read_until(master, b"Workspaces")
+        assert "Portfolio · j/k workspace".encode("utf-8") in read_until(
+            master, "Portfolio · j/k workspace".encode("utf-8")
+        )
         os.write(master, b"2")
-        board = read_until(master, b"h/l column")
-        assert b"h/l column" in board
+        run = read_until(master, b"h/l column")
+        assert b"h/l column" in run
         os.write(master, b"\r")
-        workspaces = read_until(master, b"g flow")
-        assert b"g flow" in workspaces
+        plan = read_until(master, "Plan · j/k workspace".encode("utf-8"))
+        assert "Plan · j/k workspace".encode("utf-8") in plan
         drain(master)
         os.write(master, b"\t")
-        board = read_until(master, b"h/l column")
-        assert b"h/l column" in board
+        timeline = read_until(master, "Timeline · j/k workspace".encode("utf-8"))
+        assert "Timeline · j/k workspace".encode("utf-8") in timeline
         drain(master)
         os.write(master, b"\t")
-        timeline = read_until(master, b"j/k workspace")
-        assert b"j/k workspace" in timeline
+        portfolio = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
+        assert "Portfolio · j/k workspace".encode("utf-8") in portfolio
         drain(master)
         os.write(master, b"\t")
-        drain(master)
-        assert proc.poll() is None
-        os.write(master, b"\t")
-        wrapped = read_until(master, b"g flow")
-        assert b"g flow" in wrapped
+        run_again = read_until(master, b"h/l column")
+        assert b"h/l column" in run_again
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -275,9 +278,9 @@ def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) ->
         moved = read_until(master, b"Password login")
         assert b"Password login" in moved
         os.write(master, b"g")
-        graph = read_until(master, b"g workspaces")
+        graph = read_until(master, b"g back")
         assert b"Flow" in graph
-        assert b"g workspaces" in graph
+        assert b"g back" in graph
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -334,8 +337,11 @@ def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path)
     try:
-        output = read_until(master, b"1/1 verified")
-        assert b"1/1 verified" in output
+        output = read_until(master, b"1/1")
+        assert b"1/1" in output
+        os.write(master, b"3")
+        plan = read_until(master, b"1/1 verified")
+        assert b"1/1 verified" in plan
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -377,7 +383,16 @@ def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
         os.write(master, b"\x1b")
         assert b"login" in read_until(master, b"login")
         os.write(master, b":board\r")
-        assert b"Board" in read_until(master, b"Board")
+        notice = read_until(master, b"unknown command: board")
+        assert b"unknown command: board" in notice
+        os.write(master, b":plan\r")
+        assert "Plan · j/k workspace".encode("utf-8") in read_until(
+            master, "Plan · j/k workspace".encode("utf-8")
+        )
+        os.write(master, b":timeline\r")
+        assert "Timeline · j/k workspace".encode("utf-8") in read_until(
+            master, "Timeline · j/k workspace".encode("utf-8")
+        )
         os.write(master, b":theme catppuccin_mocha\r")
         drain(master)
         os.write(master, b"q")

@@ -295,36 +295,39 @@ def test_timeline_narrow_and_empty() -> None:
 
 
 def test_area_tabs_and_footer_highlight_active_area() -> None:
-    active = render.area_tabs_line("board", 60)
+    active = render.area_tabs_line("run", 60)
     rendered = render.plain_text([active])
-    assert "▌ Board" in rendered
-    assert "Workspaces" in rendered
-    assert "Timeline" in rendered
-    assert "Flow" in rendered
+    assert "▌ 2 Run" in rendered
+    assert "1 Portfolio" in rendered
+    assert "3 Plan" in rendered
+    assert "4 Timeline" in rendered
     assert any(span.style == "area_board" for span in active)
     flow_tabs = render.plain_text([render.area_tabs_line("flow", 60)])
     assert "▌ Flow" in flow_tabs
-    assert "▌ Board" not in flow_tabs
+    assert "▌ 1 Portfolio" not in flow_tabs
     styles = {
         area: next(
             span.style
-            for span in render.area_tabs_line(area, 60)
-            if span.text == render.AREA_TITLES[area]
+            for span in render.area_tabs_line(area, 80)
+            if render.AREA_TITLES[area] in span.text and "▌" not in span.text
         )
-        for area in render.AREA_TITLES
+        for area in ("portfolio", "run", "plan", "timeline", "flow")
     }
     assert styles == {
-        "workspaces": "area_workspaces",
-        "board": "area_board",
+        "portfolio": "area_workspaces",
+        "run": "area_board",
+        "plan": "area_workspaces",
         "timeline": "area_timeline",
         "flow": "area_flow",
     }
 
-    assert "j/k workspace" in render.plain_text([render.footer_line("workspaces")])
-    assert "h/l column" in render.plain_text([render.footer_line("board")])
-    assert "Enter workspaces" in render.plain_text([render.footer_line("timeline")])
-    assert "g workspaces" in render.plain_text([render.footer_line("flow")])
-    assert "1-4 view" in render.plain_text([render.footer_line("workspaces")])
+    assert "j/k workspace" in render.plain_text([render.footer_line("portfolio")])
+    assert "Enter plan" not in render.plain_text([render.footer_line("portfolio")])
+    assert "h/l column" in render.plain_text([render.footer_line("run")])
+    assert "Enter plan" in render.plain_text([render.footer_line("run")])
+    assert "Enter plan" in render.plain_text([render.footer_line("timeline")])
+    assert "g back" in render.plain_text([render.footer_line("flow")])
+    assert "1-4 view" in render.plain_text([render.footer_line("portfolio")])
 
 
 def test_header_sidebar_and_active_view_layout() -> None:
@@ -343,21 +346,28 @@ def test_header_sidebar_and_active_view_layout() -> None:
         selected_slug="alpha",
         width=width,
         height=height,
-        active_area="workspaces",
+        active_area="plan",
     )
     screen_text = text(lines)
     assert "◆" in screen_text and "sek" in screen_text
     assert "project /tmp/project" in screen_text
     assert "updated 2026-12-18T09:30:00Z" in screen_text
     assert "SPEC STATUS" not in screen_text
-    for expected in ("Progress", "Done", "In progress", "Attention", "Features", "Tickets", "Published"):
+    for expected in (
+        "Progress",
+        "Developing",
+        "Verifying",
+        "Failed/blocked",
+        "Features",
+        "Tickets",
+    ):
         assert expected in screen_text
     assert "Workspaces  2" in screen_text
     assert "1 attention" in screen_text
     assert "Awaiting approval  1" in screen_text
     assert "In progress  1" in screen_text
-    assert "▌ Workspaces" in screen_text
-    assert "  Board" in screen_text
+    assert "▌ 3 Plan" in screen_text
+    assert "  2 Run" in screen_text
     assert "◆ Alpha requirement" in screen_text
     assert "REQ-001" in screen_text
     assert "First done ticket" in screen_text
@@ -379,7 +389,7 @@ def test_header_sidebar_and_active_view_layout() -> None:
             selected_slug="alpha",
             width=width,
             height=24,
-            active_area="workspaces",
+            active_area="plan",
             scroll=0,
         )
     )
@@ -390,29 +400,38 @@ def test_header_sidebar_and_active_view_layout() -> None:
             selected_slug="alpha",
             width=width,
             height=24,
-            active_area="workspaces",
+            active_area="plan",
             scroll=6,
         )
     )
     assert "project /tmp/project" in scrolled
     assert "Workspaces  2" in scrolled
-    assert "▌ Workspaces" in scrolled
+    assert "▌ 3 Plan" in scrolled
     assert scrolled != short_top
 
 
 def test_active_view_shows_only_selected_area() -> None:
     data = payload(workspace())
     area_markers = {
-        "workspaces": ("Stages", "Alpha feature"),
-        "board": ("Pending  1",),
+        "portfolio": ("Portfolio · 1 workspaces",),
+        "run": ("Pending  1",),
+        "plan": ("Stages", "Alpha feature"),
         "timeline": ("approved/verified",),
         "flow": ("Level 0",),
     }
     forbidden = {
-        "workspaces": ("Pending  1", "Level 0"),
-        "board": ("Stages", "Level 0"),
+        "portfolio": ("Pending  1", "Level 0", "Alpha feature"),
+        "run": ("Stages", "Level 0"),
+        "plan": ("Pending  1", "Level 0"),
         "timeline": ("Stages", "Pending  1"),
         "flow": ("Stages", "Pending  1"),
+    }
+    tab_markers = {
+        "portfolio": "▌ 1 Portfolio",
+        "run": "▌ 2 Run",
+        "plan": "▌ 3 Plan",
+        "timeline": "▌ 4 Timeline",
+        "flow": "▌ Flow",
     }
     for area, markers in area_markers.items():
         screen_text = text(
@@ -425,7 +444,7 @@ def test_active_view_shows_only_selected_area() -> None:
                 active_area=area,
             )
         )
-        assert f"▌ {render.AREA_TITLES[area]}" in screen_text
+        assert tab_markers[area] in screen_text
         for marker in markers:
             assert marker in screen_text
         for marker in forbidden[area]:
@@ -434,25 +453,34 @@ def test_active_view_shows_only_selected_area() -> None:
 
 def test_views_render_without_duplicate_workspace_headers() -> None:
     data = payload(workspace())
-    for area in ("workspaces", "board", "timeline", "flow"):
+    for area in ("portfolio", "run", "plan", "timeline", "flow"):
         body = text(render.view_body_lines(data, "alpha", area=area, width=100))
         assert "◆ Alpha requirement" not in body
-        if area == "workspaces":
-            assert "Stages" in body and "Features" in body
-        if area == "board":
+        if area == "portfolio":
+            assert "Portfolio" in body and "Alpha requirement" in body
+        if area == "run":
             assert "Pending  1" in body
+        if area == "plan":
+            assert "Stages" in body and "Features" in body
         if area == "timeline":
             assert "approved/verified" in body and "Stage progress" not in body
         if area == "flow":
             assert "Level 0" in body and "Ticket flow" not in body
-    tabs = text([render.area_tabs_line("board", 100)])
-    for title in ("Workspaces", "Board", "Timeline", "Flow"):
+    tabs = text([render.area_tabs_line("portfolio", 100)])
+    for title in ("Portfolio", "Run", "Plan", "Timeline"):
         assert tabs.count(title) == 1
 
 
 def test_active_tab_marker_moves_between_views() -> None:
     data = payload(workspace())
-    for area in ("workspaces", "board", "timeline", "flow"):
+    tab_markers = {
+        "portfolio": "▌ 1 Portfolio",
+        "run": "▌ 2 Run",
+        "plan": "▌ 3 Plan",
+        "timeline": "▌ 4 Timeline",
+        "flow": "▌ Flow",
+    }
+    for area in tab_markers:
         screen_text = text(
             render.render_screen(
                 data,
@@ -463,10 +491,10 @@ def test_active_tab_marker_moves_between_views() -> None:
                 active_area=area,
             )
         )
-        assert f"▌ {render.AREA_TITLES[area]}" in screen_text
-        for other in ("workspaces", "board", "timeline", "flow"):
+        assert tab_markers[area] in screen_text
+        for other, marker in tab_markers.items():
             if other != area:
-                assert f"▌ {render.AREA_TITLES[other]}" not in screen_text
+                assert marker not in screen_text
 
 
 def test_views_follow_selected_workspace() -> None:
@@ -485,17 +513,17 @@ def test_views_follow_selected_workspace() -> None:
         tickets=[ticket("T009", title="Beta ticket")],
     )
     data = payload(alpha, beta)
-    alpha_detail = text(render.view_body_lines(data, "alpha", area="workspaces", width=80))
-    beta_detail = text(render.view_body_lines(data, "beta", area="workspaces", width=80))
+    alpha_detail = text(render.view_body_lines(data, "alpha", area="plan", width=80))
+    beta_detail = text(render.view_body_lines(data, "beta", area="plan", width=80))
     assert "Alpha feature" in alpha_detail
     assert "Beta feature" not in alpha_detail
     assert "Beta feature" in beta_detail
     assert "Alpha feature" not in beta_detail
 
-    alpha_board = text(render.view_body_lines(data, "alpha", area="board", width=80))
-    beta_board = text(render.view_body_lines(data, "beta", area="board", width=80))
-    assert "T001" in alpha_board and "T009" not in alpha_board
-    assert "T009" in beta_board and "T001" not in beta_board
+    alpha_run = text(render.view_body_lines(data, "alpha", area="run", width=80))
+    beta_run = text(render.view_body_lines(data, "beta", area="run", width=80))
+    assert "T001" in alpha_run and "T009" not in alpha_run
+    assert "T009" in beta_run and "T001" not in beta_run
 
     alpha_flow = text(render.view_body_lines(data, "alpha", area="flow", width=80))
     beta_flow = text(render.view_body_lines(data, "beta", area="flow", width=80))
@@ -532,10 +560,9 @@ def test_narrow_width_falls_back_to_single_column() -> None:
     screen_text = text(lines)
     assert "project /tmp/project" in screen_text
     assert "Workspaces  1" in screen_text
-    assert "▌ Workspaces" in screen_text
+    assert "▌ 1 Portfolio" in screen_text
     assert "Alpha requirement" in screen_text
-    assert "Stages" in screen_text
-    assert "Features" in screen_text
+    assert "3/5" in screen_text
     assert len(screen_text.splitlines()) == height
 
 
@@ -587,7 +614,7 @@ def test_render_screen_shows_single_active_view_and_footer() -> None:
         selected_slug="alpha",
         width=120,
         height=40,
-        active_area="board",
+        active_area="run",
     )
     screen_text = text(lines)
     assert "1 Overview" not in screen_text
@@ -595,7 +622,7 @@ def test_render_screen_shows_single_active_view_and_footer() -> None:
     assert "5 Flow" not in screen_text
     assert "/tmp/project" in screen_text
     assert "h/l column" in screen_text
-    assert "▌ Board" in screen_text
+    assert "▌ 2 Run" in screen_text
     assert "Pending  1" in screen_text
     assert "First done ticket" in screen_text
     assert "Alpha feature" not in screen_text
@@ -604,7 +631,7 @@ def test_render_screen_shows_single_active_view_and_footer() -> None:
     assert "Ticket flow" not in screen_text
 
 
-def test_area_switch_resets_scroll_and_dashboard_returns_to_top(tmp_path: Path) -> None:
+def test_area_switch_resets_scroll_and_named_commands(tmp_path: Path) -> None:
     data = payload(workspace())
     session = Session(tmp_path / "project", lambda project: data)
     width, height = 120, 20
@@ -622,10 +649,11 @@ def test_area_switch_resets_scroll_and_dashboard_returns_to_top(tmp_path: Path) 
     assert "▌ Flow" in screen_text
     assert "Level 0" in screen_text
     assert "Ticket flow" not in screen_text
-    assert "g workspaces" in screen_text
+    assert "g back" in screen_text
 
     session.scroll = 5
     assert session.run_command("dashboard") is True
+    assert session.active_area == "portfolio"
     assert session.scroll == 0
     top = render.render_screen(
         data,
@@ -637,10 +665,11 @@ def test_area_switch_resets_scroll_and_dashboard_returns_to_top(tmp_path: Path) 
         active_area=session.active_area,
     )
     top_text = text(top)
-    assert "▌ Flow" in top_text
-    assert "g workspaces" in top_text
+    assert "▌ 1 Portfolio" in top_text
+    assert "g flow" in top_text
 
     assert session.run_command("workspaces") is True
+    assert session.active_area == "plan"
     assert session.scroll == 0
     workspaces = render.render_screen(
         data,
@@ -652,7 +681,7 @@ def test_area_switch_resets_scroll_and_dashboard_returns_to_top(tmp_path: Path) 
         active_area=session.active_area,
     )
     workspaces_text = text(workspaces)
-    assert "▌ Workspaces" in workspaces_text
+    assert "▌ 3 Plan" in workspaces_text
     assert "g flow" in workspaces_text
 
 
@@ -670,16 +699,16 @@ def test_wrap_display_breaks_on_words_and_truncates() -> None:
 
 
 def test_state_supports_areas_and_area_keys() -> None:
-    assert state.action_for_key("1") == "area-workspaces"
-    assert state.action_for_key("2") == "area-board"
-    assert state.action_for_key("3") == "area-timeline"
-    assert state.action_for_key("4") == "area-flow"
+    assert state.action_for_key("1") == "area-portfolio"
+    assert state.action_for_key("2") == "area-run"
+    assert state.action_for_key("3") == "area-plan"
+    assert state.action_for_key("4") == "area-timeline"
     assert state.action_for_key("5") is None
     assert state.action_for_key("tab") == "next-area"
     assert state.action_for_key("shift-tab") == "prev-area"
-    assert state.AREAS == ("workspaces", "board", "timeline", "flow")
-    assert app._map_key(ord("2")) == "area-board"
-    assert app._map_key(ord("4")) == "area-flow"
+    assert state.AREAS == ("portfolio", "run", "plan", "timeline")
+    assert app._map_key(ord("2")) == "area-run"
+    assert app._map_key(ord("4")) == "area-timeline"
     assert app._map_key(ord("5")) is None
     assert app._map_key(9) == "next-area"
     assert app._map_key(353) == "prev-area"
@@ -689,24 +718,26 @@ def test_state_supports_areas_and_area_keys() -> None:
 def test_session_cycles_areas_and_resets_scroll(tmp_path: Path) -> None:
     data = payload(workspace())
     session = Session(tmp_path / "project", lambda project: data)
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
     session.scroll_by(1, 5)
     assert session.scroll == 5
     session.cycle_area(1)
-    assert session.active_area == "board"
+    assert session.active_area == "run"
     assert session.scroll == 0
     session.scroll = 3
     session.cycle_area(3)
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
     assert session.scroll == 0
     session.cycle_area(-1)
-    assert session.active_area == "flow"
+    assert session.active_area == "timeline"
     session.set_area("unknown")
-    assert session.active_area == "flow"
-    session.set_area("timeline")
+    assert session.active_area == "timeline"
+    session.set_area("run")
+    assert session.active_area == "run"
+    session.cycle_area(1)
+    assert session.active_area == "plan"
+    session.cycle_area(1)
     assert session.active_area == "timeline"
     session.cycle_area(1)
-    assert session.active_area == "flow"
-    session.cycle_area(1)
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
 

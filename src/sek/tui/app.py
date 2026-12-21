@@ -183,10 +183,10 @@ def _map_key(key: int) -> str | None:
     if key in (10, 13, curses.KEY_ENTER):
         return "open"
     areas = {
-        ord("1"): "workspaces",
-        ord("2"): "board",
-        ord("3"): "timeline",
-        ord("4"): "flow",
+        ord("1"): "portfolio",
+        ord("2"): "run",
+        ord("3"): "plan",
+        ord("4"): "timeline",
     }
     if key in areas:
         return f"area-{areas[key]}"
@@ -306,6 +306,7 @@ def _loop(screen, session: Session) -> int:
                 filter_text=session.filter,
                 notice=session.notice,
                 prompt=prompt,
+                loaded_at=session.loaded_at,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":

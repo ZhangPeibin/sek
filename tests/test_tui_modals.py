@@ -128,10 +128,15 @@ def test_session_command_palette_areas_theme_refresh_and_errors(tmp_path: Path) 
         theme_loader=lambda: "tokyo_night_day",
         theme_saver=saved.append,
     )
-    assert session.run_command("board") is True
-    assert session.active_area == "board"
-    assert session.run_command("workspaces") is True
-    assert session.active_area == "workspaces"
+    assert session.run_command("run") is True
+    assert session.active_area == "run"
+    assert session.run_command("board") is False
+    assert session.active_area == "run"
+    assert "unknown command" in session.notice
+    assert session.run_command("plan") is True
+    assert session.active_area == "plan"
+    assert session.run_command("portfolio") is True
+    assert session.active_area == "portfolio"
     assert session.run_command("g") is False
     assert session.run_command("theme catppuccin_mocha") is True
     assert session.theme == "catppuccin_mocha"
@@ -159,7 +164,7 @@ def test_session_command_palette_areas_theme_refresh_and_errors(tmp_path: Path) 
     for char in "overview":
         session.input_char(char)
     session.submit_input()
-    assert session.active_area == "timeline"
+    assert session.active_area == "portfolio"
     assert session.scroll == 0
 
 
@@ -300,24 +305,27 @@ def test_session_help_modal_and_escape_handling(tmp_path: Path) -> None:
     session.cancel_modal()
     assert session.mode == "normal"
     assert session.run_command("overview") is True
-    session.set_area("board")
+    session.set_area("portfolio")
     session.open_selection()
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
+    session.set_area("run")
+    session.open_selection()
+    assert session.active_area == "plan"
     session.set_area("timeline")
     session.open_selection()
-    assert session.active_area == "workspaces"
+    assert session.active_area == "plan"
     session.set_area("flow")
     session.open_selection()
     assert session.active_area == "flow"
-    session.set_area("workspaces")
+    session.set_area("plan")
     session.open_selection()
-    assert session.active_area == "workspaces"
+    assert session.active_area == "plan"
 
 
 def test_session_board_selection_navigation(tmp_path: Path) -> None:
     data = payload(workspace("alpha"), workspace("beta"))
     session = Session(tmp_path, Loader(data))
-    session.set_area("board")
+    session.set_area("run")
     assert session.board_selection() == (0, 0)
     session.move_vertical(1)
     assert session.board_selection() == (0, 1)
@@ -336,11 +344,11 @@ def test_session_board_selection_navigation(tmp_path: Path) -> None:
     session.move_horizontal(1)
     assert session.board_selection() == (1, 0)
     assert session.selected_slug == "alpha"  # h/l does not move workspace
-    session.set_area("workspaces")
+    session.set_area("plan")
     session.move_selection(1)
     assert session.selected_slug == "beta"
     assert session.board_selection() == (0, 0)
-    # Workspace navigation resumes in the Workspaces area.
+    # Workspace navigation resumes in the Plan area.
     session.move_vertical(-1)
     assert session.selected_slug == "alpha"
 
@@ -404,7 +412,7 @@ def test_footer_shows_filter_and_notice() -> None:
         selected_slug="alpha",
         width=120,
         height=20,
-        active_area="workspaces",
+        active_area="portfolio",
         filter_text="pay",
         notice="unknown command: x",
     )
@@ -424,7 +432,7 @@ def test_prompt_replaces_footer_inside_outer_frame() -> None:
         selected_slug="alpha",
         width=120,
         height=20,
-        active_area="workspaces",
+        active_area="portfolio",
         prompt=("filter", "pay"),
     )
     assert render.plain_text([lines[-1]]).startswith("╰")

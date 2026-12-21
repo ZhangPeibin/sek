@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -12,24 +13,23 @@ from . import metrics, theme
 
 LOGGER = logging.getLogger(__name__)
 
-AREAS = ("workspaces", "board", "timeline", "flow")
+AREAS = ("portfolio", "run", "plan", "timeline")
 AREA_KEYS = {
-    "1": "workspaces",
-    "2": "board",
-    "3": "timeline",
-    "4": "flow",
+    "1": "portfolio",
+    "2": "run",
+    "3": "plan",
+    "4": "timeline",
 }
 AREA_COMMANDS = {
-    "overview": "top",
-    "dashboard": "top",
-    "tracking": "workspaces",
-    "workspaces": "workspaces",
-    "workspace": "workspaces",
-    "board": "board",
-    "kanban": "board",
+    "portfolio": "portfolio",
+    "overview": "portfolio",
+    "dashboard": "portfolio",
+    "run": "run",
+    "plan": "plan",
+    "workspaces": "plan",
+    "workspace": "plan",
+    "tracking": "plan",
     "timeline": "timeline",
-    "flow": "flow",
-    "graph": "flow",
 }
 
 KEY_ACTIONS = {
@@ -126,8 +126,9 @@ class Session:
         self._theme_saver = config.save_theme if theme_saver is None else theme_saver
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
-        self.active_area = "workspaces"
-        self.previous_area = "workspaces"
+        self.active_area = "portfolio"
+        self.previous_area = "portfolio"
+        self.loaded_at: datetime | None = None
         self.scroll = 0
         self.error: str | None = None
         self.theme = self._theme_loader()
@@ -173,6 +174,7 @@ class Session:
             return False
         previous = self.selected_slug
         self.data = data
+        self.loaded_at = datetime.now(timezone.utc)
         self.error = None
         self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
         if self.selected_slug != previous:
@@ -241,36 +243,39 @@ class Session:
                 )
 
     def move_vertical(self, delta: int) -> None:
-        if self.active_area == "board":
+        if self.active_area == "run":
             self.move_board(0, delta)
         else:
             self.move_selection(delta)
 
     def move_horizontal(self, delta: int) -> None:
-        if self.active_area == "board":
+        if self.active_area == "run":
             self.move_board(delta, 0)
 
     def set_area(self, area: str) -> None:
-        if area not in AREAS:
+        if area not in AREAS and area != "flow":
             return
         if area == "flow" and self.active_area != "flow":
             self.previous_area = self.active_area
         self.scroll = 0
         self.active_area = area
-        if area == "board":
+        if area == "run":
             self.clamp_board()
 
     def cycle_area(self, delta: int) -> None:
-        index = AREAS.index(self.active_area) if self.active_area in AREAS else 0
+        if self.active_area in AREAS:
+            index = AREAS.index(self.active_area)
+        else:
+            index = -1 if delta > 0 else 0
         self.set_area(AREAS[(index + delta) % len(AREAS)])
 
     def toggle_flow(self) -> None:
         if self.active_area == "flow":
             target = self.previous_area
-            if target not in AREAS or target == "flow":
-                target = "workspaces"
-            self.active_area = target
+            if target not in AREAS:
+                target = "portfolio"
             self.scroll = 0
+            self.active_area = target
             return
         self.set_area("flow")
 
@@ -278,8 +283,8 @@ class Session:
         self.scroll = 0
 
     def open_selection(self) -> None:
-        if self.active_area in ("board", "timeline"):
-            self.set_area("workspaces")
+        if self.active_area in ("run", "timeline"):
+            self.set_area("plan")
 
     def clear_filter(self) -> None:
         if not self.filter:
@@ -384,11 +389,7 @@ class Session:
             self.quit_requested = True
             return True
         if len(parts) == 1 and command in AREA_COMMANDS:
-            target = AREA_COMMANDS[command]
-            if target == "top":
-                self.focus_top()
-            else:
-                self.set_area(target)
+            self.set_area(AREA_COMMANDS[command])
             self.notice = ""
             return True
         if command == "refresh" and len(parts) == 1:

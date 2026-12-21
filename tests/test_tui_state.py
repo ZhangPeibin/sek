@@ -65,8 +65,8 @@ def test_action_mapping_and_navigation_helpers() -> None:
     assert state.action_for_key("r") == "refresh"
     assert state.action_for_key("q") == "quit"
     assert state.action_for_key("ctrl-c") == "quit"
-    assert state.action_for_key("1") == "area-workspaces"
-    assert state.action_for_key("4") == "area-flow"
+    assert state.action_for_key("1") == "area-portfolio"
+    assert state.action_for_key("4") == "area-timeline"
     assert state.action_for_key("tab") == "next-area"
     assert state.action_for_key("shift-tab") == "prev-area"
     assert state.action_for_key("x") is None
@@ -167,7 +167,7 @@ def test_session_refresh_keeps_selection_and_falls_back(tmp_path: Path) -> None:
 def test_session_navigation_and_scroll(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
     session.scroll_by(1, 4)
     assert session.scroll == 4
     assert session.active_scroll() == 4
@@ -190,13 +190,13 @@ def test_session_navigation_and_scroll(tmp_path: Path) -> None:
 def test_session_area_focus_flow_toggle_refresh_and_scroll_kept(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
-    assert session.active_area == "workspaces"
-    session.set_area("board")
-    assert session.active_area == "board"
+    assert session.active_area == "portfolio"
+    session.set_area("run")
+    assert session.active_area == "run"
     session.toggle_flow()
     assert session.active_area == "flow"
     session.toggle_flow()
-    assert session.active_area == "board"
+    assert session.active_area == "run"
     session.set_area("timeline")
     session.toggle_flow()
     assert session.active_area == "flow"
@@ -213,6 +213,7 @@ def test_session_area_focus_flow_toggle_refresh_and_scroll_kept(tmp_path: Path) 
     assert session.selected_slug == "alpha"
     assert session.scroll == 4
     assert session.error is None
+    assert session.loaded_at is not None
 
     session.set_area("flow")
     assert session.previous_area == "timeline"
@@ -224,14 +225,14 @@ def test_session_area_focus_flow_toggle_refresh_and_scroll_kept(tmp_path: Path) 
 
     session.scroll = 12
     assert session.run_command("overview") is True
-    assert session.active_area == "timeline"
+    assert session.active_area == "portfolio"
     assert session.scroll == 0
 
 
 def test_session_active_area_routes_per_area_movement_keys(tmp_path: Path) -> None:
     data = payload(workspace("alpha"), workspace("beta"))
     session = Session(tmp_path / "project", Loader(data))
-    assert session.active_area == "workspaces"
+    assert session.active_area == "portfolio"
     session.move_vertical(1)
     assert session.selected_slug == "beta"
     session.move_horizontal(1)
@@ -249,7 +250,7 @@ def test_session_active_area_routes_per_area_movement_keys(tmp_path: Path) -> No
     session.move_horizontal(1)
     assert session.selected_slug == "beta"
 
-    session.set_area("board")
+    session.set_area("run")
     session.move_horizontal(1)
     assert session.board_selection() == (1, 0)
     assert session.selected_slug == "beta"
@@ -259,27 +260,26 @@ def test_session_area_commands_and_overview_top(tmp_path: Path) -> None:
     data = payload(workspace("alpha"))
     session = Session(tmp_path / "project", Loader(data))
     for command, expected in (
-        ("workspaces", "workspaces"),
-        ("workspace", "workspaces"),
-        ("tracking", "workspaces"),
-        ("board", "board"),
-        ("kanban", "board"),
+        ("portfolio", "portfolio"),
+        ("overview", "portfolio"),
+        ("dashboard", "portfolio"),
+        ("run", "run"),
+        ("plan", "plan"),
+        ("workspaces", "plan"),
+        ("workspace", "plan"),
+        ("tracking", "plan"),
         ("timeline", "timeline"),
-        ("flow", "flow"),
-        ("graph", "flow"),
     ):
+        session.set_area("portfolio" if expected != "portfolio" else "run")
         session.scroll = 30
         assert session.run_command(command) is True
         assert session.active_area == expected
         assert session.scroll == 0
-    session.scroll = 30
-    assert session.run_command("overview") is True
-    assert session.active_area == "flow"
-    assert session.scroll == 0
-    session.scroll = 30
-    assert session.run_command("dashboard") is True
-    assert session.active_area == "flow"
-    assert session.scroll == 0
+    session.set_area("plan")
+    for removed in ("board", "kanban", "flow", "graph"):
+        assert session.run_command(removed) is False
+        assert session.active_area == "plan"
+        assert "unknown command" in session.notice
 
 
 def test_chrome_and_view_row_math() -> None:

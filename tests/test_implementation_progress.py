@@ -167,6 +167,7 @@ def test_tui_renders_implementation_summary_phases_and_board(tmp_path: Path) -> 
             selected_slug="login",
             width=140,
             height=40,
+            active_area="plan",
         )
     )
     assert "Implementation" in screen
@@ -190,6 +191,7 @@ def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> Non
             selected_slug="login",
             width=140,
             height=40,
+            active_area="plan",
         )
     )
     assert "unavailable/problem" in screen
@@ -223,6 +225,7 @@ def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> Non
             selected_slug="login",
             width=80,
             height=30,
+            active_area="plan",
         )
     )
     assert "Implementation" in screen

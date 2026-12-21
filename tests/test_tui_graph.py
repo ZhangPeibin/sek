@@ -193,7 +193,7 @@ def test_graph_lines_wide_layout_edges_and_status_colors() -> None:
             active_area="flow",
         )
     )
-    assert "g workspaces" in screen
+    assert "g back" in screen
 
 
 def test_graph_lines_narrow_fallback_is_indented_layered_list() -> None:
@@ -331,19 +331,19 @@ def test_rag_demo_like_sixteen_ticket_graph_is_complete_and_scrollable() -> None
     )
     assert "Flow" in flow_screen
     assert "Ticket flow" not in flow_screen
-    assert "g workspaces" in screen_top
+    assert "g back" in screen_top
 
 
 def test_render_screen_single_view_footer_and_active_area() -> None:
     data = data_for(ticket("T001"), ticket("T002", blocked_by=["T001"]))
-    workspaces = render.plain_text(
+    plan = render.plain_text(
         render.render_screen(
             data,
             project="/tmp/project",
             selected_slug="demo",
             width=120,
             height=24,
-            active_area="workspaces",
+            active_area="plan",
         )
     )
     flow = render.plain_text(
@@ -356,15 +356,15 @@ def test_render_screen_single_view_footer_and_active_area() -> None:
             active_area="flow",
         )
     )
-    assert "g flow" in workspaces
-    assert "Features" in workspaces
-    assert "Demo feature" in workspaces
-    assert "g workspaces" in flow
+    assert "g flow" in plan
+    assert "Features" in plan
+    assert "Demo feature" in plan
+    assert "g back" in flow
     assert "Flow" in flow
     assert "Ticket flow" not in flow
     assert "Level 0" in flow
-    screen_lines = workspaces.splitlines()
+    screen_lines = plan.splitlines()
     assert screen_lines[0].startswith("╭") and screen_lines[-1].startswith("╰")
-    assert "1 Overview" not in workspaces
-    assert "2 Workspaces" not in workspaces
+    assert "1 Overview" not in plan
+    assert "2 Workspaces" not in plan
     assert any("/tmp/project" in line for line in screen_lines[:6])

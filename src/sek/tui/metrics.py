@@ -102,30 +102,136 @@ SIDEBAR_GROUP_ORDER = (
     "In progress",
     "Done",
 )
+PRIORITY_GROUP_ORDER = SIDEBAR_GROUP_ORDER
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def execution_summary(workspace: dict) -> dict | None:
+    execution = workspace.get("execution") if isinstance(workspace, dict) else None
+    return execution if isinstance(execution, dict) else None
+
+
+def execution_tickets(workspace: dict, key: str) -> list[dict]:
+    execution = execution_summary(workspace)
+    if execution is None:
+        return []
+    entries = execution.get(key)
+    if not isinstance(entries, list):
+        return []
+    return [item for item in entries if isinstance(item, dict)]
+
+
+def implementation_progress(workspace: dict) -> tuple[int, int] | None:
+    if not uses_implementation(workspace):
+        return None
+    implementation = workspace.get("implementation")
+    assert isinstance(implementation, dict)
+    verified = implementation.get("verified")
+    total = implementation.get("total")
+    if _is_int(verified) and _is_int(total):
+        return verified, total
+    tickets = _tickets(workspace)
+    verified_count = sum(
+        1 for ticket in tickets if ticket_phase(ticket, workspace) == "verified"
+    )
+    return verified_count, len(tickets)
+
+
+def awaiting_confirmation(workspace: dict) -> bool:
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict) and implementation.get("awaiting_confirmation") is True:
+        return True
+    execution = execution_summary(workspace)
+    return bool(execution and execution.get("awaiting_confirmation") is True)
+
+
+def next_ready_ticket(workspace: dict) -> str | None:
+    execution = execution_summary(workspace)
+    if execution is None:
+        return None
+    next_id = execution.get("next")
+    if isinstance(next_id, str) and next_id:
+        return next_id
+    ready = execution.get("ready")
+    if isinstance(ready, list):
+        for item in ready:
+            if isinstance(item, str) and item:
+                return item
+    return None
+
+
+def has_failed_or_blocked_work(workspace: dict) -> bool:
+    if execution_tickets(workspace, "failed") or execution_tickets(workspace, "blocked"):
+        return True
+    if not uses_implementation(workspace):
+        return False
+    return any(
+        ticket_phase(ticket, workspace) in ("failed", "blocked")
+        for ticket in _tickets(workspace)
+    )
+
+
+def execution_counts(data: dict) -> dict[str, int]:
+    counts = {"developing": 0, "verifying": 0, "failed": 0, "blocked": 0, "retrying": 0}
+    workspaces = data.get("workspaces") if isinstance(data, dict) else None
+    if not isinstance(workspaces, list):
+        return counts
+    for workspace in workspaces:
+        if not isinstance(workspace, dict):
+            continue
+        for key in counts:
+            counts[key] += len(execution_tickets(workspace, key))
+    return counts
 
 
 def workspace_group(workspace: dict) -> str:
     status = str(workspace.get("status") or "")
     attention = workspace.get("attention")
+    attention_kind = (
+        str(attention.get("kind") or "attention")
+        if isinstance(attention, dict)
+        else None
+    )
     if status in ("invalid", "invalid-done"):
         return "Invalid"
-    if isinstance(attention, dict):
-        return (
-            "Awaiting approval" if attention.get("kind") == "approval" else "Needs attention"
-        )
-    if status == "in-progress":
+    if attention_kind is not None and attention_kind != "approval":
+        return "Needs attention"
+    if uses_implementation(workspace):
+        implementation = workspace.get("implementation")
+        assert isinstance(implementation, dict)
+        impl_status = str(implementation.get("status") or "unknown")
+        problems = implementation.get("problems")
+        if (
+            impl_status in ("failed", "blocked", "unknown")
+            or (isinstance(problems, list) and any(problems))
+            or has_failed_or_blocked_work(workspace)
+        ):
+            return "Needs attention"
+        if attention_kind == "approval" or awaiting_confirmation(workspace):
+            return "Awaiting approval"
+        if impl_status == "completed":
+            return "Done" if status == "done" else "In progress"
         return "In progress"
+    if attention_kind == "approval":
+        return "Awaiting approval"
     if status == "done":
         return "Done"
     return "In progress"
 
 
 def sidebar_workspaces(data: dict) -> list[dict]:
-    """Return workspaces in the priority-grouped order shown by the sidebar."""
+    """Return workspaces in the shared priority order used by sidebar and Portfolio."""
     return sorted(
         ordered_workspaces(data),
         key=lambda item: SIDEBAR_GROUP_ORDER.index(workspace_group(item)),
     )
+
+
+def priority_workspaces(data: dict) -> list[dict]:
+    return sidebar_workspaces(data)
 
 
 def ticket_counts(workspace: dict) -> dict[str, int]:
