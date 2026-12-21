@@ -167,7 +167,7 @@ def _simulate_t001(workspace: Path) -> str:
 
 def test_implement_plugin_loads_and_fixtures_pass_planning_checks() -> None:
     plugin = _plugin()
-    assert plugin.skill == "implement"
+    assert plugin.skill == "make-it"
     assert plugin.adapter == "headless"
     assert plugin.sandbox is False
     assert plugin.prepare is not None

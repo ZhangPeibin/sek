@@ -1,10 +1,10 @@
 ---
-name: implement
+name: make-it
 description: Implement approved task-definition tickets in dependency order with fresh agents, isolated worktree commits, and separate progress state.
 disable-model-invocation: true
 ---
 
-# Implement Workflow
+# Make It Workflow
 
 Implement an approved task-definition planning workspace by scheduling tickets
 in dependency order, coordinating fresh implementation and verification agents,

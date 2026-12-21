@@ -34,20 +34,20 @@ When the boundary is exceeded or discovered mid-way:
 1. Stop expanding the implementation.
 2. Explain the additional complexity, affected scope, and risks.
 3. Recommend the matching workflow:
-   - if an approved `.sek/planning/<slug>/` workspace already covers the request, recommend `implement`;
+   - if an approved `.sek/planning/<slug>/` workspace already covers the request, recommend `make-it`;
    - otherwise recommend switching to Task Definition.
 4. Preserve useful investigation findings.
 5. Leave the working tree and all unfinished edits exactly as they are. Do not revert, reset, checkout, stash, or delete them.
 6. Report the modified files for inspection.
-7. Wait for the user's decision. Do not start Task Definition or `implement` automatically.
+7. Wait for the user's decision. Do not start Task Definition or `make-it` automatically.
 
-## Working with Implement
+## Working with Make It
 
-`implement` executes an approved Task Definition planning workspace with fresh implementer and verifier agents, task worktrees, per-ticket commits, separate progress state in `metadata/implementation.json`, and a confirmation-gated implementation report.
+`make-it` executes an approved Task Definition planning workspace with fresh implementer and verifier agents, task worktrees, per-ticket commits, separate progress state in `metadata/implementation.json`, and a confirmation-gated implementation report.
 
-- Quick Change does not design or execute an approved planning workspace. If the request matches an approved workspace or one of its tickets, stop and recommend `implement`, then wait for the user's decision.
+- Quick Change does not design or execute an approved planning workspace. If the request matches an approved workspace or one of its tickets, stop and recommend `make-it`, then wait for the user's decision.
 - Quick Change does not create or edit planning artifacts under `.sek/planning/`, implementation state, or implementation reports.
-- If Quick Change discovers scope beyond its boundary and no approved workspace exists, recommend Task Definition to create one; if an approved workspace already exists, recommend `implement` to execute it.
+- If Quick Change discovers scope beyond its boundary and no approved workspace exists, recommend Task Definition to create one; if an approved workspace already exists, recommend `make-it` to execute it.
 
 ## Step 1: Understand
 

@@ -396,8 +396,8 @@ There is no `projects/` directory. Project rules live with the project.
   runs Understand, Implement, Verify, and Report without formal planning
   artifacts or stage approvals, keeps the shared Team, Technology, and Project
   rules, escalates to Task Definition when scope or risk exceeds its boundary,
-  and hands off approved planning workspaces to `implement`.
-- `implement` executes an approved task-definition planning workspace in
+  and hands off approved planning workspaces to `make-it`.
+- `make-it` executes an approved task-definition planning workspace in
   dependency order, using a task worktree, per-ticket commits, independent
   verification, separate implementation state, and a confirmation-gated
   report.
@@ -416,10 +416,10 @@ There is no `projects/` directory. Project rules live with the project.
   are released on every path.
 
 Each skill's `SKILL.md` states what it does. `task-definition`, `quick-change`,
-and `implement` are user-invoked: you start them by name. `task-definition`
+and `make-it` are user-invoked: you start them by name. `task-definition`
 writes its plan under `.sek/planning/`; `quick-change` applies the rules
 directly to small changes and escalates when the work outgrows the lightweight
-path; `quick-change` hands approved planning workspaces to `implement`, which
+path; `quick-change` hands approved planning workspaces to `make-it`, which
 executes a plan with separate worktree commits and progress state. The rules
 still constrain how the planned work is implemented.
 The planning benchmark under `benchmark/task-definition/` runs the Task

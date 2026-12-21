@@ -11,7 +11,7 @@ from conftest import Runner, git, write
 from test_task_definition_checks import build_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPLEMENT_SCRIPTS = ROOT / "skills" / "implement" / "scripts"
+IMPLEMENT_SCRIPTS = ROOT / "skills" / "make-it" / "scripts"
 TASK_SCRIPTS = ROOT / "skills" / "task-definition" / "scripts"
 for script_dir in (IMPLEMENT_SCRIPTS, TASK_SCRIPTS):
     if str(script_dir) not in sys.path:
@@ -57,9 +57,9 @@ def _ticket_text(ticket_id: str, blocked_by: str = "None — can start immediate
 def test_implement_skill_contract_and_install(
     cli: Runner, remote: Path, capsys
 ) -> None:
-    skill = ROOT / "skills" / "implement" / "SKILL.md"
+    skill = ROOT / "skills" / "make-it" / "SKILL.md"
     text = skill.read_text(encoding="utf-8")
-    assert "name: implement" in text
+    assert "name: make-it" in text
     assert "disable-model-invocation: true" in text
     for phrase in (
         "peibin-skills",
@@ -79,7 +79,7 @@ def test_implement_skill_contract_and_install(
         "passed/failed/not run",
     ):
         assert phrase in text
-    assert (ROOT / "skills" / "implement" / "workflow.yaml").is_file()
+    assert (ROOT / "skills" / "make-it" / "workflow.yaml").is_file()
     for name in (
         "implementation_state.py",
         "preflight.py",
@@ -90,22 +90,22 @@ def test_implement_skill_contract_and_install(
         assert (IMPLEMENT_SCRIPTS / name).is_file()
 
     source = remote.parent / "source"
-    for path in (ROOT / "skills" / "implement").rglob("*"):
+    for path in (ROOT / "skills" / "make-it").rglob("*"):
         if path.is_file() and "__pycache__" not in path.parts:
             relative = path.relative_to(ROOT).as_posix()
             write(source, relative, path.read_text(encoding="utf-8"))
     git(["add", "."], source)
-    git(["commit", "-m", "add implement skill"], source)
+    git(["commit", "-m", "add make-it skill"], source)
     git(["push", str(remote), "main"], source)
     cli.config(remote)
     assert cli.run("update") == 0
     assert cli.run("skills", "install", "--agent", "opencode") == 0
-    installed = cli.home / ".agents" / "skills" / "implement" / "SKILL.md"
+    installed = cli.home / ".agents" / "skills" / "make-it" / "SKILL.md"
     assert installed.is_file()
     assert (installed.parent / "scripts" / "preflight.py").is_file()
     capsys.readouterr()
     assert cli.run("skills", "list") == 0
-    assert "implement" in capsys.readouterr().out
+    assert "make-it" in capsys.readouterr().out
 
 
 def test_implementation_state_lifecycle_and_resume(tmp_path: Path) -> None:
