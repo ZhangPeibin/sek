@@ -446,6 +446,395 @@ def test_tui_feature_completion_flow_uses_implementation_phases() -> None:
     assert "1/2" in overview
 
 
+def _add_ticket(workspace: Path, ticket_id: str, blocked_by: tuple[str, ...] = ()) -> None:
+    if blocked_by:
+        blocked = "\n".join(f"- {blocker} — dependency" for blocker in blocked_by)
+    else:
+        blocked = "- none"
+    (workspace / "tickets" / f"{ticket_id}-task.md").write_text(
+        f"# {ticket_id} — Ticket {ticket_id}\n\n"
+        "**Parent Feature:** F001 Password login\n"
+        "**Spec:** `specs/F001-login.md`\n\n"
+        f"## Blocked by\n\n{blocked}\n\n"
+        "## Acceptance Criteria\n\n- [ ] Done.\n",
+        encoding="utf-8",
+    )
+
+
+def test_status_execution_summary_with_mixed_phases_and_dependencies(
+    tmp_path: Path,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    for ticket_id, blocked_by in (
+        ("T002", ()),
+        ("T003", ()),
+        ("T004", ()),
+        ("T005", ("T001",)),
+        ("T006", ("T999",)),
+        ("T007", ()),
+        ("T008", ()),
+        ("T009", ()),
+        ("T010", ("T011",)),
+        ("T011", ("T010",)),
+        ("T012", ("T003",)),
+    ):
+        _add_ticket(workspace, ticket_id, blocked_by)
+    started = "2026-12-22T10:00:00Z"
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "started_at": started,
+            "awaiting_confirmation": False,
+            "tickets": {
+                "T001": {
+                    "status": "verified",
+                    "attempts": 0,
+                    "commit": "aaa1111",
+                    "started_at": "2026-12-22T09:00:00Z",
+                    "finished_at": "2026-12-22T09:30:00Z",
+                },
+                "T002": {
+                    "status": "in-progress",
+                    "attempts": 1,
+                    "commit": "bbb2222",
+                    "note": "implementing",
+                    "started_at": "2026-12-22T10:00:00Z",
+                    "updated_at": "2026-12-22T10:10:00Z",
+                },
+                "T003": {
+                    "status": "verifying",
+                    "attempts": 1,
+                    "started_at": "2026-12-22T10:01:00Z",
+                    "verification_started_at": "2026-12-22T10:05:00Z",
+                    "updated_at": "2026-12-22T10:05:00Z",
+                },
+                "T004": {"status": "pending", "attempts": 1},
+                "T005": {"status": "pending", "attempts": 0},
+                "T006": {"status": "pending", "attempts": 0},
+                "T007": {
+                    "status": "failed",
+                    "attempts": 2,
+                    "commit": "ccc3333",
+                    "note": "tests fail",
+                    "finished_at": "2026-12-22T10:20:00Z",
+                },
+                "T008": {"status": "blocked", "attempts": 1, "note": "waiting"},
+                "T009": {"status": "pending", "attempts": 0},
+                "T010": {"status": "pending", "attempts": 0},
+                "T011": {"status": "pending", "attempts": 0},
+                "T012": {"status": "pending", "attempts": 0},
+            },
+            "events": [
+                {"type": "workspace_start", "timestamp": started},
+                {"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T002", "attempt": 1},
+                {"type": "verification_start", "timestamp": "2026-12-22T10:05:00Z", "ticket": "T003", "attempt": 1},
+            ],
+        },
+    )
+    item = workspace_status.workspace_status(workspace)
+    execution = item["execution"]
+
+    assert execution["started_at"] == started
+    assert execution["developing"] == [
+        {
+            "id": "T002",
+            "title": "Ticket T002",
+            "phase": "in-progress",
+            "attempts": 1,
+            "commit": "bbb2222",
+            "note": "implementing",
+            "started_at": "2026-12-22T10:00:00Z",
+            "updated_at": "2026-12-22T10:10:00Z",
+        }
+    ]
+    assert execution["verifying"] == [
+        {
+            "id": "T003",
+            "title": "Ticket T003",
+            "phase": "verifying",
+            "attempts": 1,
+            "started_at": "2026-12-22T10:01:00Z",
+            "verification_started_at": "2026-12-22T10:05:00Z",
+            "updated_at": "2026-12-22T10:05:00Z",
+        }
+    ]
+    assert execution["retrying"] == [
+        {"id": "T004", "title": "Ticket T004", "phase": "pending", "attempts": 1}
+    ]
+    assert execution["ready"] == ["T005", "T009"]
+    assert execution["next"] == "T005"
+    assert execution["failed"] == [
+        {
+            "id": "T007",
+            "title": "Ticket T007",
+            "phase": "failed",
+            "attempts": 2,
+            "commit": "ccc3333",
+            "note": "tests fail",
+            "finished_at": "2026-12-22T10:20:00Z",
+        }
+    ]
+    assert execution["blocked"] == [
+        {
+            "id": "T008",
+            "title": "Ticket T008",
+            "phase": "blocked",
+            "attempts": 1,
+            "note": "waiting",
+        }
+    ]
+    assert execution["awaiting_confirmation"] is False
+    assert execution["events"] == [
+        {"type": "workspace_start", "timestamp": started},
+        {"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T002", "attempt": 1},
+        {"type": "verification_start", "timestamp": "2026-12-22T10:05:00Z", "ticket": "T003", "attempt": 1},
+    ]
+    assert execution["recent_events"] == list(reversed(execution["events"]))
+
+    tickets = {entry["id"]: entry for entry in item["tickets"]}
+    assert tickets["T002"]["implementation_started_at"] == "2026-12-22T10:00:00Z"
+    assert tickets["T002"]["implementation_updated_at"] == "2026-12-22T10:10:00Z"
+    assert tickets["T003"]["implementation_verification_started_at"] == "2026-12-22T10:05:00Z"
+    assert tickets["T007"]["implementation_finished_at"] == "2026-12-22T10:20:00Z"
+    assert "implementation_started_at" not in tickets["T004"]
+    assert "implementation_finished_at" not in tickets["T005"]
+    # Existing planning fields stay intact.
+    assert tickets["T005"]["blocked_by"] == ["T001"]
+    assert tickets["T005"]["status"] == "pending"
+    assert item["implementation"]["verified"] == 1
+    assert item["implementation"]["total"] == 12
+
+
+def test_status_execution_summary_all_verified_and_awaiting_confirmation(
+    tmp_path: Path,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "started_at": "2026-12-22T10:00:00Z",
+            "awaiting_confirmation": True,
+            "tickets": {
+                "T001": {
+                    "status": "verified",
+                    "attempts": 1,
+                    "finished_at": "2026-12-22T10:30:00Z",
+                }
+            },
+        },
+    )
+    item = workspace_status.workspace_status(workspace)
+    execution = item["execution"]
+
+    assert execution["developing"] == []
+    assert execution["verifying"] == []
+    assert execution["retrying"] == []
+    assert execution["ready"] == []
+    assert execution["next"] is None
+    assert execution["failed"] == []
+    assert execution["blocked"] == []
+    assert execution["awaiting_confirmation"] is True
+    assert execution["events"] == []
+    assert execution["recent_events"] == []
+
+
+def test_status_execution_summary_legacy_state_has_no_invented_data(
+    tmp_path: Path,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    _add_ticket(workspace, "T002")
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "tickets": {
+                "T001": {"status": "verified", "attempts": 0},
+                "T002": {"status": "pending", "attempts": 0},
+            },
+        },
+    )
+    item = workspace_status.workspace_status(workspace)
+    execution = item["execution"]
+
+    assert execution["started_at"] is None
+    assert execution["awaiting_confirmation"] is False
+    assert execution["ready"] == ["T002"]
+    assert execution["next"] == "T002"
+    assert execution["events"] == []
+    assert execution["recent_events"] == []
+    assert execution["developing"] == []
+    assert execution["verifying"] == []
+    tickets = {entry["id"]: entry for entry in item["tickets"]}
+    for entry in tickets.values():
+        assert "implementation_started_at" not in entry
+        assert "implementation_verification_started_at" not in entry
+        assert "implementation_finished_at" not in entry
+        assert "implementation_updated_at" not in entry
+
+
+def test_status_execution_summary_omitted_for_malformed_state(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    _write_state(workspace, "{bad")
+    item = workspace_status.workspace_status(workspace)
+
+    assert "execution" not in item
+    assert item["status"] == "done"
+    assert item["implementation"]["status"] == "unknown"
+    assert item["implementation"]["problems"]
+    assert item["tickets"][0]["implementation"] == "unknown"
+
+
+def test_status_execution_summary_treats_invalid_optional_fields_as_absent(
+    tmp_path: Path,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "started_at": "not-a-timestamp",
+            "tickets": {
+                "T001": {
+                    "status": "pending",
+                    "attempts": 0,
+                    "started_at": "also-bad",
+                    "verification_started_at": 42,
+                    "finished_at": None,
+                    "updated_at": "2026-12-22T10:00:00Z",
+                }
+            },
+            "events": [
+                "not an object",
+                {"type": "ticket_start", "timestamp": "bad"},
+                {
+                    "type": "ticket_start",
+                    "timestamp": "2026-12-22T10:00:00Z",
+                    "ticket": 123,
+                    "attempt": -1,
+                    "commit": 9,
+                    "note": None,
+                },
+            ],
+        },
+    )
+    item = workspace_status.workspace_status(workspace)
+    execution = item["execution"]
+
+    assert item["implementation"]["problems"] == []
+    assert execution["started_at"] is None
+    assert execution["events"] == [{"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z"}]
+    assert item["tickets"][0]["implementation_updated_at"] == "2026-12-22T10:00:00Z"
+    assert "implementation_started_at" not in item["tickets"][0]
+    assert "implementation_verification_started_at" not in item["tickets"][0]
+    assert "implementation_finished_at" not in item["tickets"][0]
+
+
+def test_status_cli_json_and_text_include_execution_summary(
+    cli: Runner, capsys
+) -> None:
+    workspace = build_workspace(cli.project)
+    for ticket_id, blocked_by in (
+        ("T002", ()),
+        ("T003", ()),
+        ("T004", ()),
+        ("T005", ("T001",)),
+    ):
+        _add_ticket(workspace, ticket_id, blocked_by)
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "started_at": "2026-12-22T10:00:00Z",
+            "tickets": {
+                "T001": {"status": "verified", "attempts": 0},
+                "T002": {
+                    "status": "in-progress",
+                    "attempts": 1,
+                    "started_at": "2026-12-22T10:00:00Z",
+                    "updated_at": "2026-12-22T10:01:00Z",
+                },
+                "T003": {
+                    "status": "verifying",
+                    "attempts": 1,
+                    "verification_started_at": "2026-12-22T10:02:00Z",
+                },
+                "T004": {"status": "failed", "attempts": 1},
+                "T005": {"status": "blocked", "attempts": 0},
+            },
+            "events": [
+                {"type": "workspace_start", "timestamp": "2026-12-22T10:00:00Z"},
+                {"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T002", "attempt": 1},
+            ],
+        },
+    )
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    [item] = data["workspaces"]
+    execution = item["execution"]
+    assert execution["started_at"] == "2026-12-22T10:00:00Z"
+    assert [entry["id"] for entry in execution["developing"]] == ["T002"]
+    assert [entry["id"] for entry in execution["verifying"]] == ["T003"]
+    assert execution["retrying"] == []
+    assert execution["ready"] == []
+    assert execution["next"] is None
+    assert [entry["id"] for entry in execution["failed"]] == ["T004"]
+    assert [entry["id"] for entry in execution["blocked"]] == ["T005"]
+    assert execution["awaiting_confirmation"] is False
+    assert execution["recent_events"][0]["type"] == "ticket_start"
+    assert execution["events"][0]["type"] == "workspace_start"
+    assert item["implementation"]["verified"] == 1
+    assert item["tickets"][0]["status"] == "pending"
+
+    assert cli.run("status") == 0
+    out = capsys.readouterr().out
+    assert (
+        "  execution: started=2026-12-22T10:00:00Z developing=T002 "
+        "verifying=T003 next=none failed=T004 blocked=T005" in out
+    )
+    assert "implementation: in-progress verified=1/5" in out
+
+
+def test_status_text_shows_execution_line_only_for_implemented_workspaces(
+    cli: Runner, capsys, tmp_path: Path
+) -> None:
+    workspace = build_workspace(cli.project)
+    assert cli.run("status") == 0
+    out = capsys.readouterr().out
+    assert "execution:" not in out
+
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "tickets": {"T001": {"status": "verified", "attempts": 0}},
+        },
+    )
+    assert cli.run("status") == 0
+    out = capsys.readouterr().out
+    assert (
+        "  execution: started=unknown developing=none verifying=none "
+        "next=none failed=none blocked=none" in out
+    )
+
+    _write_state(workspace, "{bad")
+    assert cli.run("status") == 0
+    out = capsys.readouterr().out
+    assert "execution:" not in out
+    assert "implementation: unknown verified=0/1 problems:" in out
+
+    assert workspace_status.render_text(
+        workspace_status.collect(workspace.parent)
+    ).count("execution:") == 0
+
+
 def test_tui_feature_flow_shows_awaiting_confirmation(
     tmp_path: Path,
 ) -> None:

@@ -87,6 +87,12 @@ VERIFICATION_GLOBS = {
     "final-check": (),
 }
 REPORT_PATH = "reports/consistency-report.md"
+EXECUTION_TIMING_FIELDS = (
+    "started_at",
+    "verification_started_at",
+    "finished_at",
+    "updated_at",
+)
 
 
 def _matches(workspace: Path, patterns: tuple[str, ...]) -> list[Path]:
@@ -437,13 +443,126 @@ def _safe_text(value: object) -> str:
     )
 
 
+def _valid_timestamp(value: object) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _clean_timestamp(value: object) -> str | None:
+    if not _valid_timestamp(value):
+        return None
+    return _safe_text(str(value).strip())
+
+
+def _execution_events(raw_events: object) -> list[dict]:
+    if not isinstance(raw_events, list):
+        return []
+    events: list[dict] = []
+    for raw in raw_events:
+        if not isinstance(raw, dict):
+            continue
+        event_type = raw.get("type")
+        timestamp = _clean_timestamp(raw.get("timestamp"))
+        if not isinstance(event_type, str) or not event_type.strip() or timestamp is None:
+            continue
+        event: dict = {"type": _safe_text(event_type.strip()), "timestamp": timestamp}
+        ticket = raw.get("ticket")
+        if isinstance(ticket, str) and ticket.strip():
+            event["ticket"] = _safe_text(ticket.strip())
+        attempt = raw.get("attempt")
+        if isinstance(attempt, int) and not isinstance(attempt, bool) and attempt >= 0:
+            event["attempt"] = attempt
+        for key in ("commit", "note"):
+            value = raw.get(key)
+            if isinstance(value, str) and value.strip():
+                event[key] = _safe_text(value.strip())
+        events.append(event)
+    return events
+
+
+def _execution_entry(ticket: dict, detail: dict) -> dict:
+    entry: dict = {
+        "id": str(ticket.get("id") or ""),
+        "title": str(ticket.get("title") or ""),
+        "phase": str(detail.get("status") or "pending"),
+        "attempts": int(detail.get("attempts", 0)),
+    }
+    for key in ("commit", "note"):
+        if detail.get(key):
+            entry[key] = detail[key]
+    for field in EXECUTION_TIMING_FIELDS:
+        if detail.get(field):
+            entry[field] = detail[field]
+    return entry
+
+
+def _execution(
+    data: dict,
+    details: dict[str, dict],
+    ticket_entries: list[dict],
+) -> dict:
+    verified_ids = {
+        str(ticket.get("id") or "")
+        for ticket in ticket_entries
+        if details.get(str(ticket.get("id") or ""), {}).get("status") == "verified"
+    }
+    developing: list[dict] = []
+    verifying: list[dict] = []
+    retrying: list[dict] = []
+    failed: list[dict] = []
+    blocked: list[dict] = []
+    ready: list[str] = []
+    for ticket in sorted(
+        ticket_entries, key=lambda item: str(item.get("id") or "")
+    ):
+        ticket_id = str(ticket.get("id") or "")
+        detail = details.get(ticket_id, {"status": "pending"})
+        entry = _execution_entry(ticket, detail)
+        phase = entry["phase"]
+        if phase == "in-progress":
+            developing.append(entry)
+        elif phase == "verifying":
+            verifying.append(entry)
+        elif phase == "failed":
+            failed.append(entry)
+        elif phase == "blocked":
+            blocked.append(entry)
+        elif phase == "pending":
+            if entry["attempts"] > 0:
+                retrying.append(entry)
+            elif all(
+                blocker in verified_ids
+                for blocker in ticket.get("blocked_by") or []
+            ):
+                ready.append(ticket_id)
+    events = _execution_events(data.get("events"))
+    return {
+        "started_at": _clean_timestamp(data.get("started_at")),
+        "developing": developing,
+        "verifying": verifying,
+        "retrying": retrying,
+        "ready": ready,
+        "next": ready[0] if ready else None,
+        "failed": failed,
+        "blocked": blocked,
+        "awaiting_confirmation": data.get("awaiting_confirmation") is True,
+        "recent_events": list(reversed(events)),
+        "events": events,
+    }
+
+
 def _implementation(
     workspace: Path,
     ticket_entries: list[dict],
-) -> tuple[dict | None, dict[str, dict]]:
+) -> tuple[dict | None, dict[str, dict], dict | None]:
     path = workspace / "metadata" / "implementation.json"
     if not path.is_file():
-        return None, {}
+        return None, {}, None
     ticket_ids = [str(item.get("id") or "") for item in ticket_entries]
     problems: list[str] = []
     data: object = None
@@ -483,6 +602,10 @@ def _implementation(
         note = raw_entry.get("note")
         if isinstance(note, str) and note.strip():
             detail["note"] = _safe_text(note.strip())
+        for field in EXECUTION_TIMING_FIELDS:
+            timestamp = _clean_timestamp(raw_entry.get(field))
+            if timestamp is not None:
+                detail[field] = timestamp
         details[ticket_id] = detail
     if problems:
         return (
@@ -497,6 +620,7 @@ def _implementation(
                 ticket_id: {"status": "unknown"}
                 for ticket_id in ticket_ids
             },
+            None,
         )
     phases = {
         ticket_id: str(details[ticket_id]["status"])
@@ -512,6 +636,7 @@ def _implementation(
             "awaiting_confirmation": data.get("awaiting_confirmation") is True,
         },
         details,
+        data,
     )
 
 
@@ -634,7 +759,10 @@ def workspace_status(workspace: Path) -> dict:
     brief = read(workspace / "requirement-brief.md")
     published = _published(workspace)
     features, ticket_entries = _hierarchy(workspace, published)
-    implementation, details = _implementation(workspace, ticket_entries)
+    implementation, details, implementation_data = _implementation(
+        workspace, ticket_entries
+    )
+    execution = None
     if implementation is not None:
         for ticket in ticket_entries:
             detail = details.get(ticket["id"], {})
@@ -645,6 +773,11 @@ def workspace_status(workspace: Path) -> dict:
                 ticket["implementation_attempts"] = detail["attempts"]
             if detail.get("note"):
                 ticket["implementation_note"] = detail["note"]
+            for field in EXECUTION_TIMING_FIELDS:
+                if detail.get(field):
+                    ticket[f"implementation_{field}"] = detail[field]
+        if implementation_data is not None:
+            execution = _execution(implementation_data, details, ticket_entries)
     result = {
         "slug": workspace.name,
         "title": _title(brief),
@@ -663,6 +796,8 @@ def workspace_status(workspace: Path) -> dict:
     }
     if implementation is not None:
         result["implementation"] = implementation
+    if execution is not None:
+        result["execution"] = execution
     return result
 
 
@@ -673,6 +808,24 @@ def collect(planning_dir: Path) -> dict:
         if path.is_dir()
     ]
     return {"schema": SCHEMA, "summary": _summary(workspaces), "workspaces": workspaces}
+
+
+def _execution_line(execution: dict) -> str:
+    def ids(key: str) -> str:
+        values = [
+            str(entry.get("id") or "")
+            for entry in execution.get(key) or []
+            if isinstance(entry, dict) and entry.get("id")
+        ]
+        return ",".join(values) or "none"
+
+    started = _safe_text(execution.get("started_at") or "unknown")
+    next_id = _safe_text(execution.get("next") or "none")
+    return (
+        f"  execution: started={started} developing={ids('developing')}"
+        f" verifying={ids('verifying')} next={next_id}"
+        f" failed={ids('failed')} blocked={ids('blocked')}"
+    )
 
 
 def render_text(data: dict) -> str:
@@ -704,6 +857,9 @@ def render_text(data: dict) -> str:
                     _safe_text(problem) for problem in problems
                 )
             lines.append(line)
+        execution = item.get("execution")
+        if isinstance(execution, dict):
+            lines.append(_execution_line(execution))
         published = item.get("published") or {}
         issues = published.get("issues") or []
         if issues:

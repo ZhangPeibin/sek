@@ -69,9 +69,116 @@ def _sanitize(value: object) -> str:
     )
 
 
+EXECUTION_LIST_KEYS = ("developing", "verifying", "retrying", "failed", "blocked")
+EXECUTION_TICKET_OPTIONAL_STRINGS = (
+    "commit",
+    "note",
+    "started_at",
+    "verification_started_at",
+    "finished_at",
+    "updated_at",
+)
+TICKET_TIMING_KEYS = (
+    "implementation_started_at",
+    "implementation_verification_started_at",
+    "implementation_finished_at",
+    "implementation_updated_at",
+)
+
+
+def _validate_event(event: object) -> None:
+    if (
+        not isinstance(event, dict)
+        or not isinstance(event.get("type"), str)
+        or not isinstance(event.get("timestamp"), str)
+    ):
+        raise SekError(
+            3, "invalid workspace status output: malformed execution event"
+        )
+    for key in ("ticket", "commit", "note"):
+        if event.get(key) is not None and not isinstance(event.get(key), str):
+            raise SekError(
+                3, f"invalid workspace status output: execution event {key} must be a string"
+            )
+    attempt = event.get("attempt")
+    if attempt is not None and not _is_int(attempt):
+        raise SekError(
+            3, "invalid workspace status output: execution event attempt must be an integer"
+        )
+
+
+def _validate_execution_ticket(entry: object) -> None:
+    if (
+        not isinstance(entry, dict)
+        or not isinstance(entry.get("id"), str)
+        or not isinstance(entry.get("title"), str)
+        or not isinstance(entry.get("phase"), str)
+        or not _is_int(entry.get("attempts"))
+    ):
+        raise SekError(
+            3, "invalid workspace status output: malformed execution ticket entry"
+        )
+    for key in EXECUTION_TICKET_OPTIONAL_STRINGS:
+        value = entry.get(key)
+        if value is not None and not isinstance(value, str):
+            raise SekError(
+                3,
+                f"invalid workspace status output: execution ticket {key} must be a string",
+            )
+
+
+def _validate_execution(item: dict) -> None:
+    execution = item.get("execution")
+    if execution is None:
+        return
+    if not isinstance(execution, dict):
+        raise SekError(
+            3, "invalid workspace status output: execution must be an object"
+        )
+    started_at = execution.get("started_at")
+    if started_at is not None and not isinstance(started_at, str):
+        raise SekError(
+            3, "invalid workspace status output: execution.started_at must be a string or null"
+        )
+    next_id = execution.get("next")
+    if next_id is not None and not isinstance(next_id, str):
+        raise SekError(
+            3, "invalid workspace status output: execution.next must be a string or null"
+        )
+    if not isinstance(execution.get("awaiting_confirmation"), bool):
+        raise SekError(
+            3,
+            "invalid workspace status output: execution.awaiting_confirmation must be a boolean",
+        )
+    for key in EXECUTION_LIST_KEYS:
+        entries = execution.get(key)
+        if not isinstance(entries, list):
+            raise SekError(
+                3, f"invalid workspace status output: execution.{key} must be a list"
+            )
+        for entry in entries:
+            _validate_execution_ticket(entry)
+    ready = execution.get("ready")
+    if not isinstance(ready, list) or any(
+        not isinstance(ticket, str) for ticket in ready
+    ):
+        raise SekError(
+            3, "invalid workspace status output: execution.ready must be a list of ticket ids"
+        )
+    for key in ("recent_events", "events"):
+        events = execution.get(key)
+        if not isinstance(events, list):
+            raise SekError(
+                3, f"invalid workspace status output: execution.{key} must be a list"
+            )
+        for event in events:
+            _validate_event(event)
+
+
 def _validate_implementation(item: dict) -> None:
     implementation = item.get("implementation")
     if implementation is None:
+        _validate_execution(item)
         return
     if not isinstance(implementation, dict):
         raise SekError(
@@ -96,6 +203,7 @@ def _validate_implementation(item: dict) -> None:
             3,
             "invalid workspace status output: implementation.problems must be a list of strings",
         )
+    _validate_execution(item)
 
 
 def _validate_hierarchy(item: dict) -> None:
@@ -136,6 +244,10 @@ def _validate_hierarchy(item: dict) -> None:
             or (
                 ticket.get("implementation") is not None
                 and not isinstance(ticket.get("implementation"), str)
+            )
+            or any(
+                ticket.get(key) is not None and not isinstance(ticket.get(key), str)
+                for key in TICKET_TIMING_KEYS
             )
         ):
             raise SekError(
@@ -232,6 +344,24 @@ def collect(project: Path) -> dict:
     }
 
 
+def _execution_line(execution: dict) -> str:
+    def ids(key: str) -> str:
+        values = [
+            _sanitize(entry.get("id"))
+            for entry in execution.get(key) or []
+            if isinstance(entry, dict) and entry.get("id")
+        ]
+        return ",".join(values) or "none"
+
+    started = _sanitize(execution.get("started_at") or "unknown")
+    next_id = _sanitize(execution.get("next") or "none")
+    return (
+        f"  execution: started={started} developing={ids('developing')}"
+        f" verifying={ids('verifying')} next={next_id}"
+        f" failed={ids('failed')} blocked={ids('blocked')}"
+    )
+
+
 def render_text(data: dict) -> str:
     workspaces = data["workspaces"]
     if not workspaces:
@@ -272,6 +402,9 @@ def render_text(data: dict) -> str:
             if problems:
                 line += " problems: " + "; ".join(_sanitize(problem) for problem in problems)
             lines.append(line)
+        execution = item.get("execution")
+        if isinstance(execution, dict):
+            lines.append(_execution_line(execution))
         published = item.get("published") or {}
         issues = published.get("issues") or []
         if issues:

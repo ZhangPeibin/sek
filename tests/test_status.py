@@ -152,6 +152,111 @@ def test_status_rejects_missing_summary_or_hierarchy(
     assert "features and tickets" in capsys.readouterr().err
 
 
+def _script_with_workspace(tmp_path: Path, workspace: dict) -> str:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    summary = {
+        "workspaces": 1,
+        "by_status": {"done": 1, "invalid-done": 0, "in-progress": 0, "invalid": 0},
+        "attention": 0,
+        "features": 0,
+        "tickets": 0,
+        "published_issues": 0,
+    }
+    (scripts / "workspace_status.py").write_text(
+        "import json\n"
+        f"print(json.dumps({{'schema': 1, 'summary': {summary!r}, "
+        f"'workspaces': [{workspace!r}]}}))\n",
+        encoding="utf-8",
+    )
+    return str(scripts)
+
+
+def test_status_accepts_execution_summary(
+    cli: Runner, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    build_workspace(cli.project)
+    entry = {
+        "id": "T001",
+        "title": "Login",
+        "phase": "in-progress",
+        "attempts": 1,
+        "commit": "abc1234",
+        "note": "working",
+        "started_at": "2026-12-22T10:00:00Z",
+        "updated_at": "2026-12-22T10:01:00Z",
+    }
+    workspace = {
+        "slug": "login",
+        "features": [],
+        "tickets": [],
+        "implementation": {
+            "status": "in-progress",
+            "verified": 0,
+            "total": 1,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        "execution": {
+            "started_at": "2026-12-22T10:00:00Z",
+            "developing": [entry],
+            "verifying": [],
+            "retrying": [],
+            "ready": ["T002"],
+            "next": "T002",
+            "failed": [],
+            "blocked": [],
+            "awaiting_confirmation": False,
+            "recent_events": [
+                {"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T001"}
+            ],
+            "events": [
+                {"type": "ticket_start", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T001"}
+            ],
+        },
+    }
+    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", _script_with_workspace(tmp_path, workspace))
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["workspaces"][0]["execution"]["next"] == "T002"
+
+
+def test_status_rejects_malformed_execution_summary(
+    cli: Runner, tmp_path: Path, monkeypatch, capsys
+) -> None:
+    build_workspace(cli.project)
+    workspace = {
+        "slug": "login",
+        "features": [],
+        "tickets": [],
+        "implementation": {
+            "status": "in-progress",
+            "verified": 0,
+            "total": 0,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        "execution": {
+            "started_at": None,
+            "developing": [],
+            "verifying": [],
+            "retrying": [],
+            "ready": [],
+            "next": None,
+            "failed": [],
+            "blocked": [],
+            "awaiting_confirmation": False,
+            "recent_events": [],
+            "events": "not a list",
+        },
+    }
+    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", _script_with_workspace(tmp_path, workspace))
+    assert cli.run("status", "--json") == 3
+    err = capsys.readouterr().err
+    assert "invalid workspace status output" in err
+    assert "Traceback" not in err
+
+
 def test_status_surfaces_failed_script(cli: Runner, tmp_path: Path, monkeypatch, capsys) -> None:
     build_workspace(cli.project)
     scripts = tmp_path / "scripts"
