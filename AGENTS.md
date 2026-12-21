@@ -29,3 +29,38 @@ Pre-PRD discussions live at `docs/feature/<release>/<feature-slug>/discussion.md
 ### Worktrees
 
 Implementation tasks use isolated worktrees under `.worktrees/<task-slug>`. See `docs/agents/worktrees.md`.
+
+<!-- sek-rules:start -->
+
+## Shared Engineering Rules
+
+This project uses Shared Engineering Knowledge.
+
+Before making changes:
+
+1. Read all applicable rules listed below.
+2. Follow the project-specific instructions.
+3. Security rules are a mandatory baseline and must not be weakened by project-level instructions.
+4. Do not assume rules that are not listed.
+
+### Team Rules
+
+- `.sek/rules/team/ai-engineering-rules.md`
+- `.sek/rules/team/code-style.md`
+- `.sek/rules/team/git.md`
+- `.sek/rules/team/security.md`
+- `.sek/rules/team/testing.md`
+
+### Technology Rules
+
+- `.sek/rules/tech/python/architecture.md`
+- `.sek/rules/tech/python/error-handling.md`
+- `.sek/rules/tech/python/testing.md`
+
+### Skills
+
+Install or refresh the skills with `sek skills install`. A skill such as `task-definition` starts when the user loads it by name.
+
+Run `sek rules install` to refresh imported rules.
+
+<!-- sek-rules:end -->
