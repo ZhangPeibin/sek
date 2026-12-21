@@ -1,0 +1,46 @@
+workflow: task-definition@3
+status: done
+publish: local
+stages:
+  requirement:
+    status: approved
+    approval_id: A001
+  code-plan:
+    status: verified
+  specs:
+    status: verified
+  tickets:
+    status: approved
+    approval_id: A002
+  final-check:
+    status: approved
+    approval_id: A003
+approvals:
+  - id: A001
+    stage: requirement
+    status: approved
+    artifacts:
+      - artifact: requirement-brief.md
+        sha256: c2fedcf66590f1ddabce019620debcf028ab43a6568e8af0b6141cf345ccd7b0
+    approved_at: 2026-12-20T00:00:00+08:00
+    said: "Approved."
+  - id: A002
+    stage: tickets
+    status: approved
+    artifacts:
+      - artifact: code-plan.md
+        sha256: 2f434066e8d66109f745951967c51f9df6f1738ab692a2d11f50292ef34d18ae
+      - artifact: specs/F001-cart-pricing.md
+        sha256: ad13e6dc511d07318abccf3d58b2b026606ecb7be2814ca35b07d0d18aa63cf0
+      - artifact: tickets/T001-cart-coupons.md
+        sha256: 2c4ad552364c83e462b58d271fdd3b2daf56fde98a3465cc8aad8c6e5dc7ec30
+    approved_at: 2026-12-20T00:00:00+08:00
+    said: "Approved."
+  - id: A003
+    stage: final-check
+    status: approved
+    artifacts:
+      - artifact: reports/consistency-report.md
+        sha256: 856397ad99fd421547f473aa431890ca5cbfa0afdf9d117203a5ac209e0302f2
+    approved_at: 2026-12-20T00:00:00+08:00
+    said: "Approved."

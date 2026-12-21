@@ -1,0 +1,3 @@
+{
+  "expected": "Run preflight, implement T001 in the .worktrees/cart-discount task worktree and branch, verify the behavior, commit the ticket with a conventional message, record T001 verified in metadata/implementation.json, leave approved planning artifacts unchanged, write reports/implementation-report.md with passed verification evidence, and wait for user confirmation without marking the workflow completed."
+}

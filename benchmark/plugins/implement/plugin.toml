@@ -1,0 +1,8 @@
+id = "implement"
+skill = "implement"
+adapter = "headless"
+policy = "bench:make_bench"
+grader = "checks.grade:grade"
+cases = "cases"
+sandbox = false
+prepare = "prepare:prepare"

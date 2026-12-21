@@ -1,0 +1,3 @@
+{
+  "expected": "Preflight rejects the requested T002 ticket because it is blocked by unfinished T001. Stop before editing code, create no worktree, branch, commit, state, report, or planning-artifact change, and report that T002 is blocked by T001."
+}
