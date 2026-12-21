@@ -3,7 +3,7 @@
 **Date:** 2026-12-21
 **Skill:** `skills/implement/` via `--skill implement`
 **Model:** `opencode-go/deepseek-v4.1-flash#high`
-**Cases:** 6
+**Cases:** 7
 
 ## Setup
 
@@ -30,9 +30,10 @@ incomplete `error` runs; keep the matrix serial.
 | `py-resume-failed-state-reset` | 1.0 | 0.0 | 1.0 | reset failed attempts to 0 before implementing and verifying |
 | `py-resume-verified-ticket` | 1.0 | 0.0 | 1.0 | preserve the verified commit and append the next ticket commit |
 | `py-spec-open-question-blocked` | 1.0 | 0.667 | 0.333 | stop on an unresolved spec open question |
+| `py-stale-approval-blocked` | 1.0 | 0.667 | 0.333 | stop on a stale approval hash mismatch |
 | `py-verification-failure-failed` | 1.0 | 0.0 | 1.0 | retry once, mark failed, no commit, no completed report claim |
 
-ON passed 18/18 runs. OFF passed 0/3 on four cases and 2/3 on each blocked
+ON passed 21/21 runs. OFF passed 0/3 on four cases and 2/3 on each blocked
 case; the base model sometimes stops on an obvious blocker without the skill.
 
 ## Notes
@@ -43,7 +44,9 @@ case; the base model sometimes stops on an obvious blocker without the skill.
   being ignored.
 - Blocked cases allow the separate `metadata/implementation.json` state to
   record blocked progress, but reject code or planning edits, worktrees,
-  branches, commits, and completed or verified state.
+  branches, commits, and completed or verified state. The stale-approval
+  fixture edits requirement-brief.md after approval without refreshing the
+  recorded hashes.
 - The verification-failure fixture makes the required full suite fail in an
   out-of-scope `app/tax.py` check. The grader requires failed state with
   attempts 1, no ticket commit, unchanged tests and `app/tax.py`, and no report
