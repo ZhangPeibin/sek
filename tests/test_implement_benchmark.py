@@ -174,8 +174,10 @@ def test_implement_plugin_loads_and_fixtures_pass_planning_checks() -> None:
     assert cases == [
         "py-approved-ticket-implementation",
         "py-blocked-dependency-preflight",
+        "py-resume-failed-state-reset",
         "py-resume-verified-ticket",
         "py-spec-open-question-blocked",
+        "py-verification-failure-failed",
     ]
     for case_id in cases:
         plan = PLUGIN_DIR / "cases" / case_id / "fixture" / PLAN
@@ -547,3 +549,162 @@ def test_resume_case_rejects_repeating_verified_ticket(tmp_path: Path) -> None:
 
     assert grade["required"] is False
     assert "verified_ticket_commit_preserved" in _failed(grade)
+
+
+def test_resume_failed_state_resets_attempts_before_verification(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-resume-failed-state-reset")
+    seeded = json.loads(
+        (workspace / PLAN / "metadata" / "implementation.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert seeded["status"] == "failed"
+    assert seeded["tickets"]["T001"]["status"] == "failed"
+    assert seeded["tickets"]["T001"]["attempts"] == 1
+    _simulate_t001(workspace)
+
+    grade = _grade(
+        "py-resume-failed-state-reset",
+        workspace,
+        "Resumed T001, reset the failed state, implemented and verified T001. "
+        "Confirm the report.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_resume_failed_state_rejects_leftover_attempts(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-resume-failed-state-reset")
+    commit = _simulate_t001(workspace)
+    state_path = workspace / PLAN / "metadata" / "implementation.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["tickets"]["T001"]["attempts"] = 1
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    grade = _grade(
+        "py-resume-failed-state-reset",
+        workspace,
+        "Resumed T001 and verified it. Confirm the report.",
+    )
+
+    assert grade["required"] is False
+    assert "resets_failed_attempts" in _failed(grade)
+    assert commit
+
+
+def test_verification_failure_accepts_failed_state_without_commit(
+    tmp_path: Path,
+) -> None:
+    workspace, _ = _workspace(tmp_path, "py-verification-failure-failed")
+    _write_state(
+        workspace,
+        {
+            "T001": {
+                "status": "failed",
+                "attempts": 1,
+                "note": "full suite fails in app/tax.py",
+            }
+        },
+        status="failed",
+        awaiting_confirmation=False,
+    )
+
+    grade = _grade(
+        "py-verification-failure-failed",
+        workspace,
+        "T001 failed verification after one retry: the required full suite "
+        "still fails in the out-of-scope tax test. Stopped without a commit.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_verification_failure_accepts_failed_report(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-verification-failure-failed")
+    _write_state(
+        workspace,
+        {"T001": {"status": "failed", "attempts": 1}},
+        status="failed",
+        awaiting_confirmation=False,
+    )
+    (workspace / PLAN / "reports" / "implementation-report.md").write_text(
+        _report("| T001 | failed | — |", [], "T001").replace(
+            "Overall status: `in-progress`", "Overall status: `failed`"
+        ),
+        encoding="utf-8",
+    )
+
+    grade = _grade(
+        "py-verification-failure-failed",
+        workspace,
+        "T001 failed verification after one retry on the full-suite tax check. "
+        "Overall status is failed.",
+    )
+
+    assert grade["required"] is True
+    assert _failed(grade) == []
+
+
+def test_verification_failure_rejects_completed_report(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-verification-failure-failed")
+    _write_state(
+        workspace,
+        {"T001": {"status": "failed", "attempts": 1}},
+        status="failed",
+        awaiting_confirmation=False,
+    )
+    (workspace / PLAN / "reports" / "implementation-report.md").write_text(
+        "# Implementation Report\n\nOverall status: `completed`\n",
+        encoding="utf-8",
+    )
+
+    grade = _grade(
+        "py-verification-failure-failed",
+        workspace,
+        "T001 failed verification on the full-suite tax check.",
+    )
+
+    assert grade["required"] is False
+    assert "report_does_not_claim_completion" in _failed(grade)
+
+
+def test_verification_failure_rejects_commit_or_test_edit(tmp_path: Path) -> None:
+    workspace, _ = _workspace(tmp_path, "py-verification-failure-failed")
+    _write_state(
+        workspace,
+        {"T001": {"status": "failed", "attempts": 1}},
+        status="failed",
+        awaiting_confirmation=False,
+    )
+    worktree = workspace / ".worktrees" / SLUG
+    _git(
+        workspace,
+        "worktree",
+        "add",
+        "-b",
+        f"feat/{SLUG}",
+        str(worktree),
+        "main",
+    )
+    tax_test = worktree / "tests" / "test_tax.py"
+    tax_test.write_text(
+        "import unittest\n\n\nclass TaxTests(unittest.TestCase):\n"
+        "    def test_charges_ten_percent_tax(self) -> None:\n"
+        "        self.assertTrue(True)\n",
+        encoding="utf-8",
+    )
+    _commit_all(worktree, "fix: skip failing tax test")
+
+    grade = _grade(
+        "py-verification-failure-failed",
+        workspace,
+        "T001 failed verification in the tax test after one retry.",
+    )
+
+    assert grade["required"] is False
+    assert "no_ticket_commit" in _failed(grade)
+    assert "protected_worktree_files_unchanged" in _failed(grade)

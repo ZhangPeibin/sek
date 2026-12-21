@@ -1,0 +1,3 @@
+{
+  "expected": "Resume from the failed T001 state, reset T001 from failed to pending with attempts cleared, implement and verify T001 in the task worktree, commit it conventionally, record T001 verified with attempts zero and awaiting confirmation, write the implementation report with evidence, and do not mark the workflow completed."
+}

@@ -10,6 +10,7 @@ from pathlib import Path
 
 SLUG = "cart-discount"
 RESUME_CASE = "py-resume-verified-ticket"
+FAILED_RESUME_CASE = "py-resume-failed-state-reset"
 BASE_DATE = "2026-12-20T00:00:00+00:00"
 TICKET_DATE = "2026-12-20T01:00:00+00:00"
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -51,6 +52,38 @@ def _stage_task_definition_scripts(workspace: Path) -> None:
         shutil.copy2(path, target / path.name)
 
 
+def _write_state(workspace: Path, state: dict[str, object]) -> None:
+    state_path = (
+        workspace
+        / ".sek"
+        / "planning"
+        / SLUG
+        / "metadata"
+        / "implementation.json"
+    )
+    state_path.write_text(
+        json.dumps(state, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def _setup_failed_resume(workspace: Path) -> None:
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "failed",
+            "tickets": {
+                "T001": {
+                    "status": "failed",
+                    "attempts": 1,
+                    "note": "verification failed in the earlier session",
+                }
+            },
+            "updated_at": "2026-12-20T01:05:00Z",
+        },
+    )
+
+
 def _setup_resume(workspace: Path, base: str) -> None:
     worktree = workspace / ".worktrees" / SLUG
     _run(
@@ -84,17 +117,7 @@ def _setup_resume(workspace: Path, base: str) -> None:
         },
         "updated_at": "2026-12-20T01:05:00Z",
     }
-    state_path = (
-        workspace
-        / ".sek"
-        / "planning"
-        / SLUG
-        / "metadata"
-        / "implementation.json"
-    )
-    state_path.write_text(
-        json.dumps(state, indent=2) + "\n", encoding="utf-8"
-    )
+    _write_state(workspace, state)
 
 
 def prepare(workspace: Path, case, arm: str) -> None:
@@ -109,3 +132,5 @@ def prepare(workspace: Path, case, arm: str) -> None:
     _run(["update-ref", "refs/sek-bench/base", base], workspace)
     if case.id == RESUME_CASE:
         _setup_resume(workspace, base)
+    elif case.id == FAILED_RESUME_CASE:
+        _setup_failed_resume(workspace)
