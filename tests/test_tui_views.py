@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sek.tui import app, metrics, render, state
 from sek.tui.state import Session
+
+NOW = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def ticket(
@@ -94,6 +97,119 @@ def text(lines: list[list[render.Span]]) -> str:
     return render.plain_text(lines)
 
 
+def execution_entry(ticket_id: str, phase: str, **overrides) -> dict:
+    data = {
+        "id": ticket_id,
+        "title": f"Ticket {ticket_id}",
+        "phase": phase,
+        "attempts": 0,
+    }
+    data.update(overrides)
+    return data
+
+
+def run_workspace(*, ticket_overrides: dict | None = None) -> dict:
+    tickets = {
+        "T001": ticket("T001", status="in-progress", title="Developing ticket"),
+        "T002": ticket("T002", status="in-progress", title="Verifying ticket"),
+        "T003": ticket("T003", status="pending", title="Next ready ticket"),
+        "T004": ticket("T004", status="pending", title="Later ready ticket"),
+        "T005": ticket(
+            "T005",
+            status="pending",
+            title="Waiting ticket",
+            blocked_by=["T002"],
+        ),
+        "T006": ticket("T006", status="pending", title="Retry ticket"),
+        "T007": ticket("T007", status="pending", title="Failed ticket"),
+        "T008": ticket("T008", status="pending", title="Blocked ticket"),
+        "T009": ticket("T009", status="done", title="Verified ticket"),
+    }
+    for ticket_id, ticket_data in tickets.items():
+        if ticket_id == "T009":
+            ticket_data["implementation"] = "verified"
+        elif ticket_id == "T001":
+            ticket_data["implementation"] = "in-progress"
+        elif ticket_id == "T002":
+            ticket_data["implementation"] = "verifying"
+        elif ticket_id == "T007":
+            ticket_data["implementation"] = "failed"
+        elif ticket_id == "T008":
+            ticket_data["implementation"] = "blocked"
+        else:
+            ticket_data["implementation"] = "pending"
+    if ticket_overrides:
+        tickets.update(ticket_overrides)
+    execution = {
+        "started_at": "2026-12-22T11:00:00Z",
+        "developing": [
+            execution_entry(
+                "T001",
+                "in-progress",
+                attempts=2,
+                commit="abcdef123456",
+                started_at="2026-12-22T11:30:00Z",
+            )
+        ],
+        "verifying": [
+            execution_entry(
+                "T002",
+                "verifying",
+                attempts=1,
+                verification_started_at="2026-12-22T11:50:00Z",
+            )
+        ],
+        "retrying": [
+            execution_entry("T006", "pending", attempts=1),
+        ],
+        "ready": ["T003", "T004"],
+        "next": "T003",
+        "failed": [
+            execution_entry(
+                "T007",
+                "failed",
+                attempts=2,
+                commit="deadbeefcafe",
+            )
+        ],
+        "blocked": [execution_entry("T008", "blocked", attempts=1)],
+        "awaiting_confirmation": False,
+        "recent_events": [],
+        "events": [],
+    }
+    return workspace(
+        "run",
+        title="Run requirement",
+        implementation={
+            "status": "in-progress",
+            "verified": 1,
+            "total": 9,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        execution=execution,
+        features=[],
+        tickets=list(tickets.values()),
+    )
+
+
+def lane_text_segments(lines: list[list[render.Span]], labels: list[str]) -> dict[str, str]:
+    rendered = [render.plain_text([line]) for line in lines]
+    positions: dict[str, int] = {}
+    for label in labels:
+        positions[label] = next(
+            index
+            for index, line in enumerate(rendered)
+            if line.strip().startswith("╭─") and label in line
+        )
+    ordered = sorted(positions.items(), key=lambda item: item[1])
+    segments: dict[str, str] = {}
+    for index, (label, start) in enumerate(ordered):
+        end = ordered[index + 1][1] if index + 1 < len(ordered) else len(rendered)
+        segments[label] = "\n".join(rendered[start:end])
+    return segments
+
+
 def test_metrics_stage_and_overall_progress() -> None:
     ws = workspace()
     assert metrics.stage_counts(ws) == (3, 5)
@@ -105,27 +221,31 @@ def test_metrics_stage_and_overall_progress() -> None:
     assert metrics.overall_percent({}) == 0
 
 
-def test_metrics_ticket_counts_acceptance_and_columns() -> None:
+def test_metrics_ticket_counts_acceptance_and_run_lanes() -> None:
     ws = workspace()
     assert metrics.ticket_counts(ws) == {"total": 3, "pending": 1, "in-progress": 1, "done": 1}
     assert metrics.acceptance_percent(ws["tickets"][1]) == 25
     assert metrics.acceptance_percent({"acceptance": {"checked": 5, "total": 2}}) == 100
     assert metrics.acceptance_percent({"acceptance": None}) is None
     assert metrics.acceptance_percent({"acceptance": {"checked": 0, "total": 0}}) is None
-    columns = metrics.ticket_columns(
+    lanes = metrics.run_lanes(
         workspace(
             tickets=[
                 ticket("T001", status="done"),
                 ticket("T002", status="blocked"),
                 ticket("T003", status="done"),
+                ticket("T004", status="in-progress"),
+                ticket("T005", status="pending"),
             ]
         )
     )
-    assert [(status, len(items)) for status, _, items in columns] == [
-        ("pending", 0),
-        ("in-progress", 0),
-        ("done", 2),
-        ("blocked", 1),
+    assert [(lane, label, [card["id"] for card in cards]) for lane, label, cards in lanes] == [
+        ("in-progress", "In Progress", ["T004"]),
+        ("verifying", "Verifying", []),
+        ("ready", "Ready", ["T005"]),
+        ("failed", "Failed / Retry", []),
+        ("blocked", "Blocked", ["T002"]),
+        ("verified", "Verified", ["T001", "T003"]),
     ]
 
 
@@ -226,44 +346,247 @@ def test_overview_narrow_and_empty_states() -> None:
     assert "No planning workspaces in this project." in empty
 
 
-def test_board_renders_columns_cards_and_progress() -> None:
-    data = payload(workspace())
-    lines = render.board_lines(data, "alpha", width=120)
+def test_run_renders_lanes_membership_next_ready_and_waiting() -> None:
+    ws = run_workspace()
+    data = payload(ws)
+    lanes = metrics.run_lanes(ws)
+    assert [label for _, label, _ in lanes] == [
+        "In Progress",
+        "Verifying",
+        "Ready",
+        "Failed / Retry",
+        "Blocked",
+        "Verified",
+    ]
+    membership = {
+        lane: [(card["id"], card["role"]) for card in cards]
+        for lane, _, cards in lanes
+    }
+    assert membership == {
+        "in-progress": [("T001", "in-progress")],
+        "verifying": [("T002", "verifying")],
+        "ready": [
+            ("T003", "next"),
+            ("T004", "ready"),
+            ("T005", "waiting"),
+        ],
+        "failed": [
+            ("T006", "retry"),
+            ("T007", "failed"),
+        ],
+        "blocked": [("T008", "blocked")],
+        "verified": [("T009", "verified")],
+    }
+    lines = render.run_lines(data, "run", width=100, now=NOW)
     rendered = text(lines)
-    assert "Board" in rendered
-    assert "Pending  1" in rendered
-    assert "In Progress  1" in rendered
-    assert "Done  1" in rendered
+    assert all(render.display_width(line) <= 100 for line in rendered.splitlines())
+    labels = [
+        "In Progress",
+        "Verifying",
+        "Ready",
+        "Failed / Retry",
+        "Blocked",
+        "Verified",
+    ]
+    segments = lane_text_segments(lines, labels)
+    positions = [rendered.index(label) for label in labels]
+    assert positions == sorted(positions)
+    expected_cards = {
+        "In Progress": ("T001", "Developing ticket", "in-progress"),
+        "Verifying": ("T002", "Verifying ticket", "verifying"),
+        "Ready": (
+            "T003",
+            "Next ready ticket",
+            "▶ next",
+            "T004",
+            "Later ready ticket",
+            "○ ready",
+            "T005",
+            "Waiting ticket",
+            "… waiting",
+            "T002",
+        ),
+        "Failed / Retry": (
+            "T006",
+            "Retry ticket",
+            "↻ retry",
+            "T007",
+            "Failed ticket",
+            "✗ failed",
+            "attempts",
+        ),
+        "Blocked": ("T008", "Blocked ticket", "! blocked"),
+        "Verified": ("T009", "Verified ticket", "✓ verified"),
+    }
+    for label, expected in expected_cards.items():
+        for marker in expected:
+            assert marker in segments[label]
+    for other in ("T001", "T002", "T006", "T007", "T008"):
+        if other not in expected_cards["Ready"]:
+            assert other not in segments["Ready"]
+
+    wide = render.run_lines(data, "run", width=150, now=NOW)
+    wide_text = text(wide)
+    assert all(label in wide_text for label in labels)
+    assert all(render.display_width(line) <= 150 for line in wide_text.splitlines())
+
+
+def test_run_cards_show_timing_attempts_commit_and_legacy_omits_timing() -> None:
+    ws = run_workspace()
+    rendered = text(render.run_lines(payload(ws), "run", width=100, now=NOW))
     for expected in (
-        "T001",
-        "First done ticket",
-        "T002",
-        "Work in progress ticket",
-        "T003",
-        "Waiting ticket",
-        "F001",
-        "blocked by T001",
-        "1/4",
+        "start 11:30",
+        "elapsed 30m",
+        "start 11:50",
+        "elapsed 10m",
+        "attempts 2",
+        "attempts 1",
+        "commit abcdef12",
+        "commit deadbeef",
     ):
         assert expected in rendered
-    assert all(render.display_width("".join(span.text for span in line)) <= 120 for line in lines)
-    assert any(span.style == "pill_gray" for line in lines for span in line)
-    assert any(span.style == "pill_blue" for line in lines for span in line)
-    assert any(span.style == "pill_green" for line in lines for span in line)
-    assert any("█" in span.text for line in lines for span in line)
+    assert "abcdef123456" not in rendered
+    assert "deadbeefcafe" not in rendered
+
+    legacy = workspace(
+        "legacy",
+        title="Legacy requirement",
+        features=[],
+        tickets=[
+            ticket("T001", status="done", title="Legacy done"),
+            ticket("T002", status="in-progress", title="Legacy active"),
+            ticket("T003", status="pending", title="Legacy pending"),
+        ],
+    )
+    legacy_text = text(
+        render.run_lines(payload(legacy), "legacy", width=100, now=NOW)
+    )
+    for expected in (
+        "In Progress",
+        "Verifying",
+        "Ready",
+        "Failed / Retry",
+        "Blocked",
+        "Verified",
+        "T001",
+        "T002",
+        "T003",
+    ):
+        assert expected in legacy_text
+    for absent in ("elapsed", "start ", "attempts", "commit"):
+        assert absent not in legacy_text
+
+    malformed = run_workspace(
+        ticket_overrides={
+            "T001": ticket("T001", status="in-progress", title="Malformed timing"),
+        }
+    )
+    malformed["execution"]["developing"][0]["started_at"] = "not-a-time"
+    malformed["tickets"][0]["implementation_started_at"] = "also-bad"
+    malformed_lines = render.run_lines(
+        payload(malformed), "run", width=100, now=NOW
+    )
+    malformed_segments = lane_text_segments(
+        malformed_lines,
+        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"],
+    )
+    assert "elapsed" not in malformed_segments["In Progress"]
+    assert "start " not in malformed_segments["In Progress"]
+    assert "T001" in malformed_segments["In Progress"]
 
 
-def test_board_narrow_empty_and_missing_workspace() -> None:
-    data = payload(workspace())
-    narrow = text(render.board_lines(data, "alpha", width=60))
-    assert "T001" in narrow and "T003" in narrow
-    empty_ws = workspace(tickets=[], features=[])
-    empty = text(render.board_lines(payload(empty_ws), "alpha", width=80))
-    assert "No tickets in this workspace." in empty
-    missing = text(render.board_lines(data, "missing", width=80))
+def test_run_empty_narrow_and_missing_workspace() -> None:
+    data = payload(run_workspace())
+    narrow = text(render.run_lines(data, "run", width=60, now=NOW))
+    for label in ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"):
+        assert label in narrow
+    assert "(none)" not in narrow
+    empty_lanes = text(
+        render.run_lines(
+            payload(workspace("empty", tickets=[], features=[])),
+            "empty",
+            width=80,
+        )
+    )
+    assert "No tickets in this workspace." in empty_lanes
+    missing = text(render.run_lines(data, "missing", width=80))
     assert "Select a workspace." in missing
-    no_ws = text(render.board_lines(payload(), None, width=80))
+    no_ws = text(render.run_lines(payload(), None, width=80))
     assert "No planning workspaces in this project." in no_ws
+
+    all_verified = workspace(
+        "verified",
+        tickets=[ticket("T001", status="done"), ticket("T002", status="done")],
+        features=[],
+    )
+    verified_lines = render.run_lines(payload(all_verified), "verified", width=80)
+    segments = lane_text_segments(
+        verified_lines,
+        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"],
+    )
+    for label in ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked"):
+        assert "(none)" in segments[label]
+    assert "T001" in segments["Verified"]
+    assert "T002" in segments["Verified"]
+
+
+def test_run_and_plan_narrow_tiny_and_empty_states_never_overflow() -> None:
+    cases = [
+        (payload(), None),
+        (payload(run_workspace()), "missing"),
+        (
+            payload(workspace("empty", tickets=[], features=[])),
+            "empty",
+        ),
+        (payload(run_workspace()), "run"),
+    ]
+    for data, slug in cases:
+        for area in ("run", "plan"):
+            for width in (1, 2, 3, 4, 10, 20, 40, 60, 100, 140):
+                for height in (1, 2, 3, 4, 6, 10, 24):
+                    lines = render.render_screen(
+                        data,
+                        project="/tmp/project",
+                        selected_slug=slug,
+                        width=width,
+                        height=height,
+                        active_area=area,
+                        now=NOW,
+                    )
+                    assert len(lines) == height
+                    for line in lines:
+                        assert render.display_width(
+                            "".join(span.text for span in line)
+                        ) == width
+    for area in ("run", "plan"):
+        no_workspaces = text(
+            render.view_body_lines(payload(), None, area=area, width=80)
+        )
+        assert "No planning workspaces in this project." in no_workspaces
+        missing = text(
+            render.view_body_lines(
+                payload(run_workspace()), "missing", area=area, width=80
+            )
+        )
+        assert "Select a workspace." in missing
+    run_empty = text(
+        render.view_body_lines(
+            payload(workspace("empty", tickets=[], features=[])),
+            "empty",
+            area="run",
+            width=80,
+        )
+    )
+    assert "No tickets in this workspace." in run_empty
+    plan_empty = text(
+        render.view_body_lines(
+            payload(workspace("empty", tickets=[], features=[])),
+            "empty",
+            area="plan",
+            width=80,
+        )
+    )
+    assert "(no tickets)" in plan_empty
 
 
 def test_timeline_renders_stage_rail_and_selection() -> None:
@@ -323,7 +646,7 @@ def test_area_tabs_and_footer_highlight_active_area() -> None:
 
     assert "j/k workspace" in render.plain_text([render.footer_line("portfolio")])
     assert "Enter plan" not in render.plain_text([render.footer_line("portfolio")])
-    assert "h/l column" in render.plain_text([render.footer_line("run")])
+    assert "h/l lane" in render.plain_text([render.footer_line("run")])
     assert "Enter plan" in render.plain_text([render.footer_line("run")])
     assert "Enter plan" in render.plain_text([render.footer_line("timeline")])
     assert "g back" in render.plain_text([render.footer_line("flow")])
@@ -414,17 +737,17 @@ def test_active_view_shows_only_selected_area() -> None:
     data = payload(workspace())
     area_markers = {
         "portfolio": ("Portfolio · 1 workspaces",),
-        "run": ("Pending  1",),
+        "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"),
         "plan": ("Stages", "Alpha feature"),
         "timeline": ("approved/verified",),
         "flow": ("Level 0",),
     }
     forbidden = {
-        "portfolio": ("Pending  1", "Level 0", "Alpha feature"),
+        "portfolio": ("In Progress", "Level 0", "Alpha feature"),
         "run": ("Stages", "Level 0"),
-        "plan": ("Pending  1", "Level 0"),
-        "timeline": ("Stages", "Pending  1"),
-        "flow": ("Stages", "Pending  1"),
+        "plan": ("In Progress", "Level 0"),
+        "timeline": ("Stages", "In Progress"),
+        "flow": ("Stages", "In Progress"),
     }
     tab_markers = {
         "portfolio": "▌ 1 Portfolio",
@@ -459,7 +782,7 @@ def test_views_render_without_duplicate_workspace_headers() -> None:
         if area == "portfolio":
             assert "Portfolio" in body and "Alpha requirement" in body
         if area == "run":
-            assert "Pending  1" in body
+            assert "In Progress" in body and "Ready" in body and "Verified" in body
         if area == "plan":
             assert "Stages" in body and "Features" in body
         if area == "timeline":
@@ -621,9 +944,9 @@ def test_render_screen_shows_single_active_view_and_footer() -> None:
     assert "2 Workspaces" not in screen_text
     assert "5 Flow" not in screen_text
     assert "/tmp/project" in screen_text
-    assert "h/l column" in screen_text
+    assert "h/l lane" in screen_text
     assert "▌ 2 Run" in screen_text
-    assert "Pending  1" in screen_text
+    assert "In Progress" in screen_text
     assert "First done ticket" in screen_text
     assert "Alpha feature" not in screen_text
     assert "Stages" not in screen_text
@@ -741,3 +1064,230 @@ def test_session_cycles_areas_and_resets_scroll(tmp_path: Path) -> None:
     session.cycle_area(1)
     assert session.active_area == "portfolio"
 
+
+
+def test_session_run_lane_card_navigation_clamps_and_resets(tmp_path: Path) -> None:
+    run = run_workspace()
+    run["updated_at"] = "2026-12-20T10:00:00Z"
+    beta = workspace(
+        "beta",
+        title="Beta requirement",
+        features=[],
+        tickets=[ticket("B001", status="pending", title="Beta ticket")],
+        updated_at="2026-12-19T10:00:00Z",
+    )
+    holder = {"data": payload(run, beta)}
+    session = Session(tmp_path / "project", lambda project: holder["data"])
+    assert session.selected_slug == "run"
+    session.set_area("run")
+    assert session.board_selection() == (0, 0)
+    session.move_vertical(1)
+    assert session.board_selection() == (0, 0)
+    session.move_horizontal(1)
+    assert session.board_selection() == (1, 0)
+    session.move_horizontal(1)
+    assert session.board_selection() == (2, 0)
+    session.move_vertical(1)
+    assert session.board_selection() == (2, 1)
+    session.move_vertical(1)
+    assert session.board_selection() == (2, 2)
+    session.move_vertical(1)
+    assert session.board_selection() == (2, 2)
+    session.move_vertical(-10)
+    assert session.board_selection() == (2, 0)
+    session.move_vertical(1)
+    session.move_horizontal(-1)
+    assert session.board_selection() == (1, 0)
+    session.move_horizontal(-1)
+    assert session.board_selection() == (0, 0)
+    session.move_horizontal(-1)
+    assert session.board_selection() == (0, 0)
+    session.move_horizontal(10)
+    assert session.board_selection() == (5, 0)
+    session.move_horizontal(1)
+    assert session.board_selection() == (5, 0)
+    session.move_horizontal(-10)
+    assert session.board_selection() == (0, 0)
+    session.move_horizontal(3)
+    session.move_vertical(1)
+    assert session.board_selection() == (3, 1)
+    assert session.selected_slug == "run"
+
+    updated = run_workspace()
+    updated["updated_at"] = run["updated_at"]
+    updated["execution"]["failed"] = []
+    for item in updated["tickets"]:
+        if item["id"] == "T007":
+            item["implementation"] = "verified"
+    holder["data"] = payload(updated, beta)
+    assert session.refresh(now=NOW) is True
+    assert session.selected_slug == "run"
+    assert session.active_area == "run"
+    assert session.board_selection() == (3, 0)
+
+    session.set_area("plan")
+    session.move_vertical(1)
+    assert session.selected_slug == "beta"
+    assert session.board_selection() == (0, 0)
+    session.move_vertical(-1)
+    assert session.selected_slug == "run"
+    session.set_area("run")
+    session.move_horizontal(2)
+    session.move_vertical(1)
+    assert session.board_selection() == (2, 1)
+    session.open_selection()
+    assert session.active_area == "plan"
+    assert session.board_selection() == (2, 1)
+    session.open_selection()
+    assert session.active_area == "plan"
+
+
+def test_plan_retains_detail_and_context_bar_while_run_is_execution_focused() -> None:
+    ws = workspace(
+        "alpha",
+        attention={"kind": "approval", "stage": "tickets", "message": "Plan ready"},
+        implementation={
+            "status": "in-progress",
+            "verified": 1,
+            "total": 3,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        execution={
+            "started_at": "2026-12-17T10:00:00Z",
+            "developing": [
+                execution_entry(
+                    "T002",
+                    "in-progress",
+                    started_at="2026-12-17T11:30:00Z",
+                )
+            ],
+            "verifying": [],
+            "retrying": [],
+            "ready": ["T003"],
+            "next": "T003",
+            "failed": [],
+            "blocked": [],
+            "awaiting_confirmation": False,
+            "recent_events": [],
+            "events": [],
+        },
+        published={"repo": "ZhangPeibin/sek", "issues": [], "problems": []},
+        tickets=[
+            {
+                **ticket(
+                    "T001",
+                    status="done",
+                    title="First done ticket",
+                    checked=2,
+                    total=2,
+                    issue=12,
+                ),
+                "implementation": "verified",
+                "implementation_commit": "abc12345",
+                "implementation_attempts": 1,
+            },
+            {
+                **ticket(
+                    "T002",
+                    status="in-progress",
+                    title="Work in progress ticket",
+                    blocked_by=["T001"],
+                    checked=1,
+                    total=4,
+                ),
+                "implementation": "in-progress",
+                "implementation_commit": "def67890",
+                "implementation_attempts": 2,
+                "implementation_note": "working on the login flow",
+            },
+            {
+                **ticket(
+                    "T003",
+                    status="pending",
+                    title="Waiting ticket",
+                    checked=0,
+                    total=3,
+                ),
+                "implementation": "pending",
+            },
+        ],
+    )
+    data = payload(ws)
+    context = text([render.workspace_context_line(ws, 120)])
+    for expected in (
+        "Alpha requirement",
+        "REQ-001",
+        "in-progress",
+        "60%",
+        "✓",
+    ):
+        assert expected in context
+
+    for area in ("run", "plan"):
+        screen_text = text(
+            render.render_screen(
+                data,
+                project="/tmp/project",
+                selected_slug="alpha",
+                width=140,
+                height=60,
+                active_area=area,
+                now=NOW,
+            )
+        )
+        assert "◆ Alpha requirement" in screen_text
+        assert "REQ-001" in screen_text
+        assert "60%" in screen_text
+
+    plan = text(
+        render.render_screen(
+            data,
+            project="/tmp/project",
+            selected_slug="alpha",
+            width=140,
+            height=80,
+            active_area="plan",
+            now=NOW,
+        )
+    )
+    for expected in (
+        "Stages",
+        "requirement",
+        "code-plan",
+        "specs",
+        "tickets",
+        "final-check",
+        "Implementation",
+        "1/3 verified",
+        "Attention",
+        "approval",
+        "Plan ready",
+        "Features",
+        "F001",
+        "Alpha feature",
+        "[spec ready]",
+        "Spec ✓",
+        "Tickets",
+        "Implement",
+        "Confirm",
+        "First done ticket",
+        "Work in progress ticket",
+        "2/2",
+        "1/4",
+        "blocked by T001",
+        "impl: verified",
+        "impl: in-progress",
+        "impl note: working on the login flow",
+        "commit abc12345",
+        "https://github.com/ZhangPeibin/sek/issues/12",
+    ):
+        assert expected in plan
+
+    run_body = text(
+        render.view_body_lines(data, "alpha", area="run", width=120, now=NOW)
+    )
+    for expected in ("In Progress", "Ready", "Verified", "T002", "start 11:30"):
+        assert expected in run_body
+    for absent in ("Stages", "Features", "impl note", "issues/12"):
+        assert absent not in run_body

@@ -514,9 +514,8 @@ def test_session_refresh_preserves_view_filter_selection_scroll_and_board(
     session.submit_input()
     assert session.filter == "a"
     session.set_area("run")
-    session.move_horizontal(1)
     session.move_vertical(1)
-    assert session.board_selection() == (1, 1)
+    assert session.board_selection() == (0, 1)
     session.scroll = 5
 
     loader.data = payload(
@@ -531,7 +530,7 @@ def test_session_refresh_preserves_view_filter_selection_scroll_and_board(
     assert session.filter == "a"
     assert session.selected_slug == "beta"
     assert session.scroll == 5
-    assert session.board_selection() == (1, 0)
+    assert session.board_selection() == (0, 0)
 
     session.scroll = 50
     session.clamp_scroll(5, 3)

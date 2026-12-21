@@ -135,7 +135,7 @@ def test_status_missing_phase_defaults_pending_and_malformed_is_safe(
     assert item["tickets"][0]["implementation"] == "unknown"
 
 
-def test_tui_renders_implementation_summary_phases_and_board(tmp_path: Path) -> None:
+def test_tui_renders_implementation_summary_phases_and_run(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
     data = _status_data(workspace)
     assert "Implementation" not in render.plain_text(
@@ -157,7 +157,7 @@ def test_tui_renders_implementation_summary_phases_and_board(tmp_path: Path) -> 
     assert "1/1 verified" in detail
     assert "impl: verified" in detail
 
-    board = render.plain_text(render.board_lines(data, "login", width=90))
+    board = render.plain_text(render.run_lines(data, "login", width=90))
     assert "✓ verified" in board
 
     screen = render.plain_text(
@@ -182,8 +182,9 @@ def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> Non
     detail = render.plain_text(render.detail_lines(data, "login", width=80))
     assert "unavailable/problem" in detail
     assert "impl: unknown" in detail
-    board = render.plain_text(render.board_lines(data, "login", width=90))
-    assert "? unknown" in board
+    board = render.plain_text(render.run_lines(data, "login", width=90))
+    assert "T001" in board
+    assert "Ready" in board
     screen = render.plain_text(
         render.render_screen(
             data,
@@ -388,13 +389,16 @@ def test_tui_feature_completion_flow_uses_implementation_phases() -> None:
         "failed": 1,
         "blocked": 0,
     }
-    columns = metrics.ticket_columns(workspace)
-    assert [(status, [item["id"] for item in items]) for status, _, items in columns] == [
-        ("pending", ["T003"]),
+    lanes = metrics.run_lanes(workspace)
+    assert [
+        (lane, [item["id"] for item in cards]) for lane, _, cards in lanes
+    ] == [
         ("in-progress", []),
-        ("verified", ["T001"]),
+        ("verifying", []),
+        ("ready", ["T003"]),
         ("failed", ["T002"]),
         ("blocked", []),
+        ("verified", ["T001"]),
     ]
     assert metrics.feature_implementation(workspace, ["T001", "T002"]) == {
         "status": "failed",
@@ -431,8 +435,15 @@ def test_tui_feature_completion_flow_uses_implementation_phases() -> None:
     assert "F002  Pending feature" in detail
     assert "impl: pending" in detail
 
-    board = render.plain_text(render.board_lines(data, "demo", width=140))
-    for label in ("Pending", "In Progress", "Verified", "Failed", "Blocked"):
+    board = render.plain_text(render.run_lines(data, "demo", width=140))
+    for label in (
+        "In Progress",
+        "Verifying",
+        "Ready",
+        "Failed / Retry",
+        "Blocked",
+        "Verified",
+    ):
         assert label in board
     assert "1/3 tickets verified" in board
     assert "✓ verified" in board
@@ -866,5 +877,5 @@ def test_tui_feature_flow_shows_awaiting_confirmation(
         "flow: Spec ✓ → Tickets 0/1 → Implement 1/1 → Confirm awaiting"
         in detail
     )
-    board = render.plain_text(render.board_lines(data, "login", width=120))
+    board = render.plain_text(render.run_lines(data, "login", width=120))
     assert "1/1 tickets verified" in board

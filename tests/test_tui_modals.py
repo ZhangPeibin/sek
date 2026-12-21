@@ -328,20 +328,29 @@ def test_session_board_selection_navigation(tmp_path: Path) -> None:
     session.set_area("run")
     assert session.board_selection() == (0, 0)
     session.move_vertical(1)
-    assert session.board_selection() == (0, 1)
+    assert session.board_selection() == (0, 0)  # in-progress lane has one card
+    session.move_horizontal(1)
+    assert session.board_selection() == (1, 0)  # verifying lane is empty
+    session.move_vertical(1)
+    assert session.board_selection() == (1, 0)
+    session.move_horizontal(1)
+    assert session.board_selection() == (2, 0)  # ready lane starts at T001
+    session.move_vertical(1)
+    assert session.board_selection() == (2, 1)  # ready lane has T002 too
     session.move_vertical(5)
-    assert session.board_selection() == (0, 1)  # pending has two cards
+    assert session.board_selection() == (2, 1)
+    session.move_horizontal(1)
+    assert session.board_selection() == (3, 0)  # failed/retry lane is empty
+    session.move_horizontal(5)
+    assert session.board_selection() == (5, 0)  # verified lane has T004
+    session.move_horizontal(-10)
+    assert session.board_selection() == (0, 0)
     session.move_horizontal(1)
     assert session.board_selection() == (1, 0)
-    session.move_vertical(1)
-    assert session.board_selection() == (1, 0)  # in-progress has one card
     session.move_horizontal(1)
     assert session.board_selection() == (2, 0)
-    session.move_horizontal(-5)
-    assert session.board_selection() == (0, 0)
     session.move_vertical(1)
-    assert session.board_selection() == (0, 1)
-    session.move_horizontal(1)
+    session.move_horizontal(-1)
     assert session.board_selection() == (1, 0)
     assert session.selected_slug == "alpha"  # h/l does not move workspace
     session.set_area("plan")
@@ -355,7 +364,7 @@ def test_session_board_selection_navigation(tmp_path: Path) -> None:
 
 def test_board_selection_is_highlighted_with_reverse_style() -> None:
     data = payload(workspace("alpha"))
-    lines = render.board_lines(data, "alpha", width=120, selection=(0, 1))
+    lines = render.run_lines(data, "alpha", width=120, selection=(2, 1))
     selected_rows = [
         line for line in lines if any(span.style == "selected" for span in line)
     ]
@@ -367,7 +376,6 @@ def test_board_selection_is_highlighted_with_reverse_style() -> None:
     assert "T001" not in selected_text
     unselected_text = render.plain_text(lines)
     assert "T001" in unselected_text
-    assert "blocked by" not in unselected_text or True
 
 
 def test_prompt_help_and_modal_box_render() -> None:

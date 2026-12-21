@@ -234,8 +234,13 @@ def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
             master, "Portfolio · j/k workspace".encode("utf-8")
         )
         os.write(master, b"2")
-        run = read_until(master, b"h/l column")
-        assert b"h/l column" in run
+        run = read_until(master, b"h/l lane")
+        assert b"h/l lane" in run
+        assert b"In Progress" in run
+        for key in (b"l", b"j", b"k", b"h"):
+            os.write(master, key)
+            drain(master, timeout=0.15)
+        assert proc.poll() is None
         os.write(master, b"\r")
         plan = read_until(master, "Plan · j/k workspace".encode("utf-8"))
         assert "Plan · j/k workspace".encode("utf-8") in plan
@@ -249,8 +254,8 @@ def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
         assert "Portfolio · j/k workspace".encode("utf-8") in portfolio
         drain(master)
         os.write(master, b"\t")
-        run_again = read_until(master, b"h/l column")
-        assert b"h/l column" in run_again
+        run_again = read_until(master, b"h/l lane")
+        assert b"h/l lane" in run_again
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -431,6 +436,9 @@ def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
         os.write(master, b":board\r")
         notice = read_until(master, b"unknown command: board")
         assert b"unknown command: board" in notice
+        os.write(master, b":kanban\r")
+        kanban_notice = read_until(master, b"unknown command: kanban")
+        assert b"unknown command: kanban" in kanban_notice
         os.write(master, b":plan\r")
         assert "Plan · j/k workspace".encode("utf-8") in read_until(
             master, "Plan · j/k workspace".encode("utf-8")

@@ -927,7 +927,7 @@ def kpi_lines(
 
 FOOTER_HINTS = {
     "portfolio": "Portfolio · j/k workspace · g flow · Tab/1-4 view · ? help · q quit",
-    "run": "Run · h/l column · j/k card · Enter plan · g flow · Tab/1-4 · ? help · q quit",
+    "run": "Run · h/l lane · j/k card · Enter plan · g flow · Tab/1-4 · ? help · q quit",
     "plan": "Plan · j/k workspace · g flow · Tab/1-4 view · ? help · q quit",
     "timeline": "Timeline · j/k workspace · Enter plan · g flow · Tab/1-4 · ? help · q quit",
     "flow": "Flow · j/k workspace · g back · Tab/1-4 · ? help · q quit",
@@ -2330,75 +2330,70 @@ def graph_lines(
 
 
 # ---------------------------------------------------------------------------
-# Board (Kanban)
+# Run (execution lanes)
 # ---------------------------------------------------------------------------
 
-BOARD_WIDE_MIN = 64
+RUN_WIDE_MIN = 136
+
+RUN_MARKERS = {
+    "in-progress": ("◐", "in-progress", "blue"),
+    "verifying": ("◐", "verifying", "blue"),
+    "next": ("▶", "next", "accent"),
+    "ready": ("○", "ready", "green"),
+    "waiting": ("…", "waiting", "yellow"),
+    "retry": ("↻", "retry", "yellow"),
+    "failed": ("✗", "failed", "red"),
+    "blocked": ("!", "blocked", "yellow"),
+    "verified": ("✓", "verified", "green"),
+    "pending": ("○", "pending", "gray"),
+}
 
 
-def _board_card_lines(
-    ticket: dict,
+def _run_marker(card: dict) -> list[Span]:
+    role = str(card.get("role") or "pending")
+    glyph, label, style = RUN_MARKERS.get(role, ("○", role, "muted"))
+    return [Span(f"{glyph} {label}", style)]
+
+
+def _run_card_lines(
+    card: dict,
     col_w: int,
     selected: bool = False,
     *,
-    workspace: dict | None = None,
+    now: object = None,
 ) -> list[list[Span]]:
-    ticket_id = sanitize(ticket.get("id") or "")
-    title = ticket.get("title") or ""
-    feature = sanitize(ticket.get("feature") or "")
-    status = metrics.ticket_phase(ticket, workspace)
-    status = sanitize(status)
-    glyph, glyph_style = stage_glyph(status)
-    percent = metrics.acceptance_percent(ticket)
-    acceptance = ticket.get("acceptance") if isinstance(ticket.get("acceptance"), dict) else {}
-    blocked = [sanitize(item) for item in ticket.get("blocked_by") or []]
-
-    content: list[list[Span]] = []
-    head: list[Span] = [Span(ticket_id, "bold")]
-    if feature:
-        head.extend([Span("  " + feature, "muted")])
-    else:
-        head.extend([Span("  " + glyph, glyph_style)])
-    content.append(head)
-    phase = ticket.get("implementation")
-    if isinstance(phase, str) and phase:
-        mark = {
-            "pending": "○",
-            "in-progress": "◐",
-            "verified": "✓",
-            "failed": "✗",
-            "blocked": "!",
-            "unknown": "?",
-        }.get(phase, "•")
-        content.append(
-            [
-                Span(
-                    f"{mark} {sanitize(phase)}",
-                    implementation_style(phase),
-                )
-            ]
-        )
-        commit = ticket.get("implementation_commit")
-        if isinstance(commit, str) and commit:
-            content.append(
-                [Span(f"commit {sanitize(commit)[:8]}", "muted")]
-            )
+    ticket_id = sanitize(card.get("id") or "")
+    title = card.get("title") or ""
+    role = str(card.get("role") or "pending")
+    lane = str(card.get("lane") or "ready")
+    attempts = card.get("attempts")
+    commit = card.get("commit")
+    content: list[list[Span]] = [[Span(ticket_id, "bold")]]
+    content.append(_run_marker(card))
+    if role == "waiting":
+        waiting_on = [
+            sanitize(item)
+            for item in card.get("waiting_on") or []
+            if isinstance(item, str) and item
+        ]
+        if waiting_on:
+            for line in wrap_display(
+                "waiting on " + ", ".join(waiting_on), max(1, col_w), max_lines=2
+            ):
+                content.append([Span(line, "yellow")])
     for line in wrap_display(title, max(1, col_w), max_lines=2):
         content.append([Span(line)])
-    if percent is not None:
-        checked = acceptance.get("checked", 0)
-        total = acceptance.get("total", 0)
-        content.append(
-            [
-                *progress_spans(percent, 5),
-                Span(f" {sanitize(checked)}/{sanitize(total)}", "muted"),
-            ]
-        )
-    if blocked:
-        for line in wrap_display(
-            "blocked by " + ", ".join(blocked), max(1, col_w), max_lines=2
-        ):
-            content.append([Span(line, "yellow")])
+    if lane in ("in-progress", "verifying"):
+        key = "started_at" if lane == "in-progress" else "verification_started_at"
+        raw = card.get(key)
+        started = _parse_time(raw)
+        if started is not None:
+            content.append([Span(f"start {started:%H:%M}", "muted")])
+            content.append([Span(f"elapsed {format_elapsed(raw, now)}", "muted")])
+    if _is_int(attempts) and attempts > 0:
+        content.append([Span(f"attempts {attempts}", "muted")])
+    if isinstance(commit, str) and commit:
+        content.append([Span(f"commit {sanitize(commit)[:8]}", "muted")])
     rows = [clip_spans(line, col_w) for line in content]
     if selected:
         rows = [
@@ -2408,7 +2403,7 @@ def _board_card_lines(
     return rows
 
 
-def board_lines(
+def run_lines(
     data: dict | None,
     selected_slug: str | None,
     *,
@@ -2417,6 +2412,7 @@ def board_lines(
     selection: tuple[int, int] | None = None,
     include_title: bool = True,
     include_heading: bool = True,
+    now: object = None,
 ) -> list[list[Span]]:
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
@@ -2436,7 +2432,7 @@ def board_lines(
     implementation = metrics.uses_implementation(workspace)
     heading: list[Span] = [Span("◆ ", "grad2")]
     if include_title:
-        heading.extend([Span("Board", "title"), Span("  ·  ")])
+        heading.extend([Span("Run", "title"), Span("  ·  ")])
     count_label = (
         f"{counts.get('verified', 0)}/{counts['total']} tickets verified"
         if implementation
@@ -2450,42 +2446,39 @@ def board_lines(
     )
     if include_heading:
         lines.append(heading)
-    columns = metrics.ticket_columns(workspace)
-    if counts["total"] == 0:
-        lines.append([])
+    lanes = metrics.run_lanes(workspace)
+    if not any(cards for _, _, cards in lanes):
+        if include_heading:
+            lines.append([])
         lines.append([Span("No tickets in this workspace.", "muted")])
         return lines
     if include_heading:
         lines.append([])
 
-    def column_parts(
-        status: str, label: str, tickets: list[dict], col_index: int, panel_w: int
+    def lane_parts(
+        lane_key: str, label: str, cards: list[dict], lane_index: int, panel_w: int
     ) -> tuple[list[Span], list[list[Span]]]:
         inner = max(4, panel_w - 4)
         body: list[list[Span]] = []
-        if not tickets:
+        if not cards:
             body.append([Span("(none)", "muted")])
-        for row_index, ticket in enumerate(tickets):
+        for row_index, card in enumerate(cards):
             if body:
                 body.append([])
-            selected = selection == (col_index, row_index)
-            body.extend(
-                _board_card_lines(
-                    ticket, inner, selected, workspace=workspace
-                )
-            )
+            selected = selection == (lane_index, row_index)
+            body.extend(_run_card_lines(card, inner, selected, now=now))
         title_spans: list[Span] = [
-            *pill_spans(label, status),
-            Span(f" {len(tickets)}", "muted"),
+            Span(label, "accent"),
+            Span(f" {len(cards)}", "muted"),
         ]
         return title_spans, body
 
-    if width >= BOARD_WIDE_MIN:
+    if width >= RUN_WIDE_MIN:
         gap = 2
-        col_w = max(14, (width - gap * (len(columns) - 1)) // len(columns))
+        col_w = max(14, (width - gap * (len(lanes) - 1)) // len(lanes))
         parts = [
-            column_parts(status, label, tickets, col_index, col_w)
-            for col_index, (status, label, tickets) in enumerate(columns)
+            lane_parts(lane_key, label, cards, index, col_w)
+            for index, (lane_key, label, cards) in enumerate(lanes)
         ]
         body_height = max(len(body) for _, body in parts)
         blocks = []
@@ -2501,13 +2494,14 @@ def board_lines(
                     line.append(Span(" " * gap))
                 cell = block[row] if row < len(block) else clip_spans([], col_w)
                 line.extend(cell)
-            lines.append(line)
+            lines.append(clip_spans(line, width))
         return lines
 
-    for col_index, (status, label, tickets) in enumerate(columns):
-        title_spans, body = column_parts(status, label, tickets, col_index, width)
+    for lane_index, (lane_key, label, cards) in enumerate(lanes):
+        title_spans, body = lane_parts(lane_key, label, cards, lane_index, width)
+        if lane_index:
+            lines.append([])
         lines.extend(panel_lines(title_spans, body, width))
-        lines.append([])
     return lines
 
 
@@ -2656,7 +2650,7 @@ HELP_SECTIONS = (
         "Navigate",
         (
             ("j/k", "move workspace or run card"),
-            ("h/l", "move across run columns"),
+            ("h/l", "move across run lanes"),
             ("PgUp/PgDn", "scroll the view"),
         ),
     ),
@@ -2884,7 +2878,7 @@ def view_body_lines(
         lines.extend(_error_lines(error))
     if area == "run":
         lines.extend(
-            board_lines(
+            run_lines(
                 payload,
                 selected_slug,
                 error=None,
@@ -2892,6 +2886,7 @@ def view_body_lines(
                 selection=board_selection,
                 include_title=False,
                 include_heading=False,
+                now=now,
             )
         )
     elif area == "plan":

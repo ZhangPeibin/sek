@@ -666,7 +666,7 @@ def test_render_screen_defaults_to_portfolio_and_dispatches_all_views() -> None:
     }
     contents = {
         "portfolio": "Alpha requirement",
-        "run": "Pending",
+        "run": "In Progress",
         "plan": "Stages",
         "timeline": "approved/verified",
         "flow": "Level 0",

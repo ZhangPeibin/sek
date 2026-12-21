@@ -8,17 +8,13 @@ STAGE_DONE = {"approved", "verified"}
 ACTIVE_TICKET_PHASES = ("in-progress", "verifying")
 STALE_THRESHOLD = timedelta(minutes=10)
 POLL_INTERVAL = timedelta(seconds=2)
-TICKET_COLUMNS = (
-    ("pending", "Pending"),
+RUN_LANES = (
     ("in-progress", "In Progress"),
-    ("done", "Done"),
-)
-IMPLEMENTATION_COLUMNS = (
-    ("pending", "Pending"),
-    ("in-progress", "In Progress"),
-    ("verified", "Verified"),
-    ("failed", "Failed"),
+    ("verifying", "Verifying"),
+    ("ready", "Ready"),
+    ("failed", "Failed / Retry"),
     ("blocked", "Blocked"),
+    ("verified", "Verified"),
 )
 
 
@@ -368,31 +364,183 @@ def acceptance_percent(ticket: dict) -> int | None:
     return round(clamped * 100 / total)
 
 
-def ticket_columns(workspace: dict) -> list[tuple[str, str, list[dict]]]:
-    tickets = _tickets(workspace)
-    definitions = (
-        IMPLEMENTATION_COLUMNS
-        if uses_implementation(workspace)
-        else TICKET_COLUMNS
+def _int_value(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _text_value(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value
+    return None
+
+
+def _execution_entries(workspace: dict, key: str) -> dict[str, dict]:
+    entries: dict[str, dict] = {}
+    for item in execution_tickets(workspace, key):
+        ticket_id = item.get("id")
+        if isinstance(ticket_id, str) and ticket_id and ticket_id not in entries:
+            entries[ticket_id] = item
+    return entries
+
+
+def _ready_ids(execution: dict | None) -> list[str]:
+    if execution is None:
+        return []
+    raw = execution.get("ready")
+    if not isinstance(raw, list):
+        return []
+    ready: list[str] = []
+    for item in raw:
+        if isinstance(item, str) and item and item not in ready:
+            ready.append(item)
+    return ready
+
+
+def _next_id(execution: dict | None, ready: list[str]) -> str | None:
+    if execution is not None:
+        next_id = execution.get("next")
+        if isinstance(next_id, str) and next_id:
+            return next_id
+    return ready[0] if ready else None
+
+
+def _card_attempts(entry: dict, ticket: dict) -> int:
+    attempts = _int_value(entry.get("attempts"))
+    if attempts is None:
+        attempts = _int_value(ticket.get("implementation_attempts"))
+    if attempts is None or attempts < 0:
+        return 0
+    return attempts
+
+
+def _card_commit(entry: dict, ticket: dict) -> str | None:
+    return _text_value(entry.get("commit")) or _text_value(
+        ticket.get("implementation_commit")
     )
-    known = {status for status, _ in definitions}
-    columns: list[tuple[str, str, list[dict]]] = [
-        (status, label, []) for status, label in definitions
-    ]
-    extras: dict[str, list[dict]] = {}
-    for ticket in tickets:
-        status = ticket_phase(ticket, workspace)
-        if status in known:
-            for index, (column_status, _, items) in enumerate(columns):
-                if column_status == status:
-                    items.append(ticket)
-                    break
+
+
+def _card_ticket(workspace: dict) -> dict[str, dict]:
+    tickets: dict[str, dict] = {}
+    for ticket in _tickets(workspace):
+        tickets.setdefault(ticket["id"], ticket)
+    return tickets
+
+
+def _planning_lane(phase: str, attempts: int) -> tuple[str, str]:
+    if phase == "in-progress":
+        return "in-progress", "in-progress"
+    if phase == "verifying":
+        return "verifying", "verifying"
+    if phase == "failed":
+        return "failed", "failed"
+    if phase == "blocked":
+        return "blocked", "blocked"
+    if phase in ("verified", "done"):
+        return "verified", "verified"
+    if attempts > 0:
+        return "failed", "retry"
+    return "ready", "pending"
+
+
+def run_lanes(workspace: dict) -> list[tuple[str, str, list[dict]]]:
+    """Group a workspace's tickets into the six Run execution lanes."""
+    if not isinstance(workspace, dict):
+        return []
+    execution = execution_summary(workspace)
+    tickets = _card_ticket(workspace)
+    summary_phase: dict[str, tuple[str, str]] = {}
+    entries: dict[str, dict] = {}
+    for key, lane, role in (
+        ("developing", "in-progress", "in-progress"),
+        ("verifying", "verifying", "verifying"),
+        ("retrying", "failed", "retry"),
+        ("failed", "failed", "failed"),
+        ("blocked", "blocked", "blocked"),
+    ):
+        for ticket_id, entry in _execution_entries(workspace, key).items():
+            summary_phase.setdefault(ticket_id, (lane, role))
+            entries.setdefault(ticket_id, entry)
+            tickets.setdefault(ticket_id, {})
+    ready = _ready_ids(execution)
+    for ticket_id in ready:
+        tickets.setdefault(ticket_id, {})
+    next_id = _next_id(execution, ready)
+    ready_set = set(ready)
+    implementation = uses_implementation(workspace)
+
+    cards: dict[str, dict] = {}
+    for ticket_id, ticket in tickets.items():
+        entry = entries.get(ticket_id, {})
+        attempts = _card_attempts(entry, ticket)
+        raw_blockers = ticket.get("blocked_by")
+        blockers = (
+            [item for item in raw_blockers if isinstance(item, str) and item]
+            if isinstance(raw_blockers, list)
+            else []
+        )
+        if implementation:
+            phase = ticket_phase(ticket, workspace)
         else:
-            extras.setdefault(status, []).append(ticket)
-    for status in sorted(extras):
-        label = status.replace("-", " ").title()
-        columns.append((status, label, extras[status]))
-    return columns
+            phase = str(ticket.get("status") or "pending")
+        if ticket_id in summary_phase:
+            lane, role = summary_phase[ticket_id]
+        elif ticket_id in ready_set:
+            if phase == "pending" and attempts > 0:
+                lane, role = "failed", "retry"
+            else:
+                lane, role = "ready", "pending"
+        else:
+            lane, role = _planning_lane(phase, attempts)
+        if lane == "ready":
+            role = "pending"
+        title = ticket.get("title")
+        if not isinstance(title, str) or not title:
+            title = entry.get("title") if isinstance(entry.get("title"), str) else ""
+        cards[ticket_id] = {
+            "id": ticket_id,
+            "title": title,
+            "phase": phase,
+            "lane": lane,
+            "role": role,
+            "attempts": attempts,
+            "commit": _card_commit(entry, ticket),
+            "started_at": _text_value(entry.get("started_at"))
+            or _text_value(ticket.get("implementation_started_at")),
+            "verification_started_at": _text_value(
+                entry.get("verification_started_at")
+            )
+            or _text_value(ticket.get("implementation_verification_started_at")),
+            "blocked_by": blockers,
+            "waiting_on": [],
+        }
+
+    completed = {
+        ticket_id for ticket_id, card in cards.items() if card["lane"] == "verified"
+    }
+    for ticket_id, card in cards.items():
+        if card["lane"] != "ready":
+            continue
+        waiting_on = [
+            blocker for blocker in card["blocked_by"] if blocker not in completed
+        ]
+        if waiting_on:
+            card["role"] = "waiting"
+            card["waiting_on"] = waiting_on
+        elif ticket_id in ready_set:
+            card["role"] = "next" if ticket_id == next_id else "ready"
+        else:
+            card["role"] = "pending"
+
+    grouped: dict[str, list[dict]] = {lane: [] for lane, _ in RUN_LANES}
+    for ticket_id in sorted(cards):
+        card = cards[ticket_id]
+        grouped[card["lane"]].append(card)
+    return [
+        (lane, label, sorted(grouped[lane], key=lambda item: item["id"]))
+        for lane, label in RUN_LANES
+    ]
 
 
 def feature_implementation(

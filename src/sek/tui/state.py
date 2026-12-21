@@ -246,7 +246,7 @@ class Session:
         workspace = self.selected_workspace()
         if not isinstance(workspace, dict):
             return []
-        return metrics.ticket_columns(workspace)
+        return metrics.run_lanes(workspace)
 
     def board_selection(self) -> tuple[int, int]:
         return (self.board_column, self.board_row)
