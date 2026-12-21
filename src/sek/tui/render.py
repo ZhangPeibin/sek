@@ -28,10 +28,14 @@ STATUS_STYLES = {
     "completed": "green",
     "in-progress": "blue",
     "awaiting-approval": "yellow",
+    "awaiting-confirmation": "yellow",
     "needs-attention": "red",
     "invalid": "red",
     "invalid-done": "red",
+    "failed": "red",
+    "blocked": "yellow",
     "pending": "gray",
+    "unknown": "yellow",
     "empty": "gray",
 }
 
@@ -42,10 +46,14 @@ PILL_STYLES = {
     "completed": "pill_green",
     "in-progress": "pill_blue",
     "awaiting-approval": "pill_yellow",
+    "awaiting-confirmation": "pill_yellow",
     "needs-attention": "pill_red",
     "invalid": "pill_red",
     "invalid-done": "pill_red",
+    "failed": "pill_red",
+    "blocked": "pill_yellow",
     "pending": "pill_gray",
+    "unknown": "pill_gray",
     "empty": "pill_gray",
 }
 
@@ -67,6 +75,7 @@ def implementation_style(status: object) -> str:
         "in-progress": "blue",
         "verified": "green",
         "completed": "green",
+        "awaiting-confirmation": "yellow",
         "failed": "red",
         "blocked": "yellow",
         "unknown": "yellow",
@@ -1088,7 +1097,7 @@ def overview_lines(
             selected = workspace.get("slug") == selected_slug
             lines.extend(_overview_row_narrow(workspace, selected, width))
 
-    feature_entries: list[tuple[str, str, str, bool, int, int, int]] = []
+    feature_entries: list[tuple[str, str, str, bool, int, int, int, str | None]] = []
     for workspace in entries:
         slug = sanitize(workspace.get("slug") or "")
         for feature in metrics.features_with_progress(workspace):
@@ -1104,6 +1113,11 @@ def overview_lines(
                     percent,
                     done,
                     total,
+                    (
+                        str(feature["implementation"])
+                        if "implementation" in feature
+                        else None
+                    ),
                 )
             )
     feature_lines: list[list[Span]] = []
@@ -1119,9 +1133,27 @@ def overview_lines(
         slug_w = min(24, max(display_width(item[2]) for item in feature_entries))
         spec_w = 16
         progress_w = 8
+        has_impl = any(item[7] is not None for item in feature_entries)
+        impl_w = 0
+        if has_impl:
+            impl_w = min(
+                16,
+                max(10, max(display_width(item[7] or "") for item in feature_entries)),
+            )
         fixed = id_w + spec_w + progress_w + ticket_w + slug_w + 10
+        if has_impl:
+            fixed += impl_w + 2
         title_w = max(0, width - fixed)
-        for feature_id, title, slug, spec_ready, percent, done, total in feature_entries:
+        for (
+            feature_id,
+            title,
+            slug,
+            spec_ready,
+            percent,
+            done,
+            total,
+            impl_status,
+        ) in feature_entries:
             spec_label = "[spec ready]" if spec_ready else "[spec not ready]"
             spec_style = "green" if spec_ready else "yellow"
             row = [
@@ -1134,9 +1166,24 @@ def overview_lines(
                 *progress_spans(percent, progress_w),
                 Span(" "),
                 _field(f"{done}/{total}", ticket_w, "muted"),
-                Span("   "),
-                _field(slug, slug_w, "muted"),
             ]
+            if has_impl:
+                row.extend(
+                    [
+                        Span("  "),
+                        _field(
+                            impl_status or "",
+                            impl_w,
+                            implementation_style(impl_status or "pending"),
+                        ),
+                    ]
+                )
+            row.extend(
+                [
+                    Span("   "),
+                    _field(slug, slug_w, "muted"),
+                ]
+            )
             feature_lines.append(clip_spans(row, width))
     if feature_lines:
         lines.append([])
@@ -1198,6 +1245,22 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
         tail_spans.append(
             Span(f"impl: {sanitize(phase)}", implementation_style(phase))
         )
+        commit = ticket.get("implementation_commit")
+        if isinstance(commit, str) and commit:
+            tail_spans.extend(
+                [
+                    Span(" "),
+                    Span(f"commit {sanitize(commit)[:8]}", "muted"),
+                ]
+            )
+        attempts = ticket.get("implementation_attempts")
+        if _is_int(attempts) and attempts > 0:
+            tail_spans.extend(
+                [
+                    Span(" "),
+                    Span(f"attempts {attempts}", "muted"),
+                ]
+            )
     if has_acceptance:
         if tail_spans:
             tail_spans.append(Span("  "))
@@ -1231,6 +1294,17 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
                 Span(indent + "  blocked by " + ", ".join(blocked), "yellow"),
             ]
         )
+    note = ticket.get("implementation_note")
+    if isinstance(note, str) and note:
+        lines.append(
+            [
+                Span(indent + "  impl note: ", "muted"),
+                Span(
+                    truncate_text(sanitize(note), max(4, max_width - len(indent) - 15)),
+                    implementation_style(phase or "pending"),
+                ),
+            ]
+        )
     issue = ticket.get("issue")
     has_issue = _is_int(issue)
     published = workspace.get("published") if isinstance(workspace.get("published"), dict) else {}
@@ -1241,6 +1315,55 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
     elif has_issue:
         lines.append([Span(indent + "  issue #" + sanitize(issue), "muted")])
     return lines
+
+
+def _feature_flow_spans(
+    workspace: dict,
+    feature: dict,
+    feature_tickets: list[dict],
+    flow: dict | None,
+    width: int,
+) -> list[Span]:
+    ready = bool(feature.get("spec_ready"))
+    planned = sum(
+        1
+        for ticket in feature_tickets
+        if str(ticket.get("status")) == "done"
+    )
+    spans: list[Span] = [
+        Span("    flow: ", "muted"),
+        Span("Spec", "muted"),
+        Span(" ✓" if ready else " !", "green" if ready else "yellow"),
+        Span(" → ", "divider"),
+        Span(
+            f"Tickets {planned}/{len(feature_tickets)}",
+            "muted",
+        ),
+    ]
+    if flow is not None:
+        overall = workspace.get("implementation")
+        summary = overall if isinstance(overall, dict) else {}
+        impl_status = str(summary.get("status") or "unknown")
+        if impl_status == "completed":
+            confirm, confirm_style = "completed", "green"
+        elif summary.get("awaiting_confirmation") is True:
+            confirm, confirm_style = "awaiting", "yellow"
+        else:
+            confirm, confirm_style = "pending", "gray"
+        spans.extend(
+            [
+                Span(" → ", "divider"),
+                Span("Implement ", "muted"),
+                Span(
+                    f"{flow['verified']}/{flow['total']}",
+                    implementation_style(flow["status"]),
+                ),
+                Span(" → ", "divider"),
+                Span("Confirm ", "muted"),
+                Span(confirm, confirm_style),
+            ]
+        )
+    return clip_spans(spans, width)
 
 
 def detail_lines(
@@ -1301,16 +1424,18 @@ def detail_lines(
         else:
             verified = implementation.get("verified", 0)
             total = implementation.get("total", 0)
-            lines.append(
-                clip_spans(
+            row = [
+                Span("Implementation  ", "muted"),
+                Span(impl_status, implementation_style(impl_status)),
+                Span(f"   {verified}/{total} verified", "muted"),
+            ]
+            if implementation.get("awaiting_confirmation") is True:
+                row.extend(
                     [
-                        Span("Implementation  ", "muted"),
-                        Span(impl_status, implementation_style(impl_status)),
-                        Span(f"   {verified}/{total} verified", "muted"),
-                    ],
-                    width,
+                        Span("   awaiting confirmation", "yellow"),
+                    ]
                 )
-            )
+            lines.append(clip_spans(row, width))
 
     attention = workspace.get("attention")
     if isinstance(attention, dict):
@@ -1365,12 +1490,17 @@ def detail_lines(
         feature_id = sanitize(feature.get("id") or "")
         feature_title = sanitize(feature.get("title") or "")
         ready = bool(feature.get("spec_ready"))
+        feature_ticket_ids = [
+            item
+            for item in feature.get("tickets") or []
+            if isinstance(item, str)
+        ]
         feature_tickets = [
             tickets_by_id[item]
-            for item in feature.get("tickets") or []
+            for item in feature_ticket_ids
             if item in tickets_by_id
         ]
-        done = sum(1 for item in feature_tickets if str(item.get("status")) == "done")
+        flow = metrics.feature_implementation(workspace, feature_ticket_ids)
         progress: list[Span] = [
             Span("▸ ", "accent"),
             Span(feature_id, "bold"),
@@ -1379,7 +1509,26 @@ def detail_lines(
             Span("  "),
             Span("[spec ready]" if ready else "[spec not ready]", "green" if ready else "yellow"),
         ]
-        if feature_tickets:
+        if flow is not None:
+            progress.extend(
+                [
+                    Span("  impl: ", "muted"),
+                    Span(sanitize(flow["status"]), implementation_style(flow["status"])),
+                ]
+            )
+            if flow["total"]:
+                percent = round(flow["verified"] * 100 / flow["total"])
+                progress.extend(
+                    [
+                        Span("   "),
+                        *progress_spans(percent, 6),
+                        Span(f" {flow['verified']}/{flow['total']} verified", "muted"),
+                    ]
+                )
+        elif feature_tickets:
+            done = sum(
+                1 for item in feature_tickets if str(item.get("status")) == "done"
+            )
             percent = round(done * 100 / len(feature_tickets))
             progress.extend(
                 [
@@ -1392,6 +1541,15 @@ def detail_lines(
             lines.append([])
         feature_index += 1
         lines.append(progress)
+        lines.append(
+            _feature_flow_spans(
+                workspace,
+                feature,
+                feature_tickets,
+                flow,
+                max(12, width - 1),
+            )
+        )
         if not feature_tickets:
             lines.append([Span("    (no tickets)", "muted")])
         for ticket in feature_tickets:
@@ -1428,17 +1586,26 @@ def _graph_header(workspace: dict, include_title: bool = True) -> list[Span]:
     return [Span("◆ ", "grad2"), Span("Ticket flow", "title"), Span("  ·  "), Span(title, "bold")]
 
 
-def _node_spans(ticket: dict) -> list[Span]:
+def _node_spans(ticket: dict, workspace: dict | None = None) -> list[Span]:
     ticket_id = sanitize(ticket.get("id") or "")
     title = sanitize(ticket.get("title") or "")
-    status = sanitize(ticket.get("status") or "")
-    return [
+    status = sanitize(metrics.ticket_phase(ticket, workspace))
+    spans = [
         Span("  ▸ ", "accent"),
         Span(ticket_id, "bold"),
         Span("  " + title),
         Span("  "),
         *pill_spans(status, status),
     ]
+    commit = ticket.get("implementation_commit")
+    if isinstance(commit, str) and commit:
+        spans.extend(
+            [
+                Span("  commit ", "muted"),
+                Span(sanitize(commit)[:8], "muted"),
+            ]
+        )
+    return spans
 
 
 def _graph_missing_lines(layout: GraphLayout) -> list[list[Span]]:
@@ -1455,7 +1622,9 @@ def _graph_missing_lines(layout: GraphLayout) -> list[list[Span]]:
     return lines
 
 
-def _graph_wide_lines(layout: GraphLayout) -> list[list[Span]]:
+def _graph_wide_lines(
+    layout: GraphLayout, workspace: dict | None = None
+) -> list[list[Span]]:
     lines: list[list[Span]] = []
     if layout.cycle_nodes:
         lines.append(
@@ -1477,7 +1646,7 @@ def _graph_wide_lines(layout: GraphLayout) -> list[list[Span]]:
             ]
         )
         for ticket in nodes:
-            lines.append(_node_spans(ticket))
+            lines.append(_node_spans(ticket, workspace))
             ticket_id = sanitize(ticket.get("id") or "")
             for target in outgoing.get(str(ticket.get("id")), []):
                 lines.append([Span(f"      ↳ {ticket_id} ──▶ {sanitize(target)}", "muted")])
@@ -1488,7 +1657,9 @@ def _graph_wide_lines(layout: GraphLayout) -> list[list[Span]]:
     return lines
 
 
-def _graph_narrow_lines(layout: GraphLayout) -> list[list[Span]]:
+def _graph_narrow_lines(
+    layout: GraphLayout, workspace: dict | None = None
+) -> list[list[Span]]:
     lines: list[list[Span]] = []
     if layout.cycle_nodes:
         lines.append(
@@ -1509,16 +1680,23 @@ def _graph_narrow_lines(layout: GraphLayout) -> list[list[Span]]:
         for ticket in nodes:
             ticket_id = sanitize(ticket.get("id") or "")
             title = sanitize(ticket.get("title") or "")
-            status = sanitize(ticket.get("status") or "")
-            lines.append(
-                [
-                    Span("  ▸ ", "accent"),
-                    Span(ticket_id, "bold"),
-                    Span("  " + title),
-                    Span("  "),
-                    *pill_spans(status, status),
-                ]
-            )
+            status = sanitize(metrics.ticket_phase(ticket, workspace))
+            spans = [
+                Span("  ▸ ", "accent"),
+                Span(ticket_id, "bold"),
+                Span("  " + title),
+                Span("  "),
+                *pill_spans(status, status),
+            ]
+            commit = ticket.get("implementation_commit")
+            if isinstance(commit, str) and commit:
+                spans.extend(
+                    [
+                        Span("  commit ", "muted"),
+                        Span(sanitize(commit)[:8], "muted"),
+                    ]
+                )
+            lines.append(spans)
             blockers = [sanitize(item) for item in ticket.get("blocked_by") or []]
             lines.append(
                 [Span("      blocked by: " + (", ".join(blockers) if blockers else "none"), "muted")]
@@ -1560,9 +1738,9 @@ def graph_lines(
     layout = build_graph(workspace)
     lines.append([])
     if width < 60:
-        lines.extend(_graph_narrow_lines(layout))
+        lines.extend(_graph_narrow_lines(layout, workspace))
     else:
-        lines.extend(_graph_wide_lines(layout))
+        lines.extend(_graph_wide_lines(layout, workspace))
     return lines
 
 
@@ -1577,11 +1755,14 @@ def _board_card_lines(
     ticket: dict,
     col_w: int,
     selected: bool = False,
+    *,
+    workspace: dict | None = None,
 ) -> list[list[Span]]:
     ticket_id = sanitize(ticket.get("id") or "")
     title = ticket.get("title") or ""
     feature = sanitize(ticket.get("feature") or "")
-    status = sanitize(ticket.get("status") or "")
+    status = metrics.ticket_phase(ticket, workspace)
+    status = sanitize(status)
     glyph, glyph_style = stage_glyph(status)
     percent = metrics.acceptance_percent(ticket)
     acceptance = ticket.get("acceptance") if isinstance(ticket.get("acceptance"), dict) else {}
@@ -1596,9 +1777,27 @@ def _board_card_lines(
     content.append(head)
     phase = ticket.get("implementation")
     if isinstance(phase, str) and phase:
+        mark = {
+            "pending": "○",
+            "in-progress": "◐",
+            "verified": "✓",
+            "failed": "✗",
+            "blocked": "!",
+            "unknown": "?",
+        }.get(phase, "•")
         content.append(
-            [Span(f"impl: {sanitize(phase)}", implementation_style(phase))]
+            [
+                Span(
+                    f"{mark} {sanitize(phase)}",
+                    implementation_style(phase),
+                )
+            ]
         )
+        commit = ticket.get("implementation_commit")
+        if isinstance(commit, str) and commit:
+            content.append(
+                [Span(f"commit {sanitize(commit)[:8]}", "muted")]
+            )
     for line in wrap_display(title, max(1, col_w), max_lines=2):
         content.append([Span(line)])
     if percent is not None:
@@ -1648,13 +1847,19 @@ def board_lines(
         return lines
     title = sanitize(workspace.get("title") or workspace.get("slug") or "Workspace")
     counts = metrics.ticket_counts(workspace)
+    implementation = metrics.uses_implementation(workspace)
     heading: list[Span] = [Span("◆ ", "grad2")]
     if include_title:
         heading.extend([Span("Board", "title"), Span("  ·  ")])
+    count_label = (
+        f"{counts.get('verified', 0)}/{counts['total']} tickets verified"
+        if implementation
+        else f"{counts['done']}/{counts['total']} tickets done"
+    )
     heading.extend(
         [
             Span(title, "bold"),
-            Span(f"   {counts['done']}/{counts['total']} tickets done", "muted"),
+            Span(f"   {count_label}", "muted"),
         ]
     )
     lines.append(heading)
@@ -1676,7 +1881,11 @@ def board_lines(
             if body:
                 body.append([])
             selected = selection == (col_index, row_index)
-            body.extend(_board_card_lines(ticket, inner, selected))
+            body.extend(
+                _board_card_lines(
+                    ticket, inner, selected, workspace=workspace
+                )
+            )
         title_spans: list[Span] = [
             *pill_spans(label, status),
             Span(f" {len(tickets)}", "muted"),

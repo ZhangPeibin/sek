@@ -440,7 +440,7 @@ def _safe_text(value: object) -> str:
 def _implementation(
     workspace: Path,
     ticket_entries: list[dict],
-) -> tuple[dict | None, dict[str, str]]:
+) -> tuple[dict | None, dict[str, dict]]:
     path = workspace / "metadata" / "implementation.json"
     if not path.is_file():
         return None, {}
@@ -462,18 +462,28 @@ def _implementation(
     if not isinstance(raw_tickets, dict):
         problems.append("implementation tickets must be an object")
         raw_tickets = {}
-    phases: dict[str, str] = {}
+    details: dict[str, dict] = {}
     for ticket_id in ticket_ids:
         raw_entry = raw_tickets.get(ticket_id)
         if raw_entry is None:
-            phases[ticket_id] = "pending"
+            details[ticket_id] = {"status": "pending"}
             continue
         phase = raw_entry.get("status") if isinstance(raw_entry, dict) else None
         if not isinstance(phase, str) or phase not in IMPLEMENTATION_PHASES:
             problems.append(_safe_text(f"invalid implementation phase for {ticket_id}: {phase!r}"))
-            phases[ticket_id] = "unknown"
-        else:
-            phases[ticket_id] = phase
+            details[ticket_id] = {"status": "unknown"}
+            continue
+        detail: dict = {"status": phase}
+        commit = raw_entry.get("commit")
+        if isinstance(commit, str) and commit.strip():
+            detail["commit"] = _safe_text(commit.strip())
+        attempts = raw_entry.get("attempts")
+        if isinstance(attempts, int) and not isinstance(attempts, bool):
+            detail["attempts"] = attempts
+        note = raw_entry.get("note")
+        if isinstance(note, str) and note.strip():
+            detail["note"] = _safe_text(note.strip())
+        details[ticket_id] = detail
     if problems:
         return (
             {
@@ -481,9 +491,17 @@ def _implementation(
                 "verified": 0,
                 "total": len(ticket_ids),
                 "problems": problems,
+                "awaiting_confirmation": False,
             },
-            {ticket_id: "unknown" for ticket_id in ticket_ids},
+            {
+                ticket_id: {"status": "unknown"}
+                for ticket_id in ticket_ids
+            },
         )
+    phases = {
+        ticket_id: str(details[ticket_id]["status"])
+        for ticket_id in ticket_ids
+    }
     verified = sum(1 for ticket_id in ticket_ids if phases.get(ticket_id) == "verified")
     return (
         {
@@ -491,8 +509,9 @@ def _implementation(
             "verified": verified,
             "total": len(ticket_ids),
             "problems": [],
+            "awaiting_confirmation": data.get("awaiting_confirmation") is True,
         },
-        phases,
+        details,
     )
 
 
@@ -615,10 +634,17 @@ def workspace_status(workspace: Path) -> dict:
     brief = read(workspace / "requirement-brief.md")
     published = _published(workspace)
     features, ticket_entries = _hierarchy(workspace, published)
-    implementation, phases = _implementation(workspace, ticket_entries)
+    implementation, details = _implementation(workspace, ticket_entries)
     if implementation is not None:
         for ticket in ticket_entries:
-            ticket["implementation"] = phases.get(ticket["id"], "pending")
+            detail = details.get(ticket["id"], {})
+            ticket["implementation"] = detail.get("status", "pending")
+            if detail.get("commit"):
+                ticket["implementation_commit"] = detail["commit"]
+            if "attempts" in detail:
+                ticket["implementation_attempts"] = detail["attempts"]
+            if detail.get("note"):
+                ticket["implementation_note"] = detail["note"]
     result = {
         "slug": workspace.name,
         "title": _title(brief),

@@ -136,7 +136,9 @@ The core CLI and terminal tracker use only the Python standard library; there
 is no GUI toolkit dependency. `sek status` delegates stage and gate judgments
 to `skills/task-definition/scripts/workspace_status.py` so the checks have one
 implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to override the script
-directory.
+directory. The terminal tracker shows each feature's completion flow across
+spec readiness, ticket planning, implementation phase, commit, attempts, and
+confirmation state.
 
 ### Install
 
