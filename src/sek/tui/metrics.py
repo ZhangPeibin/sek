@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 STAGE_DONE = {"approved", "verified"}
+ACTIVE_TICKET_PHASES = ("in-progress", "verifying")
+STALE_THRESHOLD = timedelta(minutes=10)
+POLL_INTERVAL = timedelta(seconds=2)
 TICKET_COLUMNS = (
     ("pending", "Pending"),
     ("in-progress", "In Progress"),
@@ -187,7 +192,97 @@ def execution_counts(data: dict) -> dict[str, int]:
     return counts
 
 
-def workspace_group(workspace: dict) -> str:
+def parse_time(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, str) and value.strip():
+        try:
+            moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
+def workspace_active(workspace: dict) -> bool:
+    if not isinstance(workspace, dict):
+        return False
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict) and implementation.get("status") == "in-progress":
+        return True
+    for key in ("developing", "verifying"):
+        if any(
+            isinstance(entry.get("id"), str) and entry["id"]
+            for entry in execution_tickets(workspace, key)
+        ):
+            return True
+    for ticket in _tickets(workspace):
+        phase = ticket.get("implementation")
+        if isinstance(phase, str) and phase in ACTIVE_TICKET_PHASES:
+            return True
+    return False
+
+
+def has_active_execution(data: dict) -> bool:
+    workspaces = data.get("workspaces") if isinstance(data, dict) else None
+    if not isinstance(workspaces, list):
+        return False
+    return any(workspace_active(item) for item in workspaces)
+
+
+def _stale_candidates(workspace: dict) -> list[tuple[str, object]]:
+    updates: dict[str, object] = {}
+    for key in ("developing", "verifying"):
+        for entry in execution_tickets(workspace, key):
+            ticket_id = entry.get("id")
+            if isinstance(ticket_id, str) and ticket_id:
+                updates.setdefault(ticket_id, entry.get("updated_at"))
+    for ticket in _tickets(workspace):
+        phase = ticket.get("implementation")
+        if not isinstance(phase, str) or phase not in ACTIVE_TICKET_PHASES:
+            continue
+        ticket_id = ticket["id"]
+        updated = ticket.get("implementation_updated_at")
+        if updated is not None or ticket_id not in updates:
+            updates[ticket_id] = updated
+    return list(updates.items())
+
+
+def stale_ticket_ids(workspace: dict, now: object = None) -> list[str]:
+    moment = parse_time(now)
+    if moment is None:
+        return []
+    stale: list[str] = []
+    for ticket_id, updated in _stale_candidates(workspace):
+        stamp = parse_time(updated)
+        if stamp is None:
+            continue
+        if moment - stamp >= STALE_THRESHOLD:
+            stale.append(ticket_id)
+    return stale
+
+
+def workspace_stale(workspace: dict, now: object = None) -> bool:
+    if not isinstance(workspace, dict):
+        return False
+    return bool(stale_ticket_ids(workspace, now))
+
+
+def stale_ticket_count(data: dict, now: object = None) -> int:
+    workspaces = data.get("workspaces") if isinstance(data, dict) else None
+    if not isinstance(workspaces, list):
+        return 0
+    return sum(
+        len(stale_ticket_ids(item, now))
+        for item in workspaces
+        if isinstance(item, dict)
+    )
+
+
+def workspace_group(workspace: dict, now: object = None) -> str:
     status = str(workspace.get("status") or "")
     attention = workspace.get("attention")
     attention_kind = (
@@ -198,6 +293,8 @@ def workspace_group(workspace: dict) -> str:
     if status in ("invalid", "invalid-done"):
         return "Invalid"
     if attention_kind is not None and attention_kind != "approval":
+        return "Needs attention"
+    if now is not None and workspace_stale(workspace, now):
         return "Needs attention"
     if uses_implementation(workspace):
         implementation = workspace.get("implementation")
@@ -222,16 +319,16 @@ def workspace_group(workspace: dict) -> str:
     return "In progress"
 
 
-def sidebar_workspaces(data: dict) -> list[dict]:
+def sidebar_workspaces(data: dict, now: object = None) -> list[dict]:
     """Return workspaces in the shared priority order used by sidebar and Portfolio."""
     return sorted(
         ordered_workspaces(data),
-        key=lambda item: SIDEBAR_GROUP_ORDER.index(workspace_group(item)),
+        key=lambda item: SIDEBAR_GROUP_ORDER.index(workspace_group(item, now)),
     )
 
 
-def priority_workspaces(data: dict) -> list[dict]:
-    return sidebar_workspaces(data)
+def priority_workspaces(data: dict, now: object = None) -> list[dict]:
+    return sidebar_workspaces(data, now)
 
 
 def ticket_counts(workspace: dict) -> dict[str, int]:

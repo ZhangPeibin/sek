@@ -83,10 +83,10 @@ def empty_data(project: Path | str | None = None) -> dict:
     }
 
 
-def workspace_slugs(data: dict) -> list[str]:
+def workspace_slugs(data: dict, now: object = None) -> list[str]:
     return [
         item["slug"]
-        for item in metrics.sidebar_workspaces(data)
+        for item in metrics.sidebar_workspaces(data, now)
         if isinstance(item.get("slug"), str) and item["slug"]
     ]
 
@@ -129,6 +129,8 @@ class Session:
         self.active_area = "portfolio"
         self.previous_area = "portfolio"
         self.loaded_at: datetime | None = None
+        self.now: datetime | None = None
+        self._next_poll_at: datetime | None = None
         self.scroll = 0
         self.error: str | None = None
         self.theme = self._theme_loader()
@@ -161,7 +163,14 @@ class Session:
         result["workspaces"] = visible
         return result
 
-    def refresh(self) -> bool:
+    def _moment(self, now: object = None) -> datetime:
+        parsed = metrics.parse_time(now)
+        return parsed if parsed is not None else datetime.now(timezone.utc)
+
+    def is_active(self) -> bool:
+        return metrics.has_active_execution(self.data)
+
+    def refresh(self, now: object = None) -> bool:
         try:
             data = self._loader(self.project)
         except Exception as exc:  # boundary: keep the TUI usable and show the error
@@ -172,15 +181,45 @@ class Session:
             self.error = "invalid status data: expected a workspaces list"
             LOGGER.error("invalid status data for %s: %s", self.project, self.error)
             return False
+        moment = self._moment(now)
         previous = self.selected_slug
         self.data = data
-        self.loaded_at = datetime.now(timezone.utc)
+        self.now = moment
+        self.loaded_at = moment
+        self._next_poll_at = None
         self.error = None
-        self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
+        self.selected_slug = choose_slug(
+            workspace_slugs(self.visible_data(), self.now), previous
+        )
         if self.selected_slug != previous:
             self.reset_board()
             self.scroll = 0
+        self.clamp_board()
         return True
+
+    def tick(self, now: object = None) -> bool:
+        """Reload status on the 2-second cadence while execution is active."""
+        moment = self._moment(now)
+        self.now = moment
+        if not self.is_active():
+            self._next_poll_at = None
+            return False
+        if self._next_poll_at is None:
+            self._next_poll_at = moment + metrics.POLL_INTERVAL
+            return False
+        if moment < self._next_poll_at:
+            return False
+        refreshed = self.refresh(now=moment)
+        self._next_poll_at = moment + metrics.POLL_INTERVAL
+        return refreshed
+
+    def poll_delay(self, now: object = None) -> float | None:
+        if not self.is_active():
+            return None
+        moment = self._moment(now)
+        if self._next_poll_at is None:
+            return metrics.POLL_INTERVAL.total_seconds()
+        return max(0.0, (self._next_poll_at - moment).total_seconds())
 
     def selected_workspace(self) -> dict | None:
         if self.selected_slug is None:
@@ -196,7 +235,7 @@ class Session:
         self.board_row = 0
 
     def move_selection(self, delta: int) -> None:
-        slugs = workspace_slugs(self.visible_data())
+        slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
         if selected != self.selected_slug:
             self.selected_slug = selected
@@ -291,7 +330,9 @@ class Session:
             return
         self.filter = ""
         previous = self.selected_slug
-        self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
+        self.selected_slug = choose_slug(
+            workspace_slugs(self.visible_data(), self.now), previous
+        )
         if self.selected_slug != previous:
             self.reset_board()
             self.scroll = 0
@@ -373,7 +414,9 @@ class Session:
         if mode == "filter":
             self.filter = text
             previous = self.selected_slug
-            self.selected_slug = choose_slug(workspace_slugs(self.visible_data()), previous)
+            self.selected_slug = choose_slug(
+                workspace_slugs(self.visible_data(), self.now), previous
+            )
             if self.selected_slug != previous:
                 self.reset_board()
                 self.scroll = 0
@@ -393,9 +436,10 @@ class Session:
             self.notice = ""
             return True
         if command == "refresh" and len(parts) == 1:
-            self.refresh()
-            self.notice = ""
-            return True
+            refreshed = self.refresh()
+            if refreshed:
+                self.notice = ""
+            return refreshed
         if command == "theme" and len(parts) == 1:
             self.open_theme_selector()
             return True

@@ -818,3 +818,160 @@ def test_malformed_status_fields_do_not_crash_portfolio_sidebar_or_header() -> N
         render.display_width("".join(span.text for span in line)) == 120
         for line in screen
     )
+
+
+def stale_workspace(slug: str, phase: str, stamp: str, **extra) -> dict:
+    return workspace(
+        slug,
+        title=f"{slug.title()} requirement",
+        implementation=implementation(verified=0, total=1),
+        tickets=[
+            ticket(
+                "T001",
+                status="in-progress",
+                phase=phase,
+                implementation_updated_at=stamp,
+            )
+        ],
+        **extra,
+    )
+
+
+def test_stale_classification_boundaries_and_phase_rules() -> None:
+    boundary = "2026-12-22T11:50:00Z"
+    just_inside = "2026-12-22T11:50:01Z"
+
+    assert metrics.workspace_stale(
+        stale_workspace("developing-boundary", "in-progress", boundary), NOW
+    )
+    assert metrics.workspace_stale(
+        stale_workspace("verifying-boundary", "verifying", boundary), NOW
+    )
+    assert not metrics.workspace_stale(
+        stale_workspace("developing-fresh", "in-progress", just_inside), NOW
+    )
+    assert not metrics.workspace_stale(
+        stale_workspace("future", "in-progress", "2026-12-22T12:05:00Z"), NOW
+    )
+    for phase in ("pending", "verified", "failed", "blocked"):
+        assert not metrics.workspace_stale(
+            stale_workspace(f"not-{phase}", phase, boundary), NOW
+        )
+    legacy = workspace(
+        "legacy",
+        implementation=implementation(verified=0, total=1),
+        tickets=[ticket("T001", status="in-progress", phase="in-progress")],
+    )
+    assert not metrics.workspace_stale(legacy, NOW)
+    invalid = stale_workspace("invalid-time", "in-progress", "not-a-time")
+    assert not metrics.workspace_stale(invalid, NOW)
+    ready = workspace(
+        "ready",
+        implementation=implementation(verified=0, total=1),
+        tickets=[
+            ticket(
+                "T001",
+                status="pending",
+                phase="pending",
+                implementation_updated_at=boundary,
+            )
+        ],
+        execution=execution(ready=["T001"], next="T001"),
+    )
+    assert not metrics.workspace_stale(ready, NOW)
+    summary_only = workspace(
+        "summary-only",
+        implementation=implementation(verified=0, total=1),
+        tickets=[ticket("T001", status="in-progress", phase="verifying")],
+        execution=execution(
+            verifying=[
+                entry("T001", "verifying", updated_at=boundary),
+            ]
+        ),
+    )
+    assert metrics.workspace_stale(summary_only, NOW)
+    assert metrics.stale_ticket_count(
+        payload(
+            stale_workspace("a", "in-progress", boundary),
+            summary_only,
+            stale_workspace("fresh", "verifying", just_inside),
+            legacy,
+            ready,
+        ),
+        NOW,
+    ) == 2
+    assert metrics.stale_ticket_count(payload(legacy), NOW) == 0
+
+
+def test_portfolio_and_sidebar_mark_stale_active_tickets_and_kpi_count() -> None:
+    stale = stale_workspace(
+        "stale",
+        "in-progress",
+        "2026-12-22T11:40:00Z",
+        updated_at="2026-12-22T11:55:00Z",
+    )
+    fresh = stale_workspace(
+        "fresh",
+        "verifying",
+        "2026-12-22T11:55:00Z",
+        updated_at="2026-12-22T11:56:00Z",
+    )
+    verified = stale_workspace(
+        "verified",
+        "verified",
+        "2026-12-22T10:00:00Z",
+        updated_at="2026-12-22T10:00:00Z",
+    )
+    pending = stale_workspace(
+        "pending",
+        "pending",
+        "2026-12-22T10:00:00Z",
+        updated_at="2026-12-22T10:00:00Z",
+    )
+    legacy = workspace(
+        "legacy",
+        implementation=implementation(verified=0, total=1),
+        tickets=[ticket("T001", status="in-progress", phase="in-progress")],
+    )
+    data = payload(verified, pending, legacy, fresh, stale)
+
+    assert metrics.workspace_group(stale, NOW) == "Needs attention"
+    order = [item["slug"] for item in metrics.sidebar_workspaces(data, NOW)]
+    assert order.index("stale") < order.index("fresh")
+
+    wide = render.portfolio_lines(data, "stale", width=160, now=NOW)
+    assert "stale" in row_text(wide, "stale")
+    for slug in ("fresh", "verified", "pending", "legacy"):
+        row = row_text(wide, slug)
+        assert "stale" not in row, slug
+    assert "T001" in row_text(wide, "stale")
+    assert "5m ago" in row_text(wide, "stale")
+    assert "unknown" in row_text(wide, "legacy")
+
+    for width in (100, 70, 48, 30):
+        narrow = render.portfolio_lines(data, "stale", width=width, now=NOW)
+        assert "stale" in row_text(narrow, "stale")
+        for slug in ("fresh", "verified", "pending", "legacy"):
+            assert "stale" not in row_text(narrow, slug), (width, slug)
+        for line in texts(narrow):
+            assert render.display_width(line) <= width
+
+    sidebar = render.sidebar_lines(data, "stale", width=44, now=NOW)
+    sidebar_text = "\n".join(texts(sidebar))
+    assert "Needs attention" in sidebar_text
+    stale_line = next(line for line in texts(sidebar) if "● stale" in line)
+    assert "T001 stale" in stale_line
+    fresh_line = next(line for line in texts(sidebar) if "● fresh" in line)
+    assert "T001 verifying" in fresh_line
+    assert "stale" not in fresh_line
+    for slug in ("verified", "pending", "legacy"):
+        line = next(line for line in texts(sidebar) if f"● {slug}" in line)
+        assert "stale" not in line
+
+    label_line, value_line = [
+        render.plain_text([line]) for line in render.kpi_lines(data, 140, now=NOW)
+    ]
+    assert "Stale" in label_line
+    column = label_line.index("Stale")
+    assert value_line[column : column + 1] == "1"
+    assert metrics.stale_ticket_count(data, NOW) == 1

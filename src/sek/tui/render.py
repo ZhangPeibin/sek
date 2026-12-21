@@ -159,18 +159,7 @@ def display_width(text: str) -> int:
 
 
 def _parse_time(value: object) -> datetime | None:
-    if isinstance(value, datetime):
-        moment = value
-    elif isinstance(value, str) and value.strip():
-        try:
-            moment = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-        except ValueError:
-            return None
-    else:
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
+    return metrics.parse_time(value)
 
 
 def _resolve_now(now: object) -> datetime:
@@ -561,8 +550,8 @@ def _error_lines(error: str) -> list[list[Span]]:
 SIDEBAR_GROUPS = metrics.SIDEBAR_GROUP_ORDER
 
 
-def _sidebar_group(workspace: dict) -> str:
-    return metrics.workspace_group(workspace)
+def _sidebar_group(workspace: dict, now: object = None) -> str:
+    return metrics.workspace_group(workspace, now)
 
 
 def _stage_progress(workspace: dict) -> str:
@@ -617,7 +606,12 @@ def _phase_activity(
     return None
 
 
-def _execution_activity(workspace: dict) -> list[Span] | None:
+def _execution_activity(
+    workspace: dict, now: object = None
+) -> list[Span] | None:
+    stale = metrics.stale_ticket_ids(workspace, now)
+    if stale:
+        return [Span(f"{sanitize(stale[0])} stale", "red")]
     for key, phase in (
         ("failed", "failed"),
         ("blocked", "blocked"),
@@ -635,14 +629,17 @@ def _execution_activity(workspace: dict) -> list[Span] | None:
     return None
 
 
-def _sidebar_row(workspace: dict, selected: bool, width: int) -> list[Span]:
+def _sidebar_row(
+    workspace: dict, selected: bool, width: int, now: object = None
+) -> list[Span]:
     slug = sanitize(workspace.get("slug") or "")
     status = workspace.get("status")
     if width < 10:
         return _selected([Span(slug, "plain")], selected, width)
+    stale = metrics.workspace_stale(workspace, now)
     if metrics.uses_implementation(workspace):
         progress = _implementation_progress(workspace)
-        activity = _execution_activity(workspace)
+        activity = _execution_activity(workspace, now)
         attention = workspace.get("attention")
         if activity:
             activity_span = activity[0]
@@ -653,6 +650,8 @@ def _sidebar_row(workspace: dict, selected: bool, width: int) -> list[Span]:
                     Span(" "),
                     Span(progress, "muted"),
                 ]
+            elif stale:
+                tail = [Span("!", "red"), Span(" "), Span(progress, "muted")]
             else:
                 tail = [Span(progress, "muted")]
         elif isinstance(attention, dict):
@@ -663,6 +662,8 @@ def _sidebar_row(workspace: dict, selected: bool, width: int) -> list[Span]:
     else:
         progress = _stage_progress(workspace)
         tail = []
+        if stale:
+            tail.extend([Span("stale", "red"), Span(" ")])
         attention = workspace.get("attention")
         if isinstance(attention, dict):
             style = "yellow" if attention.get("kind") == "approval" else "red"
@@ -692,8 +693,9 @@ def sidebar_lines(
     now: object = None,
 ) -> list[list[Span]]:
     width = max(1, int(width))
+    moment = _resolve_now(now)
     data = data if isinstance(data, dict) else {}
-    workspaces = metrics.sidebar_workspaces(data)
+    workspaces = metrics.sidebar_workspaces(data, moment)
     attention_count = sum(1 for item in workspaces if item.get("attention"))
     active_count = sum(1 for item in workspaces if item.get("status") == "in-progress")
     header = [
@@ -713,7 +715,7 @@ def sidebar_lines(
 
     grouped: dict[str, list[dict]] = {name: [] for name in SIDEBAR_GROUPS}
     for workspace in workspaces:
-        grouped[_sidebar_group(workspace)].append(workspace)
+        grouped[_sidebar_group(workspace, moment)].append(workspace)
 
     list_lines: list[list[Span]] = []
     selected_indices: list[int] = []
@@ -729,7 +731,7 @@ def sidebar_lines(
         for workspace in items:
             raw_slug = workspace.get("slug")
             selected = isinstance(raw_slug, str) and raw_slug == selected_slug
-            row = _sidebar_row(workspace, selected, width)
+            row = _sidebar_row(workspace, selected, width, moment)
             start = len(list_lines)
             list_lines.append(row)
             if selected:
@@ -838,11 +840,12 @@ AREA_TOKENS = {
 }
 
 
-def _kpi_blocks(data: dict) -> list[tuple[str, list[Span], int]]:
+def _kpi_blocks(data: dict, now: object = None) -> list[tuple[str, list[Span], int]]:
     summary = _summary(data)
     overall = metrics.overall_percent(data)
     counts = metrics.execution_counts(data)
     failed_blocked = counts["failed"] + counts["blocked"]
+    stale = metrics.stale_ticket_count(data, _resolve_now(now))
 
     progress_style = "green" if overall >= 100 else "accent"
     blocks: list[tuple[str, list[Span], int]] = [
@@ -884,15 +887,18 @@ def _kpi_blocks(data: dict) -> list[tuple[str, list[Span], int]]:
             ],
             14,
         ),
+        ("Stale", [Span(str(stale), "red" if stale else "muted")], 5),
         ("Features", [Span(str(summary["features"]), "bold")], 8),
         ("Tickets", [Span(str(summary["tickets"]), "bold")], 7),
     ]
     return blocks
 
 
-def kpi_lines(data: dict, width: int) -> list[list[Span]]:
+def kpi_lines(
+    data: dict, width: int, *, now: object = None
+) -> list[list[Span]]:
     width = max(1, int(width))
-    blocks = _kpi_blocks(data)
+    blocks = _kpi_blocks(data, now)
     gap = 4
     while len(blocks) > 1:
         total = sum(max(len(label), value_w) for label, _, value_w in blocks)
@@ -1351,7 +1357,7 @@ PORTFOLIO_PROGRESS_COL = 9
 PORTFOLIO_CURRENT_COL = 24
 PORTFOLIO_NEXT_COL = 7
 PORTFOLIO_ATTENTION_COL = 18
-PORTFOLIO_AGE_COL = 8
+PORTFOLIO_AGE_COL = 13
 PORTFOLIO_GAP = 2
 PORTFOLIO_FIXED = (
     PORTFOLIO_STATUS_COL
@@ -1615,13 +1621,10 @@ def _portfolio_row_wide(
     else:
         row.append(_field("-", PORTFOLIO_ATTENTION_COL, "muted"))
     row.append(gap)
-    row.append(
-        _field(
-            format_age(workspace.get("updated_at"), now),
-            PORTFOLIO_AGE_COL,
-            "muted",
-        )
-    )
+    age_spans = [Span(format_age(workspace.get("updated_at"), now), "muted")]
+    if metrics.workspace_stale(workspace, now):
+        age_spans.extend([Span(" ", "plain"), Span("stale", "red")])
+    row.extend(clip_spans(age_spans, PORTFOLIO_AGE_COL))
     return _selected(row, selected, width)
 
 
@@ -1634,6 +1637,7 @@ def _portfolio_row_narrow(
     identity: list[Span] = [Span(slug, "bold")]
     if title:
         identity.extend([Span("  "), Span(title)])
+    stale = metrics.workspace_stale(workspace, now)
     first_fields: list[list[Span]] = [
         identity,
         pill_spans(status, status),
@@ -1642,6 +1646,8 @@ def _portfolio_row_narrow(
             Span(format_age(workspace.get("updated_at"), now), "muted"),
         ],
     ]
+    if stale:
+        first_fields.append([Span("! stale", "red")])
     lines = [
         _selected(line, selected, width)
         for line in _pack_fields(first_fields, width)
@@ -1701,10 +1707,11 @@ def portfolio_lines(
 ) -> list[list[Span]]:
     data = data if isinstance(data, dict) else {}
     width = max(1, int(width))
+    moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
         lines.extend(_error_lines(error))
-    entries = metrics.sidebar_workspaces(data)
+    entries = metrics.sidebar_workspaces(data, moment)
     if not entries:
         if not error:
             lines.append([Span("No planning workspaces in this project.", "muted")])
@@ -1750,7 +1757,9 @@ def portfolio_lines(
 
     for label in metrics.PRIORITY_GROUP_ORDER:
         items = [
-            item for item in entries if metrics.workspace_group(item) == label
+            item
+            for item in entries
+            if metrics.workspace_group(item, moment) == label
         ]
         if not items:
             continue
@@ -1759,11 +1768,11 @@ def portfolio_lines(
             selected = workspace.get("slug") == selected_slug
             if wide:
                 lines.append(
-                    _portfolio_row_wide(workspace, selected, width, now)
+                    _portfolio_row_wide(workspace, selected, width, moment)
                 )
             else:
                 lines.extend(
-                    _portfolio_row_narrow(workspace, selected, width, now)
+                    _portfolio_row_narrow(workspace, selected, width, moment)
                 )
     return [clip_spans(line, width) for line in lines]
 
@@ -2992,7 +3001,7 @@ def _chrome_lines(
         )
     ]
     if rows >= 3:
-        for line in kpi_lines(data, width):
+        for line in kpi_lines(data, width, now=now):
             lines.append(clip_spans(line, width))
     return lines[:rows]
 
@@ -3197,6 +3206,7 @@ def render_screen(
     height = max(1, int(height))
     framed = width >= FRAME_MIN_WIDTH and height >= FRAME_MIN_HEIGHT
     inner_width, inner_height = frame_inner_size(width, height)
+    moment = _resolve_now(now)
     lines = _screen_lines(
         data,
         project=project,
@@ -3211,7 +3221,7 @@ def render_screen(
         notice=notice,
         prompt=prompt,
         loaded_at=loaded_at,
-        now=now,
+        now=moment,
     )
     if not framed:
         return lines

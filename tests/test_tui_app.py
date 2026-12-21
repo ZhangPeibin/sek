@@ -365,6 +365,52 @@ def test_pty_closing_terminal_ends_process(tmp_path: Path) -> None:
             proc.kill()
 
 
+def test_pty_auto_refreshes_active_work_and_manual_refresh_when_idle(
+    tmp_path: Path,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    state_path = workspace / "metadata" / "implementation.json"
+
+    def write_state(status: str, ticket_status: str) -> None:
+        state_path.write_text(
+            '{"schema": 1, "status": "%s", "tickets": {"T001": '
+            '{"status": "%s", "attempts": 1}}}' % (status, ticket_status),
+            encoding="utf-8",
+        )
+
+    write_state("in-progress", "in-progress")
+    proc, master = spawn(tmp_path)
+    try:
+        initial = read_until(master, b"T001 in-progress")
+        assert b"T001 in-progress" in initial
+        assert b"0/1" in initial
+
+        write_state("in-progress", "verifying")
+        elapsed = read_until(master, b"T001 verifying", timeout=6.0)
+        assert b"T001 verifying" in elapsed
+
+        write_state("completed", "verified")
+        completed = read_until(master, b"1/1", timeout=6.0)
+        assert b"1/1" in completed
+        drain(master, timeout=0.5)
+
+        write_state("completed", "failed")
+        while_idle = drain(master, timeout=2.6)
+        assert b"failed" not in while_idle
+        assert proc.poll() is None
+
+        os.write(master, b"r")
+        manual = read_until(master, b"T001 failed", timeout=4.0)
+        assert b"T001 failed" in manual
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
 def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sek.errors import SekError
 from sek.tui import render, state
 from sek.tui.state import Session
+
+NOW = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def workspace(slug: str, status: str = "done", **extra) -> dict:
@@ -334,3 +337,253 @@ def test_session_rejects_invalid_status_data(tmp_path: Path, caplog) -> None:
     assert "invalid status data" in session.error
     assert session.data["workspaces"] == []
     assert caplog.records
+
+
+def active_workspace(slug: str = "alpha", **extra) -> dict:
+    return workspace(
+        slug,
+        status="in-progress",
+        implementation={
+            "status": "in-progress",
+            "verified": 0,
+            "total": 1,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        tickets=[
+            {
+                "id": "T001",
+                "title": "Ticket T001",
+                "status": "pending",
+                "implementation": "in-progress",
+                "implementation_updated_at": "2026-12-22T11:55:00Z",
+            }
+        ],
+        **extra,
+    )
+
+
+def test_active_execution_detection_covers_summary_tickets_and_legacy_data() -> None:
+    from sek.tui import metrics
+
+    impl_active = workspace(
+        "impl",
+        status="in-progress",
+        implementation={"status": "in-progress", "verified": 0, "total": 1},
+    )
+    assert metrics.has_active_execution(payload(impl_active)) is True
+
+    ticket_active = workspace(
+        "ticket",
+        status="in-progress",
+        implementation={"status": "completed", "verified": 1, "total": 2},
+        tickets=[
+            {
+                "id": "T001",
+                "status": "pending",
+                "implementation": "verifying",
+            }
+        ],
+    )
+    assert metrics.has_active_execution(payload(ticket_active)) is True
+
+    summary_active = workspace(
+        "summary",
+        status="in-progress",
+        implementation={"status": "completed", "verified": 1, "total": 1},
+        execution={
+            "developing": [{"id": "T002", "phase": "in-progress", "attempts": 1}],
+            "verifying": [],
+        },
+    )
+    assert metrics.has_active_execution(payload(summary_active)) is True
+
+    idle_planning = workspace(
+        "planning",
+        status="in-progress",
+        tickets=[{"id": "T001", "status": "pending"}],
+    )
+    assert metrics.has_active_execution(payload(idle_planning)) is False
+    malformed = workspace(
+        "malformed",
+        status="in-progress",
+        implementation={"status": "unknown", "verified": 0, "total": 1},
+        tickets=7,
+        execution="invalid",
+    )
+    assert metrics.has_active_execution(payload(malformed)) is False
+
+
+def test_session_tick_polls_active_execution_every_two_seconds(tmp_path: Path) -> None:
+    loader = Loader(payload(active_workspace()))
+    session = Session(tmp_path / "project", loader)
+    assert session.is_active() is True
+    assert loader.calls == 1
+
+    start = NOW
+    assert session.tick(start) is False
+    assert loader.calls == 1
+    delay = session.poll_delay(start)
+    assert delay is not None and abs(delay - 2.0) < 1e-6
+    assert session.tick(start + timedelta(seconds=1, milliseconds=999)) is False
+    assert loader.calls == 1
+
+    assert session.tick(start + timedelta(seconds=2)) is True
+    assert loader.calls == 2
+    assert session.loaded_at == start + timedelta(seconds=2)
+    assert session.tick(start + timedelta(seconds=3)) is False
+    assert loader.calls == 2
+    assert session.tick(start + timedelta(seconds=4)) is True
+    assert loader.calls == 3
+    assert session.loaded_at == start + timedelta(seconds=4)
+
+
+def test_session_idle_does_not_auto_poll_but_manual_refresh_reloads(
+    tmp_path: Path,
+) -> None:
+    idle = workspace("alpha", status="done")
+    loader = Loader(payload(idle))
+    session = Session(tmp_path / "project", loader)
+    assert session.is_active() is False
+    assert loader.calls == 1
+
+    start = NOW
+    assert session.tick(start) is False
+    assert session.tick(start + timedelta(seconds=2)) is False
+    assert session.tick(start + timedelta(seconds=20)) is False
+    assert loader.calls == 1
+    assert session.poll_delay(start) is None
+
+    loader.data = payload(workspace("alpha", status="done"))
+    assert session.refresh(now=start) is True
+    assert loader.calls == 2
+    assert session.loaded_at == start
+
+
+def test_session_auto_polling_stops_after_active_work_finishes(tmp_path: Path) -> None:
+    loader = Loader(payload(active_workspace()))
+    session = Session(tmp_path / "project", loader)
+    start = NOW
+    session.tick(start)
+    loader.data = payload(workspace("alpha", status="done"))
+    assert session.tick(start + timedelta(seconds=2)) is True
+    assert loader.calls == 2
+    assert session.is_active() is False
+    assert session.poll_delay(start + timedelta(seconds=2)) is None
+    assert session.tick(start + timedelta(seconds=4)) is False
+    assert session.tick(start + timedelta(seconds=10)) is False
+    assert loader.calls == 2
+
+
+def test_session_refresh_preserves_view_filter_selection_scroll_and_board(
+    tmp_path: Path,
+) -> None:
+    def workspace_with_phases(slug: str, updated_at: str, phases: list[str]) -> dict:
+        return workspace(
+            slug,
+            status="in-progress",
+            updated_at=updated_at,
+            implementation={
+                "status": "in-progress",
+                "verified": 0,
+                "total": len(phases),
+                "problems": [],
+                "awaiting_confirmation": False,
+            },
+            tickets=[
+                {
+                    "id": f"T{index:03d}",
+                    "title": f"Ticket {index}",
+                    "status": "pending",
+                    "implementation": phase,
+                }
+                for index, phase in enumerate(phases, start=1)
+            ],
+        )
+
+    beta = workspace_with_phases(
+        "beta", "2026-12-22T11:00:00Z", ["in-progress", "in-progress"]
+    )
+    alpha = workspace_with_phases("alpha", "2026-12-22T10:00:00Z", ["pending"])
+    loader = Loader(payload(beta, alpha))
+    session = Session(tmp_path / "project", loader)
+    assert session.selected_slug == "beta"
+
+    session.start_filter()
+    session.input_text = "a"
+    session.submit_input()
+    assert session.filter == "a"
+    session.set_area("run")
+    session.move_horizontal(1)
+    session.move_vertical(1)
+    assert session.board_selection() == (1, 1)
+    session.scroll = 5
+
+    loader.data = payload(
+        workspace_with_phases(
+            "beta", "2026-12-22T11:00:00Z", ["in-progress", "verified"]
+        ),
+        alpha,
+    )
+    assert session.tick(NOW) is False
+    assert session.tick(NOW + timedelta(seconds=2)) is True
+    assert session.active_area == "run"
+    assert session.filter == "a"
+    assert session.selected_slug == "beta"
+    assert session.scroll == 5
+    assert session.board_selection() == (1, 0)
+
+    session.scroll = 50
+    session.clamp_scroll(5, 3)
+    assert session.scroll == 0
+
+    loader.data = payload(workspace_with_phases("alpha", "2026-12-22T10:00:00Z", ["pending"]))
+    assert session.refresh(now=NOW) is True
+    assert session.active_area == "run"
+    assert session.filter == "a"
+    assert session.selected_slug == "alpha"
+    assert session.scroll == 0
+    assert session.board_selection() == (0, 0)
+
+
+def test_session_refresh_failure_retains_data_and_recovers_on_a_later_tick(
+    tmp_path: Path, caplog
+) -> None:
+    loader = Loader(payload(active_workspace()))
+    session = Session(tmp_path / "project", loader)
+    start = NOW
+    session.tick(start)
+    original = session.data
+    loaded_before = session.loaded_at
+    session.set_area("timeline")
+    session.scroll = 4
+    session.start_filter()
+    session.input_text = "alpha"
+    session.submit_input()
+
+    loader.error = SekError(1, "status unavailable")
+    with caplog.at_level(logging.ERROR, logger="sek.tui.state"):
+        assert session.tick(start + timedelta(seconds=2)) is False
+    assert loader.calls == 2
+    assert session.error == "status unavailable"
+    assert session.data is original
+    assert session.loaded_at == loaded_before
+    assert session.active_area == "timeline"
+    assert session.filter == "alpha"
+    assert session.selected_slug == "alpha"
+    assert session.scroll == 4
+    assert session.tick(start + timedelta(seconds=3)) is False
+    assert loader.calls == 2
+
+    loader.error = None
+    restored = payload(workspace("alpha", status="done"))
+    loader.data = restored
+    assert session.tick(start + timedelta(seconds=4)) is True
+    assert loader.calls == 3
+    assert session.error is None
+    assert session.data is restored
+    assert session.loaded_at == start + timedelta(seconds=4)
+    assert session.active_area == "timeline"
+    assert session.filter == "alpha"
+    assert session.selected_slug == "alpha"
+    assert session.scroll == 4

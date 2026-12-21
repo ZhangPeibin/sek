@@ -5,6 +5,7 @@ from __future__ import annotations
 import curses
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -270,6 +271,8 @@ def _loop(screen, session: Session) -> int:
     attrs: dict[str, int] = {}
     try:
         while True:
+            now = datetime.now(timezone.utc)
+            session.tick(now)
             if attrs_theme != session.theme:
                 attrs = _init_attrs(session.theme)
                 attrs_theme = session.theme
@@ -286,6 +289,7 @@ def _loop(screen, session: Session) -> int:
                 width=pane_width,
                 board_selection=session.board_selection(),
                 error=session.error,
+                now=now,
             )
             session.clamp_scroll(render.view_rows(main_rows), len(body))
             prompt = (
@@ -307,6 +311,7 @@ def _loop(screen, session: Session) -> int:
                 notice=session.notice,
                 prompt=prompt,
                 loaded_at=session.loaded_at,
+                now=now,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":
@@ -340,6 +345,10 @@ def _loop(screen, session: Session) -> int:
                     start_col=start_col,
                 )
                 screen.refresh()
+            delay = session.poll_delay(now)
+            screen.timeout(
+                -1 if delay is None else max(0, int(delay * 1000) + 1)
+            )
             try:
                 key = screen.getch()
             except KeyboardInterrupt:
