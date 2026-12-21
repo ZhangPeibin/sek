@@ -108,6 +108,12 @@ def execution_entry(ticket_id: str, phase: str, **overrides) -> dict:
     return data
 
 
+def timeline_event(event_type: str, timestamp: str, **overrides) -> dict:
+    data = {"type": event_type, "timestamp": timestamp}
+    data.update(overrides)
+    return data
+
+
 def run_workspace(*, ticket_overrides: dict | None = None) -> dict:
     tickets = {
         "T001": ticket("T001", status="in-progress", title="Developing ticket"),
@@ -589,32 +595,317 @@ def test_run_and_plan_narrow_tiny_and_empty_states_never_overflow() -> None:
     assert "(no tickets)" in plan_empty
 
 
-def test_timeline_renders_stage_rail_and_selection() -> None:
-    first = workspace()
-    second = workspace("beta", title="Beta requirement")
-    data = payload(first, second)
-    lines = render.timeline_lines(data, "beta", width=120)
+def test_timeline_merges_events_newest_first_with_all_descriptions_and_details() -> None:
+    alpha_events = [
+        timeline_event("workspace_start", "2026-12-20T09:00:00Z"),
+        timeline_event("ticket_start", "2026-12-21T10:00:00Z", ticket="T001"),
+        timeline_event(
+            "verification_start",
+            "2026-12-21T10:05:00Z",
+            ticket="T001",
+            attempt=1,
+        ),
+        timeline_event(
+            "verification_failure",
+            "2026-12-21T10:10:00Z",
+            ticket="T001",
+            note="suite failed on lint",
+        ),
+        timeline_event(
+            "verification_retry",
+            "2026-12-21T10:15:00Z",
+            ticket="T001",
+            attempt=2,
+        ),
+        timeline_event(
+            "verification_pass",
+            "2026-12-21T10:20:00Z",
+            ticket="T001",
+            commit="abcdef1234567890",
+            note="all checks green",
+        ),
+    ]
+    beta_events = [
+        timeline_event("workspace_start", "2026-12-21T10:20:00Z", ticket="B001"),
+        timeline_event("ticket_start", "2026-12-22T08:00:00Z", ticket="B001"),
+        timeline_event(
+            "ticket_block",
+            "2026-12-22T08:10:00Z",
+            ticket="B001",
+            note="waiting on review",
+        ),
+        timeline_event(
+            "ticket_pending_reset",
+            "2026-12-22T08:20:00Z",
+            ticket="B001",
+        ),
+        timeline_event("awaiting_confirmation", "2026-12-22T08:30:00Z"),
+        timeline_event(
+            "report_confirmed",
+            "2026-12-22T08:40:00Z",
+            note="accepted by reviewer",
+        ),
+        timeline_event("report_rejected", "2026-12-22T08:50:00Z"),
+        timeline_event("workspace_resume", "2026-12-22T09:00:00Z"),
+        timeline_event(
+            "ticket_start",
+            "2026-12-22T15:30:00+02:00",
+            ticket="B002",
+            commit="0123456789abcdef",
+        ),
+    ]
+    alpha = workspace(
+        "alpha",
+        execution={"events": alpha_events},
+        updated_at="2026-12-22T10:00:00Z",
+    )
+    beta = workspace(
+        "beta",
+        title="Beta requirement",
+        execution={"events": beta_events},
+        updated_at="2026-12-22T11:00:00Z",
+    )
+    data = payload(alpha, beta)
+    lines = render.timeline_lines(data, "beta", width=180, now=NOW)
     rendered = text(lines)
     assert "Timeline" in rendered
-    assert "approved/verified" in rendered
-    assert "alpha" in rendered
-    assert "beta" in rendered
-    assert "✓" in rendered and "◐" in rendered and "○" in rendered
-    assert "60%" in rendered
-    assert "1/3" in rendered
-    selected = [line for line in lines if any(span.style == "selected" for span in line)]
-    assert selected
-    assert any("beta" in "".join(span.text for span in line) for line in selected)
+
+    for expected in (
+        "12-22 13:30:00",
+        "beta",
+        "B002",
+        "ticket start",
+        "commit 0123456789abcdef",
+        "12-22 09:00:00",
+        "workspace resume",
+        "12-22 08:50:00",
+        "rejected report",
+        "12-22 08:40:00",
+        "confirmed report",
+        "accepted by reviewer",
+        "12-22 08:30:00",
+        "awaiting confirmation",
+        "12-22 08:20:00",
+        "ticket pending reset",
+        "12-22 08:10:00",
+        "ticket blocked",
+        "waiting on review",
+        "12-22 08:00:00",
+        "12-21 10:20:00",
+        "verification pass",
+        "abcdef1234567890",
+        "all checks green",
+        "12-21 10:15:00",
+        "verification retry",
+        "12-21 10:10:00",
+        "verification failure",
+        "suite failed on lint",
+        "12-21 10:05:00",
+        "verification start",
+        "12-21 10:00:00",
+        "12-20 09:00:00",
+        "workspace start",
+        "alpha",
+        "T001",
+    ):
+        assert expected in rendered
+
+    ordered = (
+        "12-22 13:30:00",
+        "12-22 09:00:00",
+        "12-22 08:50:00",
+        "12-22 08:40:00",
+        "12-22 08:30:00",
+        "12-22 08:20:00",
+        "12-22 08:10:00",
+        "12-22 08:00:00",
+        "12-21 10:20:00",
+        "12-21 10:15:00",
+        "12-21 10:10:00",
+        "12-21 10:05:00",
+        "12-21 10:00:00",
+        "12-20 09:00:00",
+    )
+    positions = [rendered.index(marker) for marker in ordered]
+    assert positions == sorted(positions)
+
+    selected_rows = [
+        "".join(span.text for span in line)
+        for line in lines
+        if any(span.style == "selected" for span in line)
+    ]
+    assert selected_rows
+    assert all("beta" in row for row in selected_rows)
+
+    plain_start = next(
+        row
+        for row in rendered.splitlines()
+        if "alpha" in row and "workspace start" in row
+    )
+    assert "alpha" in plain_start
+    assert "T001" not in plain_start
 
 
-def test_timeline_narrow_and_empty() -> None:
-    data = payload(workspace())
-    narrow = text(render.timeline_lines(data, "alpha", width=70))
-    assert "alpha" in narrow
-    assert "Alpha requirement" in narrow
-    assert "60%" in narrow
-    empty = text(render.timeline_lines(payload(), None, width=80))
-    assert "No planning workspaces in this project." in empty
+def test_timeline_equal_timestamps_use_workspace_display_order_and_event_order() -> None:
+    same_time = "2026-12-22T10:00:00Z"
+    alpha = workspace(
+        "alpha",
+        execution={
+            "events": [
+                timeline_event("ticket_start", same_time, ticket="T001"),
+                timeline_event("verification_start", same_time, ticket="T001"),
+            ]
+        },
+        updated_at="2026-12-22T09:00:00Z",
+    )
+    beta = workspace(
+        "beta",
+        execution={
+            "events": [
+                timeline_event("workspace_start", same_time),
+            ]
+        },
+        updated_at="2026-12-22T11:00:00Z",
+    )
+    data = payload(alpha, beta)
+    display_order = [item["slug"] for item in metrics.sidebar_workspaces(data, NOW)]
+    assert display_order == ["beta", "alpha"]
+    rendered = text(render.timeline_lines(data, None, width=160, now=NOW))
+    positions = [
+        rendered.index(marker)
+        for marker in ("workspace start", "ticket start", "verification start")
+    ]
+    assert positions == sorted(positions)
+    assert rendered.count("12-22 10:00:00") == 3
+    assert rendered == text(render.timeline_lines(data, None, width=160, now=NOW))
+
+
+def test_timeline_empty_legacy_and_malformed_states() -> None:
+    empty = text(render.timeline_lines(payload(), None, width=80, now=NOW))
+    assert "No execution events recorded." in empty
+    legacy = text(
+        render.timeline_lines(payload(workspace()), "alpha", width=80, now=NOW)
+    )
+    assert "No execution events recorded." in legacy
+    malformed_workspace = workspace("broken", execution="not-a-summary")
+    bad_events_workspace = workspace(
+        "bad-events",
+        execution={"events": "not-a-list"},
+    )
+    malformed_only = text(
+        render.timeline_lines(
+            payload(malformed_workspace, bad_events_workspace),
+            None,
+            width=80,
+            now=NOW,
+        )
+    )
+    assert "No execution events recorded." in malformed_only
+
+    mixed = workspace(
+        "mixed",
+        execution={
+            "events": [
+                "not-an-object",
+                {"type": "ticket_start"},
+                {"timestamp": "2026-12-22T10:00:00Z"},
+                {"type": "ticket_start", "timestamp": "not-a-time"},
+                {"type": "", "timestamp": "2026-12-22T10:00:00Z"},
+                {"type": "unknown_event", "timestamp": "2026-12-22T10:00:00Z"},
+                timeline_event(
+                    "verification_pass",
+                    "2026-12-22T10:05:00Z",
+                    ticket="T001",
+                    note="kept",
+                ),
+            ]
+        },
+    )
+    rendered = text(
+        render.timeline_lines(payload(mixed), "mixed", width=120, now=NOW)
+    )
+    assert "12-22 10:05:00" in rendered
+    assert "verification pass" in rendered
+    assert "kept" in rendered
+    assert "unknown_event" not in rendered
+    assert rendered.count("verification pass") == 1
+
+
+def test_timeline_narrow_truncates_sanitizes_and_never_overflows() -> None:
+    long_note = "review " + "x" * 160 + "\x1b[31mred\x07\nnext\tline"
+    long_commit = "abcdef0123456789" * 6
+    event = workspace(
+        "alpha",
+        execution={
+            "events": [
+                timeline_event(
+                    "verification_pass",
+                    "2026-12-22T10:05:00Z",
+                    ticket="T001",
+                    commit=long_commit,
+                    note=long_note,
+                )
+            ]
+        },
+    )
+    data = payload(event)
+    for width in (20, 30, 48, 70, 100):
+        lines = render.timeline_lines(
+            data, "alpha", width=width, include_title=False, now=NOW
+        )
+        rendered = text(lines)
+        assert all(render.display_width(line) <= width for line in rendered.splitlines())
+        assert len(rendered.splitlines()) == len(lines)
+        assert "\x1b" not in rendered
+        assert "\x07" not in rendered
+        assert "\t" not in rendered
+        if width >= 30:
+            assert "…" in rendered
+        if width >= 48:
+            assert "alpha" in rendered
+            assert "verification pass" in rendered
+        if width >= 70:
+            assert "commit" in rendered
+
+    for width in (1, 2, 3, 4, 10, 20, 40, 70):
+        for height in (1, 2, 3, 4, 6, 10, 24):
+            lines = render.render_screen(
+                data,
+                project="/tmp/project",
+                selected_slug="alpha",
+                width=width,
+                height=height,
+                active_area="timeline",
+                loaded_at=NOW,
+                now=NOW,
+            )
+            assert len(lines) == height
+            assert all(
+                render.display_width("".join(span.text for span in line)) == width
+                for line in lines
+            )
+
+
+def test_timeline_body_includes_events_without_stage_rail_leftovers() -> None:
+    event_workspace = workspace(
+        "alpha",
+        execution={
+            "events": [
+                timeline_event(
+                    "workspace_start",
+                    "2026-12-22T10:00:00Z",
+                )
+            ]
+        },
+    )
+    body = text(
+        render.view_body_lines(
+            payload(event_workspace), "alpha", area="timeline", width=100, now=NOW
+        )
+    )
+    assert "workspace start" in body
+    assert "Stage progress" not in body
+    assert "approved/verified" not in body
 
 
 def test_area_tabs_and_footer_highlight_active_area() -> None:
@@ -739,7 +1030,7 @@ def test_active_view_shows_only_selected_area() -> None:
         "portfolio": ("Portfolio · 1 workspaces",),
         "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"),
         "plan": ("Stages", "Alpha feature"),
-        "timeline": ("approved/verified",),
+        "timeline": ("No execution events recorded.",),
         "flow": ("Level 0",),
     }
     forbidden = {
@@ -786,7 +1077,8 @@ def test_views_render_without_duplicate_workspace_headers() -> None:
         if area == "plan":
             assert "Stages" in body and "Features" in body
         if area == "timeline":
-            assert "approved/verified" in body and "Stage progress" not in body
+            assert "No execution events recorded." in body
+            assert "Stage progress" not in body
         if area == "flow":
             assert "Level 0" in body and "Ticket flow" not in body
     tabs = text([render.area_tabs_line("portfolio", 100)])
@@ -821,10 +1113,23 @@ def test_active_tab_marker_moves_between_views() -> None:
 
 
 def test_views_follow_selected_workspace() -> None:
-    alpha = workspace("alpha", title="Alpha requirement")
+    alpha = workspace(
+        "alpha",
+        title="Alpha requirement",
+        execution={
+            "events": [
+                timeline_event("workspace_start", "2026-12-21T09:00:00Z"),
+            ]
+        },
+    )
     beta = workspace(
         "beta",
         title="Beta requirement",
+        execution={
+            "events": [
+                timeline_event("workspace_start", "2026-12-21T10:00:00Z"),
+            ]
+        },
         features=[
             {
                 "id": "F009",
@@ -862,10 +1167,15 @@ def test_views_follow_selected_workspace() -> None:
     assert "Alpha requirement" in alpha_context
     assert "Beta requirement" in beta_context
     alpha_timeline = text(
-        render.view_body_lines(data, "alpha", area="timeline", width=80)
+        render.view_body_lines(
+            data, "alpha", area="timeline", width=80, now=NOW
+        )
     )
-    assert "Alpha requirement" in alpha_timeline
-    assert "Beta requirement" in alpha_timeline
+    beta_timeline = text(
+        render.view_body_lines(data, "beta", area="timeline", width=80, now=NOW)
+    )
+    assert "alpha" in alpha_timeline and "beta" in alpha_timeline
+    assert alpha_timeline == beta_timeline
 
 
 def test_narrow_width_falls_back_to_single_column() -> None:

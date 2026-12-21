@@ -668,7 +668,7 @@ def test_render_screen_defaults_to_portfolio_and_dispatches_all_views() -> None:
         "portfolio": "Alpha requirement",
         "run": "In Progress",
         "plan": "Stages",
-        "timeline": "approved/verified",
+        "timeline": "No execution events recorded.",
         "flow": "Level 0",
     }
     for area, marker in markers.items():

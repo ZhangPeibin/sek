@@ -45,6 +45,10 @@ def payload(*workspaces: dict) -> dict:
     }
 
 
+def text(lines: list[list[render.Span]]) -> str:
+    return render.plain_text(lines)
+
+
 class Loader:
     def __init__(self, data: dict | None = None, error: Exception | None = None) -> None:
         self.data = data
@@ -543,6 +547,197 @@ def test_session_refresh_preserves_view_filter_selection_scroll_and_board(
     assert session.selected_slug == "alpha"
     assert session.scroll == 0
     assert session.board_selection() == (0, 0)
+
+
+def timeline_workspace(
+    slug: str,
+    events: list[dict],
+    *,
+    updated_at: str = "2026-12-22T11:00:00Z",
+) -> dict:
+    return active_workspace(
+        slug,
+        title=f"{slug.title()} requirement",
+        updated_at=updated_at,
+        execution={"events": events},
+    )
+
+
+def test_session_timeline_filter_scroll_selection_and_enter(tmp_path: Path) -> None:
+    from sek.tui import render
+
+    alpha_events = [
+        {
+            "type": "ticket_start",
+            "timestamp": f"2026-12-22T09:{minute:02d}:00Z",
+            "ticket": "T001",
+            "note": f"alpha-marker-{minute}",
+        }
+        for minute in range(10)
+    ]
+    beta_events = [
+        {
+            "type": "verification_pass",
+            "timestamp": "2026-12-22T10:00:00Z",
+            "ticket": "T002",
+            "note": "beta-marker",
+        }
+    ]
+    alpha = timeline_workspace(
+        "alpha", alpha_events, updated_at="2026-12-22T09:00:00Z"
+    )
+    beta = timeline_workspace(
+        "beta", beta_events, updated_at="2026-12-22T12:00:00Z"
+    )
+    session = Session(tmp_path / "project", Loader(payload(alpha, beta)))
+    assert session.selected_slug == "beta"
+    session.set_area("timeline")
+
+    def screen(scroll: int, *, height: int = 22, width: int = 80) -> str:
+        return render.plain_text(
+            render.render_screen(
+                session.visible_data(),
+                project="/tmp/project",
+                selected_slug=session.selected_slug,
+                scroll=scroll,
+                width=width,
+                height=height,
+                active_area=session.active_area,
+                filter_text=session.filter,
+                loaded_at=session.loaded_at,
+                now=NOW,
+            )
+        )
+
+    top = screen(0)
+    session.scroll_by(1, 5)
+    assert session.scroll == 5
+    session.clamp_scroll(5, 12)
+    assert session.scroll == 5
+    scrolled = screen(session.scroll)
+    assert scrolled != top
+    assert "alpha-marker-9" in top and "alpha-marker-0" not in top
+    assert "alpha-marker-0" in scrolled and "alpha-marker-9" not in scrolled
+
+    session.move_vertical(1)
+    assert session.active_area == "timeline"
+    assert session.selected_slug == "alpha"
+    assert session.scroll == 0
+    session.open_selection()
+    assert session.active_area == "plan"
+    assert session.selected_slug == "alpha"
+
+    session.set_area("timeline")
+    session.start_filter()
+    session.input_text = "beta"
+    session.submit_input()
+    filtered = text(
+        render.view_body_lines(
+            session.visible_data(), "beta", area="timeline", width=80, now=NOW
+        )
+    )
+    assert "beta-marker" in filtered
+    assert "alpha-marker" not in filtered
+    session.start_filter()
+    session.input_text = "zzz"
+    session.submit_input()
+    no_match = text(
+        render.view_body_lines(
+            session.visible_data(), None, area="timeline", width=80, now=NOW
+        )
+    )
+    assert "No execution events recorded." in no_match
+    session.clear_filter()
+    assert session.selected_slug is not None
+
+
+def test_session_timeline_auto_refresh_appends_events_without_losing_state(
+    tmp_path: Path,
+) -> None:
+    from sek.tui import render
+
+    first = timeline_workspace(
+        "alpha",
+        [
+            {
+                "type": "workspace_start",
+                "timestamp": "2026-12-22T09:00:00Z",
+                "note": "original-marker",
+            }
+        ],
+        updated_at="2026-12-22T09:00:00Z",
+    )
+    second = timeline_workspace(
+        "beta",
+        [
+            {
+                "type": "ticket_start",
+                "timestamp": "2026-12-22T09:30:00Z",
+                "ticket": "T009",
+                "note": "second-marker",
+            }
+        ],
+        updated_at="2026-12-22T10:00:00Z",
+    )
+    loader = Loader(payload(first, second))
+    session = Session(tmp_path / "project", loader)
+    start = NOW
+    assert session.selected_slug == "beta"
+    session.set_area("timeline")
+    session.start_filter()
+    session.input_text = "a"
+    session.submit_input()
+    session.scroll_by(1, 2)
+    assert session.scroll == 2
+    assert session.tick(start) is False
+
+    updated_alpha = timeline_workspace(
+        "alpha",
+        [
+            *first["execution"]["events"],
+            {
+                "type": "verification_pass",
+                "timestamp": "2026-12-22T11:55:00Z",
+                "ticket": "T001",
+                "commit": "fresh123456",
+                "note": "fresh-marker",
+            },
+        ],
+        updated_at="2026-12-22T09:00:00Z",
+    )
+    loader.data = payload(updated_alpha, second)
+    assert session.tick(start + timedelta(seconds=2)) is True
+    assert session.active_area == "timeline"
+    assert session.filter == "a"
+    assert session.selected_slug == "beta"
+    assert session.scroll == 2
+
+    def timeline_text() -> str:
+        return render.plain_text(
+            render.view_body_lines(
+                session.visible_data(),
+                session.selected_slug,
+                area="timeline",
+                width=120,
+                now=start + timedelta(seconds=2),
+            )
+        )
+
+    rendered = timeline_text()
+    assert "fresh-marker" in rendered
+    assert "fresh123456" in rendered
+    assert "original-marker" in rendered
+    assert "second-marker" in rendered
+    assert rendered.count("fresh-marker") == 1
+    assert rendered.count("original-marker") == 1
+    assert rendered.count("second-marker") == 1
+    assert rendered.index("fresh-marker") < rendered.index("second-marker")
+    assert rendered.index("second-marker") < rendered.index("original-marker")
+
+    assert session.refresh(now=start + timedelta(seconds=3)) is True
+    again = timeline_text()
+    assert again == rendered
+    assert again.count("fresh-marker") == 1
 
 
 def test_session_refresh_failure_retains_data_and_recovers_on_a_later_tick(

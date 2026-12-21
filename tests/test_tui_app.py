@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import pty
 import select
@@ -407,6 +408,71 @@ def test_pty_auto_refreshes_active_work_and_manual_refresh_when_idle(
         os.write(master, b"r")
         manual = read_until(master, b"T001 failed", timeout=4.0)
         assert b"T001 failed" in manual
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_timeline_events_filter_and_enter_to_plan(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    state_path = workspace / "metadata" / "implementation.json"
+    state_path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "status": "completed",
+                "tickets": {
+                    "T001": {
+                        "status": "verified",
+                        "attempts": 1,
+                        "commit": "abc123",
+                    }
+                },
+                "events": [
+                    {
+                        "type": "workspace_start",
+                        "timestamp": "2026-12-22T10:00:00Z",
+                    },
+                    {
+                        "type": "ticket_start",
+                        "timestamp": "2026-12-22T10:01:00Z",
+                        "ticket": "T001",
+                    },
+                    {
+                        "type": "verification_pass",
+                        "timestamp": "2026-12-22T10:05:00Z",
+                        "ticket": "T001",
+                        "commit": "abc123",
+                        "note": "timeline-detail",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"Workspaces" in read_until(master, b"Workspaces")
+        os.write(master, b"4")
+        timeline = read_until(master, b"timeline-detail")
+        assert "Timeline · j/k workspace".encode("utf-8") in timeline
+        assert b"timeline-detail" in timeline
+        assert b"abc123" in timeline
+        os.write(master, b"/")
+        assert b"Filter:" in read_until(master, b"Filter:")
+        os.write(master, b"nope\r")
+        empty = read_until(master, b"No execution events recorded.")
+        assert b"No execution events recorded." in empty
+        os.write(master, b"\x1b")
+        restored = read_until(master, b"timeline-detail")
+        assert b"timeline-detail" in restored
+        os.write(master, b"\r")
+        plan = read_until(master, "Plan · j/k workspace".encode("utf-8"))
+        assert "Plan · j/k workspace".encode("utf-8") in plan
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

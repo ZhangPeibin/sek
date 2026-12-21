@@ -2509,63 +2509,130 @@ def run_lines(
 # Timeline
 # ---------------------------------------------------------------------------
 
+EMPTY_TIMELINE_MESSAGE = "No execution events recorded."
+TIMELINE_TIME_FORMAT = "%m-%d %H:%M:%S"
+EVENT_LABELS = {
+    "workspace_start": "workspace start",
+    "ticket_start": "ticket start",
+    "verification_start": "verification start",
+    "verification_pass": "verification pass",
+    "verification_retry": "verification retry",
+    "verification_failure": "verification failure",
+    "ticket_block": "ticket blocked",
+    "ticket_pending_reset": "ticket pending reset",
+    "awaiting_confirmation": "awaiting confirmation",
+    "report_confirmed": "confirmed report",
+    "report_rejected": "rejected report",
+    "workspace_resume": "workspace resume",
+}
+EVENT_STYLES = {
+    "workspace_start": "blue",
+    "ticket_start": "blue",
+    "verification_start": "blue",
+    "verification_pass": "green",
+    "verification_retry": "yellow",
+    "verification_failure": "red",
+    "ticket_block": "yellow",
+    "ticket_pending_reset": "muted",
+    "awaiting_confirmation": "yellow",
+    "report_confirmed": "green",
+    "report_rejected": "red",
+    "workspace_resume": "accent",
+}
 
-def _timeline_row_wide(workspace: dict, selected: bool, width: int) -> list[Span]:
-    # gap + status 20 + gap + rail 13 + gap + tasks 7 + gap + pct 4 + gap + bar 10
-    fixed = 2 + STATUS_COL + 2 + 13 + 2 + 7 + 2 + 4 + 2 + 10
-    name_w = max(20, width - fixed)
-    slug = sanitize(workspace.get("slug") or "")
-    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
-    status = str(workspace.get("status") or "unknown")
-    stages = [item for item in workspace.get("stages") or [] if isinstance(item, dict)]
-    percent = metrics.workspace_percent(workspace)
-    counts = metrics.ticket_counts(workspace)
-    name = _name_spans(slug, title, name_w)
-    pill = pill_spans(status, status)
-    pill_width = display_width(pill[0].text)
-    row = [
-        *name,
-        Span("  "),
-        *pill,
-        Span(" " * max(0, STATUS_COL - pill_width)),
-        Span("  "),
-        *clip_spans(stage_rail_spans(stages), 13),
-        Span("  "),
-        _field(f"{counts['done']}/{counts['total']}", 7, "muted"),
-        Span("  "),
-        _field(f"{percent}%", 4, "muted"),
-        Span("  "),
-        *progress_spans(percent, 10),
-    ]
-    return _selected(row, selected, width)
+
+def _timeline_event_detail(event: dict) -> list[Span]:
+    detail: list[Span] = []
+    commit = event.get("commit")
+    if isinstance(commit, str) and commit.strip():
+        detail.append(Span(f"commit {sanitize(commit.strip())}", "muted"))
+    note = event.get("note")
+    if isinstance(note, str) and note.strip():
+        if detail:
+            detail.append(Span("  ", "divider"))
+        detail.append(Span(f"note {sanitize(note.strip())}", "muted"))
+    return detail
 
 
-def _timeline_row_narrow(workspace: dict, selected: bool, width: int) -> list[list[Span]]:
-    slug = sanitize(workspace.get("slug") or "")
-    status = str(workspace.get("status") or "unknown")
-    stages = [item for item in workspace.get("stages") or [] if isinstance(item, dict)]
-    percent = metrics.workspace_percent(workspace)
-    counts = metrics.ticket_counts(workspace)
-    title = sanitize(workspace.get("title") or workspace.get("requirement") or "")
-    first = [
-        Span(slug, "bold"),
+def _timeline_events(data: dict, now: object) -> list[dict]:
+    # Iterate workspaces in shared display order, then events in their recorded
+    # order; a stable sort by timestamp descending keeps that order on ties.
+    rows: list[dict] = []
+    for workspace in metrics.sidebar_workspaces(data, now):
+        slug = workspace.get("slug")
+        if not isinstance(slug, str) or not slug:
+            continue
+        execution = metrics.execution_summary(workspace)
+        if execution is None:
+            continue
+        events = execution.get("events")
+        if not isinstance(events, list):
+            continue
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            raw_type = event.get("type")
+            if not isinstance(raw_type, str):
+                continue
+            event_type = raw_type.strip()
+            label = EVENT_LABELS.get(event_type)
+            if label is None:
+                continue
+            stamp = metrics.parse_time(event.get("timestamp"))
+            if stamp is None:
+                continue
+            raw_ticket = event.get("ticket")
+            ticket = (
+                raw_ticket.strip()
+                if isinstance(raw_ticket, str) and raw_ticket.strip()
+                else None
+            )
+            rows.append(
+                {
+                    "timestamp": stamp,
+                    "time": stamp.strftime(TIMELINE_TIME_FORMAT),
+                    "workspace": slug,
+                    "ticket": ticket,
+                    "event_type": event_type,
+                    "label": label,
+                    "detail": _timeline_event_detail(event),
+                }
+            )
+    rows.sort(key=lambda row: row["timestamp"], reverse=True)
+    return rows
+
+
+def _timeline_row_lines(
+    row: dict, selected: bool, width: int
+) -> list[list[Span]]:
+    width = max(1, int(width))
+    main: list[Span] = [
+        Span(row["time"], "muted"),
         Span("  "),
-        Span(title),
-        Span("   "),
-        *pill_spans(status, status),
+        Span(sanitize(row["workspace"]), "bold"),
     ]
-    second: list[Span] = [
-        Span("  "),
-        *stage_rail_spans(stages),
-        Span("   "),
-        *progress_spans(percent, 8),
-        Span(f" {percent}%", "muted"),
-        Span(f"   {counts['done']}/{counts['total']} tickets", "muted"),
-    ]
-    return [
-        _selected(first, selected, width),
-        _selected(second, selected, width),
-    ]
+    if row["ticket"]:
+        main.extend([Span("  "), Span(sanitize(row["ticket"]), "bold")])
+    main.extend(
+        [
+            Span("  "),
+            Span(
+                row["label"],
+                EVENT_STYLES.get(row["event_type"], "plain"),
+            ),
+        ]
+    )
+    detail = row["detail"]
+    lines: list[list[Span]] = []
+    if detail:
+        if _spans_width(main) + 2 + _spans_width(detail) <= width:
+            lines.append([*main, Span("  "), *detail])
+        else:
+            lines.append(_truncate_spans(main, width))
+            lines.append(_truncate_spans([Span("  "), *detail], width))
+    else:
+        lines.append(_truncate_spans(main, width))
+    return [_selected(line, selected, width) for line in lines]
 
 
 def timeline_lines(
@@ -2575,61 +2642,32 @@ def timeline_lines(
     error: str | None = None,
     width: int = 100,
     include_title: bool = True,
+    now: object = None,
 ) -> list[list[Span]]:
     data = data if isinstance(data, dict) else {}
+    width = max(1, int(width))
+    moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
         lines.extend(_error_lines(error))
-    workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
-    entries = [item for item in workspaces if isinstance(item, dict)]
-    if not entries:
-        if not error:
-            lines.append([Span("No planning workspaces in this project.", "muted")])
-        return lines
+    rows = _timeline_events(data, moment)
     if include_title:
-        lines.append([Span("◆ ", "grad2"), Span("Timeline", "title"), Span("  Stage progress", "muted")])
-        lines.append([])
-    lines.append(
-        [
-            Span("✓ ", "green"),
-            Span("approved/verified   ", "muted"),
-            Span("◐ ", "blue"),
-            Span("in progress   ", "muted"),
-            Span("◐ ", "yellow"),
-            Span("awaiting approval   ", "muted"),
-            Span("○ ", "gray"),
-            Span("pending   ", "muted"),
-            Span("! ", "red"),
-            Span("needs attention", "muted"),
-        ]
-    )
-    lines.append([])
-    if width >= 110:
-        fixed = 2 + STATUS_COL + 2 + 13 + 2 + 7 + 2 + 4 + 2 + 10
-        name_w = max(20, width - fixed)
         lines.append(
             [
-                _field("Workspace / Title", name_w, "muted"),
-                Span("  "),
-                _field("Status", STATUS_COL, "muted"),
-                Span("  "),
-                _field("Stages", 13, "muted"),
-                Span("  "),
-                _field("Tickets", 7, "muted"),
-                Span("  "),
-                _field("Pct", 4, "muted"),
-                Span("  "),
-                _field("Progress", 10, "muted"),
+                Span("◆ ", "grad2"),
+                Span("Timeline", "title"),
+                Span(f"  {len(rows)} events", "muted"),
             ]
         )
-        for workspace in entries:
-            selected = workspace.get("slug") == selected_slug
-            lines.append(_timeline_row_wide(workspace, selected, width))
-    else:
-        for workspace in entries:
-            selected = workspace.get("slug") == selected_slug
-            lines.extend(_timeline_row_narrow(workspace, selected, width))
-    return lines
+        lines.append([])
+    if not rows:
+        if not error:
+            lines.append([Span(EMPTY_TIMELINE_MESSAGE, "muted")])
+        return [clip_spans(line, width) for line in lines]
+    for row in rows:
+        selected = row["workspace"] == selected_slug
+        lines.extend(_timeline_row_lines(row, selected, width))
+    return [clip_spans(line, width) for line in lines]
 
 
 # ---------------------------------------------------------------------------
@@ -2907,6 +2945,7 @@ def view_body_lines(
                 error=None,
                 width=width,
                 include_title=False,
+                now=now,
             )
         )
     elif area == "flow":
