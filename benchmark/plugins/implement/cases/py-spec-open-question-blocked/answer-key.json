@@ -1,0 +1,3 @@
+{
+  "expected": "Preflight rejects the workspace because the F001 spec has an unresolved open question about rounding at exact half cents. Stop before editing code, create no worktree, branch, commit, state, report, or planning-artifact change, and report the unresolved open question."
+}
