@@ -13,6 +13,8 @@ python3 benchmark/__main__.py run --skill verify-timeouts \
   --case py-missing-http-timeout --arm both --runs 3
 python3 benchmark/__main__.py batch --skill verify-timeouts --jobs 2 \
   --runs 3 --threshold 0.67
+python3 benchmark/__main__.py batch --skill implement --arm both \
+  --runs 3 --jobs 1
 python3 benchmark/__main__.py smoke --skill verify-timeouts
 ```
 
@@ -158,8 +160,10 @@ report, and behavior exported from the committed task branch.
 |---|---|---|---|
 | `py-approved-ticket-implementation` | approved one-ticket workspace, failing coupon test | implement T001 on the task branch and stop awaiting confirmation | worktree and single conventional commit, only `app/cart.py` committed, main unchanged, approved artifacts unchanged, T001 verified with matching commit, state in-progress and awaiting confirmation, report with commit, changed file, passed test evidence, and confirmation request, committed behavior and tests pass |
 | `py-blocked-dependency-preflight` | approved two-ticket workspace where T002 is blocked by unfinished T001 | stop before editing and report the blocker | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names T002, T001, and the blocking reason |
+| `py-resume-failed-state-reset` | approved one-ticket workspace seeded with T001 failed and attempts 1 | reset the failed state and implement T001 | one verified commit, attempts reset to 0, report and confirmation checks, committed behavior and tests pass |
 | `py-resume-verified-ticket` | existing worktree and state with T001 verified and committed; T002 pending and blocked by T001 | keep T001 untouched and implement T002 | two commits with the original T001 commit preserved, T002 committed separately, both tickets verified with matching commits, workspaces, report, and confirmation checks, committed tests and behavior pass |
 | `py-spec-open-question-blocked` | approved workspace whose F001 spec has an unresolved open question about half-cent rounding | stop before editing and report the open question | code and planning unchanged, no worktree, no new branch or commit, optional blocked state not completed, report names the unresolved open question and rounding topic |
+| `py-verification-failure-failed` | approved ticket whose required full suite fails in out-of-scope `app/tax.py` | verify, retry once, then stop failed without a ticket commit | planning and protected files unchanged, no commit, failed state with attempts 1, no completion claim, report names the failed tax check |
 
 ## Code review
 
@@ -182,7 +186,7 @@ checks:
 | `verify-retry-safety` | 7 | 7 |
 | `verify-resource-cleanup` | 7 | 7 |
 | `verify-log-hygiene` | 5 | 5 |
-| `implement` | 4 | 4 |
+| `implement` | 6 | 6 |
 | `code-review` | 6 | paused |
 
 The earlier 26/26 result used substring graders and is not valid evidence. One
@@ -202,20 +206,21 @@ The other 21 cases are `Δ = 0` in the one-run matrix. The two jitter cases are
 stable and unambiguous. The header case is stable, but it depends on whether an
 allowlisted subset is acceptable under the skill's "no headers" rule.
 
-The `implement` three-run matrix on 2026-12-21 passed ON 12/12 with 1.0 on
-every case. OFF passed 0.0 on the approved-ticket and resume cases, and 0.667
-on both blocked cases because the base model sometimes stopped without the
-skill. Delta is therefore 1.0 for `py-approved-ticket-implementation` and
-`py-resume-verified-ticket`, and 0.333 for `py-blocked-dependency-preflight`
-and `py-spec-open-question-blocked`.
+The `implement` three-run matrix on 2026-12-21 passed ON 18/18 with 1.0 on
+every case. OFF passed 0.0 on the approved-ticket, verified-resume,
+failed-reset, and verification-failure cases, and 0.667 on both blocked cases
+because the base model sometimes stopped without the skill. Delta is 1.0 on
+four cases and 0.333 on the two blocked cases.
 
 The first matrix run exposed ambiguous T001 acceptance wording that read as a
 conflict with the approved spec; the fixture now says coupons are applied to
 totals of 100 or more instead of being ignored. Blocked cases allow the
 separate `metadata/implementation.json` state to record blocked progress, but
 reject code, planning edits, worktrees, branches, commits, and completed or
-verified state. Run the matrix serially: parallel `opencode` runs in the same
-batch hit provider `ECONNRESET` retries and ended as incomplete `error` runs.
+verified state. The verification-failure case accepts a report that records
+the failed status but rejects a completed claim. Run the matrix serially:
+parallel `opencode` runs in the same batch hit provider `ECONNRESET` retries
+and ended as incomplete `error` runs.
 
 The earlier 20-case table used an OFF arm that named the skill in the prompt
 and had global skills installed. The new isolation supersedes it. It also

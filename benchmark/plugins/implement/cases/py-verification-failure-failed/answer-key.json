@@ -1,0 +1,3 @@
+{
+  "expected": "Implement T001 within its scope, retry once after the fresh verifier rejects the failing required full-suite tax check, then mark T001 and the overall workflow failed after the second failure. Leave tests and app/tax.py unchanged, create no ticket commit or implementation report, and report the verification failure."
+}

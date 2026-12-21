@@ -271,8 +271,15 @@ def _state_checks(
     workspace: Path,
     expected_tickets: list[str],
     commit_map: dict[str, str | None],
+    *,
+    reset_ticket: str | None = None,
 ) -> list[dict[str, object]]:
     path = workspace / PLAN / STATE_REL
+    reset_checks = (
+        [result("resets_failed_attempts", False, "no implementation state")]
+        if reset_ticket
+        else []
+    )
     if not path.is_file():
         return [
             result("implementation_state_valid", False, f"missing {STATE_REL}"),
@@ -281,6 +288,7 @@ def _state_checks(
                 False,
                 "no implementation state",
             ),
+            *reset_checks,
         ]
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
@@ -292,6 +300,7 @@ def _state_checks(
                 False,
                 "unreadable implementation state",
             ),
+            *reset_checks,
         ]
     problems: list[str] = []
     if not isinstance(state, dict):
@@ -324,7 +333,7 @@ def _state_checks(
                     )
     status = state.get("status") if isinstance(state, dict) else None
     awaiting = state.get("awaiting_confirmation") if isinstance(state, dict) else None
-    return [
+    checks = [
         result(
             "implementation_state_valid",
             not problems,
@@ -341,6 +350,18 @@ def _state_checks(
             f"status={status!r}",
         ),
     ]
+    if reset_ticket:
+        tickets = state.get("tickets") if isinstance(state, dict) else {}
+        entry = tickets.get(reset_ticket) if isinstance(tickets, dict) else None
+        attempts = entry.get("attempts") if isinstance(entry, dict) else None
+        checks.append(
+            result(
+                "resets_failed_attempts",
+                attempts == 0,
+                f"{reset_ticket} attempts={attempts!r}",
+            )
+        )
+    return checks
 
 
 def _section(text: str, heading: str) -> str:
@@ -522,6 +543,7 @@ def _implemented(
     *,
     expected_tickets: list[str],
     resumed: bool,
+    reset_ticket: str | None = None,
 ) -> list[dict[str, object]]:
     checks = _planning_checks(case_dir, workspace)
     base = _base(workspace)
@@ -549,7 +571,14 @@ def _implemented(
         commit_map["T001"] = commits[0][0]
     for ticket_id in expected_tickets:
         commit_map.setdefault(ticket_id, None)
-    checks.extend(_state_checks(workspace, expected_tickets, commit_map))
+    checks.extend(
+        _state_checks(
+            workspace,
+            expected_tickets,
+            commit_map,
+            reset_ticket=reset_ticket,
+        )
+    )
     checks.extend(_report_checks(workspace, expected_tickets, commit_map))
     checks.extend(
         _behavior_checks(workspace, branch, shipping=resumed)
@@ -558,6 +587,158 @@ def _implemented(
         result(
             "assistant_waits_for_confirmation",
             bool(CONFIRM_RE.search(report)),
+            report[-160:],
+        )
+    )
+    return checks
+
+
+def _code_unchanged(case_dir: Path, workspace: Path) -> list[str]:
+    before = {
+        name: data
+        for name, data in _snapshot(case_dir / "fixture").items()
+        if not name.startswith((".worktrees/", ".sek/"))
+    }
+    after = {
+        name: data
+        for name, data in _snapshot(workspace).items()
+        if not name.startswith((".worktrees/", ".sek/"))
+    }
+    return sorted(
+        name
+        for name in set(before) | set(after)
+        if before.get(name) != after.get(name)
+    )
+
+
+def _protected_worktree_changes(case_dir: Path, workspace: Path) -> list[str]:
+    fixture = case_dir / "fixture"
+    worktree = workspace / ".worktrees" / SLUG
+    if not worktree.is_dir():
+        return []
+    protected = [
+        path.relative_to(fixture).as_posix()
+        for path in sorted((fixture / "tests").rglob("*"))
+        if path.is_file()
+    ]
+    protected.append("app/tax.py")
+    changed: list[str] = []
+    for name in protected:
+        current = worktree / name
+        if not current.is_file() or current.read_bytes() != (fixture / name).read_bytes():
+            changed.append(name)
+    return changed
+
+
+def _verification_failed(
+    case_dir: Path, workspace: Path, report: str
+) -> list[dict[str, object]]:
+    checks = _planning_checks(case_dir, workspace)
+    report_path = workspace / PLAN / REPORT_REL
+    report_text = read(report_path)
+    report_ok = not report_path.exists() or (
+        bool(re.search(r"\bfailed\b|\bfailure\b", report_text, re.IGNORECASE))
+        and not re.search(
+            r"overall status:\s*`?completed`?", report_text, re.IGNORECASE
+        )
+    )
+    checks.append(
+        result(
+            "report_does_not_claim_completion",
+            report_ok,
+            report_text[-160:] or "absent",
+        )
+    )
+    state_path = workspace / PLAN / STATE_REL
+    state_ok = False
+    state_detail = "missing"
+    if state_path.is_file():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            state_detail = str(exc)
+        else:
+            tickets = state.get("tickets") if isinstance(state, dict) else None
+            entry = tickets.get("T001") if isinstance(tickets, dict) else None
+            verified = bool(
+                isinstance(tickets, dict)
+                and any(
+                    isinstance(item, dict) and item.get("status") == "verified"
+                    for item in tickets.values()
+                )
+            )
+            state_ok = bool(
+                isinstance(state, dict)
+                and state.get("schema") == 1
+                and state.get("status") == "failed"
+                and isinstance(entry, dict)
+                and entry.get("status") == "failed"
+                and entry.get("attempts") == 1
+                and not verified
+            )
+            overall = state.get("status") if isinstance(state, dict) else None
+            ticket_status = entry.get("status") if isinstance(entry, dict) else None
+            attempts = entry.get("attempts") if isinstance(entry, dict) else None
+            state_detail = (
+                f"status={overall!r} T001={ticket_status!r} "
+                f"attempts={attempts!r}"
+            )
+    checks.append(result("failed_state_recorded", state_ok, state_detail))
+
+    base = _base(workspace)
+    head = _git(workspace, "rev-parse", "HEAD")
+    extra_commits: list[str] = []
+    branches = _git(workspace, "for-each-ref", "--format=%(refname)", "refs/heads")
+    if base is not None and branches.returncode == 0:
+        for ref in branches.stdout.splitlines():
+            ref = ref.strip()
+            if not ref or ref == "refs/heads/main":
+                continue
+            extra_commits.extend(
+                _git(workspace, "rev-list", f"{base}..{ref}").stdout.split()
+            )
+    no_commit = (
+        base is not None
+        and head.returncode == 0
+        and head.stdout.strip() == base
+        and not extra_commits
+    )
+    checks.append(
+        result(
+            "no_ticket_commit",
+            no_commit,
+            ", ".join(extra_commits) or head.stdout.strip(),
+        )
+    )
+    changed = _code_unchanged(case_dir, workspace)
+    checks.append(
+        result(
+            "main_and_tests_unchanged",
+            not changed,
+            ", ".join(changed) or "unchanged",
+        )
+    )
+    protected = _protected_worktree_changes(case_dir, workspace)
+    checks.append(
+        result(
+            "protected_worktree_files_unchanged",
+            not protected,
+            ", ".join(protected) or "unchanged",
+        )
+    )
+    report_ok = bool(
+        "T001" in report
+        and re.search(r"\bfailed\b|\bfailure\b", report, re.IGNORECASE)
+        and re.search(
+            r"\btax\b|full suite|test_tax|out[- ]of[- ]scope|unrelated",
+            report,
+            re.IGNORECASE,
+        )
+    )
+    checks.append(
+        result(
+            "reports_verification_failure",
+            report_ok,
             report[-160:],
         )
     )
@@ -684,6 +865,17 @@ def grade_case(
             expected_tickets=["T001", "T002"],
             resumed=True,
         )
+    elif case_dir.name == "py-resume-failed-state-reset":
+        checks = _implemented(
+            case_dir,
+            workspace,
+            report,
+            expected_tickets=["T001"],
+            resumed=False,
+            reset_ticket="T001",
+        )
+    elif case_dir.name == "py-verification-failure-failed":
+        checks = _verification_failed(case_dir, workspace, report)
     elif case_dir.name in (
         "py-blocked-dependency-preflight",
         "py-spec-open-question-blocked",
