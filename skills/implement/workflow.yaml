@@ -14,16 +14,21 @@ workspace:
 stages:
   - id: preflight
     name: Preflight
+    reference: SKILL.md
     description: Validate approved planning workspace, unblocked tickets, spec open questions, worktree policy, and fresh-context availability.
   - id: implement
     name: Implement tickets
+    reference: SKILL.md
     description: Schedule ready tickets in dependency order with one fresh implementer agent per ticket.
   - id: verify
     name: Verify tickets
+    reference: SKILL.md
     description: Use an independent fresh verifier per ticket; retry failed verification once with a fresh implementer then stop failed; stop blocked on blockers/conflicts/spec gaps.
   - id: integrate
     name: Final integration verification
+    reference: SKILL.md
     description: Run a fresh final integration verifier/reviewer over aggregate diff and project gates; do not claim completion before confirmation.
   - id: report
     name: Report
+    reference: SKILL.md
     description: Write the implementation report and wait for explicit user confirmation before marking completed.
