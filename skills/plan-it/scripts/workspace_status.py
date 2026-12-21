@@ -59,7 +59,7 @@ from planning_common import (
 SCHEMA = 1
 WORKFLOW = "plan-it@3"
 IMPLEMENTATION_STATUSES = ("pending", "in-progress", "completed", "failed", "blocked")
-IMPLEMENTATION_PHASES = ("pending", "in-progress", "verified", "failed", "blocked")
+IMPLEMENTATION_PHASES = ("pending", "in-progress", "verifying", "verified", "failed", "blocked")
 GATES = {
     "requirement": "Requirement",
     "tickets": "Plan",

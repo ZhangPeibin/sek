@@ -25,7 +25,35 @@ from typing import Any
 STATE_PATH = Path("metadata") / "implementation.json"
 SCHEMA = 1
 OVERALL_STATUSES = ("pending", "in-progress", "completed", "failed", "blocked")
-TICKET_PHASES = ("pending", "in-progress", "verified", "failed", "blocked")
+TICKET_PHASES = ("pending", "in-progress", "verifying", "verified", "failed", "blocked")
+EVENT_TYPES = (
+    "workspace_start",
+    "ticket_start",
+    "verification_start",
+    "verification_pass",
+    "verification_retry",
+    "verification_failure",
+    "ticket_block",
+    "ticket_pending_reset",
+    "awaiting_confirmation",
+    "report_confirmed",
+    "report_rejected",
+    "workspace_resume",
+)
+TICKET_TIMESTAMP_FIELDS = (
+    "started_at",
+    "verification_started_at",
+    "finished_at",
+    "updated_at",
+)
+DEFAULT_PHASE_EVENTS = {
+    "pending": "ticket_pending_reset",
+    "in-progress": "ticket_start",
+    "verifying": "verification_start",
+    "verified": "verification_pass",
+    "failed": "verification_failure",
+    "blocked": "ticket_block",
+}
 TICKET_RE = re.compile(r"\bT\d{3}\b")
 
 
@@ -35,6 +63,62 @@ class StateError(ValueError):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _valid_timestamp(value: object) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _append_event(
+    state: dict[str, Any],
+    event_type: str,
+    timestamp: str,
+    *,
+    ticket: str | None = None,
+    attempt: int | None = None,
+    commit: str | None = None,
+    note: str | None = None,
+) -> None:
+    if event_type not in EVENT_TYPES:
+        raise StateError(f"invalid event type: {event_type}")
+    events = state.get("events")
+    if events is None:
+        events = []
+        state["events"] = events
+    if not isinstance(events, list):
+        raise StateError("implementation events must be a list")
+    event: dict[str, Any] = {"type": event_type, "timestamp": timestamp}
+    if ticket is not None:
+        event["ticket"] = ticket
+    if attempt is not None:
+        event["attempt"] = attempt
+    if commit is not None:
+        event["commit"] = commit
+    if note is not None:
+        event["note"] = note
+    events.append(event)
+
+
+def _clear_active_timing(entry: dict[str, Any], *, include_finished: bool) -> None:
+    entry.pop("started_at", None)
+    entry.pop("verification_started_at", None)
+    if include_finished:
+        entry.pop("finished_at", None)
+
+
+def _activate_workspace(state: dict[str, Any], timestamp: str) -> None:
+    if state.get("status") != "in-progress":
+        return
+    if state.get("started_at"):
+        return
+    state["started_at"] = timestamp
+    _append_event(state, "workspace_start", timestamp)
 
 
 def state_path(workspace: Path) -> Path:
@@ -60,6 +144,7 @@ def new_state(ticket_ids: list[str]) -> dict[str, Any]:
             ticket_id: {"status": "pending", "attempts": 0}
             for ticket_id in sorted(ticket_ids)
         },
+        "events": [],
         "updated_at": _now(),
     }
 
@@ -72,6 +157,52 @@ def validate_state(state: object) -> list[str]:
         problems.append(f"unsupported implementation state schema: {state.get('schema')!r}")
     if state.get("status") not in OVERALL_STATUSES:
         problems.append(f"invalid implementation status: {state.get('status')!r}")
+    started_at = state.get("started_at")
+    if started_at is not None and not _valid_timestamp(started_at):
+        problems.append(f"invalid implementation started_at: {started_at!r}")
+    events = state.get("events")
+    if events is not None:
+        if not isinstance(events, list):
+            problems.append("implementation events must be a list")
+        else:
+            for index, event in enumerate(events):
+                if not isinstance(event, dict):
+                    problems.append(
+                        f"invalid implementation event at index {index}: must be an object"
+                    )
+                    continue
+                event_type = event.get("type")
+                if event_type not in EVENT_TYPES:
+                    problems.append(
+                        f"invalid implementation event type at index {index}: {event_type!r}"
+                    )
+                timestamp = event.get("timestamp")
+                if not _valid_timestamp(timestamp):
+                    problems.append(
+                        f"invalid implementation event timestamp at index {index}: {timestamp!r}"
+                    )
+                ticket = event.get("ticket")
+                if ticket is not None and (
+                    not isinstance(ticket, str) or not TICKET_RE.fullmatch(ticket)
+                ):
+                    problems.append(
+                        f"invalid implementation event ticket at index {index}: {ticket!r}"
+                    )
+                attempt = event.get("attempt")
+                if attempt is not None and (
+                    not isinstance(attempt, int)
+                    or isinstance(attempt, bool)
+                    or attempt < 0
+                ):
+                    problems.append(
+                        f"invalid implementation event attempt at index {index}: {attempt!r}"
+                    )
+                for key in ("commit", "note"):
+                    value = event.get(key)
+                    if value is not None and not isinstance(value, str):
+                        problems.append(
+                            f"invalid implementation event {key} at index {index}: {value!r}"
+                        )
     tickets = state.get("tickets")
     if not isinstance(tickets, dict):
         problems.append("implementation tickets must be an object")
@@ -90,6 +221,10 @@ def validate_state(state: object) -> list[str]:
             attempts = entry.get("attempts", 0)
             if not isinstance(attempts, int) or isinstance(attempts, bool) or attempts < 0:
                 problems.append(f"invalid attempts for {ticket_id}: {attempts!r}")
+            for field in TICKET_TIMESTAMP_FIELDS:
+                value = entry.get(field)
+                if value is not None and not _valid_timestamp(value):
+                    problems.append(f"invalid {field} for {ticket_id}: {value!r}")
     return problems
 
 
@@ -104,10 +239,12 @@ def load_state(workspace: Path) -> tuple[dict[str, Any] | None, list[str]]:
     problems = validate_state(data)
     if problems:
         return None, problems
+    if data.get("events") is None:
+        data["events"] = []
     return data, []
 
 
-def save_state(workspace: Path, state: dict[str, Any]) -> None:
+def save_state(workspace: Path, state: dict[str, Any]) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
@@ -119,6 +256,7 @@ def save_state(workspace: Path, state: dict[str, Any]) -> None:
         json.dumps(updated, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    return updated
 
 
 def ensure_state(workspace: Path, ticket_ids: list[str] | None = None) -> tuple[dict[str, Any], bool]:
@@ -128,8 +266,7 @@ def ensure_state(workspace: Path, ticket_ids: list[str] | None = None) -> tuple[
     if state is not None:
         return state, False
     ids = list(ticket_ids) if ticket_ids is not None else workspace_ticket_ids(workspace)
-    state = new_state(ids)
-    save_state(workspace, state)
+    state = save_state(workspace, new_state(ids))
     return state, True
 
 
@@ -139,15 +276,28 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
         raise StateError("; ".join(problems))
     resumed = json.loads(json.dumps(state))
     tickets = resumed["tickets"]
+    existing_tickets = set(tickets)
     if ticket_ids is not None:
         for ticket_id in sorted(ticket_ids):
             tickets.setdefault(
                 ticket_id, {"status": "pending", "attempts": 0}
             )
-    for entry in tickets.values():
-        if entry.get("status") != "verified":
-            entry["status"] = "pending"
-            entry["attempts"] = 0
+    now = _now()
+    for ticket_id in sorted(tickets):
+        entry = tickets[ticket_id]
+        if entry.get("status") == "verified":
+            continue
+        entry["status"] = "pending"
+        entry["attempts"] = 0
+        _clear_active_timing(entry, include_finished=True)
+        if ticket_id in existing_tickets:
+            entry["updated_at"] = now
+            _append_event(
+                resumed,
+                "ticket_pending_reset",
+                now,
+                ticket=ticket_id,
+            )
     statuses = [entry.get("status") for entry in tickets.values()]
     resumed["awaiting_confirmation"] = False
     if statuses and all(status == "verified" for status in statuses):
@@ -156,6 +306,7 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
         resumed["status"] = "in-progress"
     else:
         resumed["status"] = "pending"
+    _append_event(resumed, "workspace_resume", now)
     return resumed
 
 
@@ -166,54 +317,119 @@ def set_ticket_phase(
     *,
     commit: str | None = None,
     note: str | None = None,
+    event_type: str | None = None,
+    attempts: int | None = None,
 ) -> dict[str, Any]:
+    problems = validate_state(state)
+    if problems:
+        raise StateError("; ".join(problems))
     if phase not in TICKET_PHASES:
         raise StateError(f"invalid ticket phase: {phase}")
+    if event_type is not None and event_type not in EVENT_TYPES:
+        raise StateError(f"invalid event type: {event_type}")
+    if attempts is not None and (
+        not isinstance(attempts, int) or isinstance(attempts, bool) or attempts < 0
+    ):
+        raise StateError(f"invalid attempts: {attempts!r}")
     if ticket_id not in state["tickets"]:
         raise StateError(f"unknown ticket: {ticket_id}")
     entry = state["tickets"][ticket_id]
+    now = _now()
     entry["status"] = phase
+    entry["updated_at"] = now
     if commit is not None:
         entry["commit"] = commit
     if note is not None:
         entry["note"] = note
+    if attempts is not None:
+        entry["attempts"] = attempts
+    elif phase == "pending":
+        entry["attempts"] = 0
     if phase == "in-progress":
+        _clear_active_timing(entry, include_finished=True)
+        entry["started_at"] = now
         state["status"] = "in-progress"
+    elif phase == "verifying":
+        entry["verification_started_at"] = now
+        entry.pop("finished_at", None)
+        state["status"] = "in-progress"
+    elif phase == "verified":
+        entry.pop("verification_started_at", None)
+        entry["finished_at"] = now
+        if state["status"] in ("pending", "in-progress"):
+            state["status"] = "in-progress"
     elif phase == "failed":
+        entry.pop("verification_started_at", None)
+        entry["finished_at"] = now
         state["status"] = "failed"
     elif phase == "blocked":
+        _clear_active_timing(entry, include_finished=False)
         state["status"] = "blocked"
-    elif phase == "verified" and state["status"] in ("pending", "in-progress"):
-        state["status"] = "in-progress"
-    elif phase == "pending" and state["status"] in ("failed", "blocked"):
-        state["status"] = "in-progress"
-    state.setdefault("updated_at", _now())
+    elif phase == "pending":
+        _clear_active_timing(entry, include_finished=True)
+        if state["status"] in ("failed", "blocked"):
+            state["status"] = "in-progress"
+    _activate_workspace(state, now)
+    resolved_event = event_type or DEFAULT_PHASE_EVENTS[phase]
+    event_attempt: int | None = None
+    if resolved_event in (
+        "ticket_start",
+        "verification_start",
+        "verification_pass",
+        "verification_retry",
+        "verification_failure",
+    ):
+        event_attempt = int(entry.get("attempts", 0))
+    _append_event(
+        state,
+        resolved_event,
+        now,
+        ticket=ticket_id,
+        attempt=event_attempt,
+        commit=commit,
+        note=note,
+    )
+    state.setdefault("updated_at", now)
     return state
 
 
 def mark_awaiting_confirmation(state: dict[str, Any]) -> dict[str, Any]:
+    problems = validate_state(state)
+    if problems:
+        raise StateError("; ".join(problems))
     statuses = [entry.get("status") for entry in state["tickets"].values()]
     if not statuses or any(status != "verified" for status in statuses):
         raise StateError("all tickets must be verified before final confirmation")
+    was_awaiting = bool(state.get("awaiting_confirmation"))
     state["status"] = "in-progress"
     state["awaiting_confirmation"] = True
+    if not was_awaiting:
+        _append_event(state, "awaiting_confirmation", _now())
     return state
 
 
 def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
+    problems = validate_state(state)
+    if problems:
+        raise StateError("; ".join(problems))
     if not state.get("awaiting_confirmation") and not all(
         entry.get("status") == "verified" for entry in state["tickets"].values()
     ):
         raise StateError("implementation report is not awaiting confirmation")
     state["status"] = "completed"
     state["awaiting_confirmation"] = False
+    _append_event(state, "report_confirmed", _now())
     return state
 
 
 def reject_report(state: dict[str, Any]) -> dict[str, Any]:
+    problems = validate_state(state)
+    if problems:
+        raise StateError("; ".join(problems))
     state["awaiting_confirmation"] = False
     if state.get("status") != "completed":
         state["status"] = "in-progress"
+    _append_event(state, "report_rejected", _now())
     return state
 
 
@@ -249,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
             if state is None:
                 state, _ = ensure_state(args.workspace)
             resumed = resume_state(state, workspace_ticket_ids(args.workspace))
-            save_state(args.workspace, resumed)
+            resumed = save_state(args.workspace, resumed)
             print(json.dumps(resumed, indent=2, ensure_ascii=False))
             return 0
         if args.command == "set-phase":
@@ -262,7 +478,7 @@ def main(argv: list[str] | None = None) -> int:
             if state is None:
                 state, _ = ensure_state(args.workspace)
             set_ticket_phase(state, args.ticket, args.phase)
-            save_state(args.workspace, state)
+            state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))
             return 0
         if args.command == "confirm":
@@ -276,7 +492,7 @@ def main(argv: list[str] | None = None) -> int:
             if not state.get("awaiting_confirmation"):
                 mark_awaiting_confirmation(state)
             confirm_report(state)
-            save_state(args.workspace, state)
+            state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))
             return 0
     except (OSError, StateError) as exc:

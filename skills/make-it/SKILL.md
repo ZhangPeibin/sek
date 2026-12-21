@@ -51,14 +51,24 @@ checkboxes, approvals, or their hashes. Use the helper scripts in
 `scripts/`:
 
 - `implementation_state.py`: show/init/resume/set-phase/confirm state
-- `workflow.py`: ready-ticket scheduling, retry/stop transitions
+- `workflow.py`: ready-ticket scheduling, verifying, retry/stop transitions
 - `worktree.py`: policy-safe worktree setup and per-ticket commits
 - `report.py`: confirmation-ready implementation report
 
+State records UTC workspace and ticket start times, verification start times,
+finish times, per-ticket update times, and an append-only event history. Mark a
+ticket `in-progress`, then `verifying` before applying a verification result; a
+pass marks it `verified`, a first failure returns it to `pending` with
+incremented attempts, and a later failure marks it `failed`. Confirming or
+rejecting the report records the matching event.
+
 If no state exists, initialize it with all planning ticket ids. On resume, keep
-`verified` tickets, reset `in-progress`, `failed`, and `blocked` tickets to
-`pending`, and continue remaining ready work without repeating verified
-tickets or their commits.
+`verified` tickets, reset every non-verified ticket including `verifying` to
+`pending` with zero attempts, preserve the workspace start time and existing
+events, append pending-reset events plus the resume event, and continue
+remaining ready work without repeating verified tickets or their commits.
+Legacy state without timing or events stays readable and is never backfilled
+with invented history.
 
 ## Coordinator loop
 

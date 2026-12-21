@@ -237,6 +237,39 @@ def test_tui_missing_and_malformed_state_and_sanitization(tmp_path: Path) -> Non
         assert len(lines) == height
 
 
+def test_status_accepts_verifying_phase_and_execution_facts(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "started_at": "2026-12-22T10:00:00Z",
+            "tickets": {
+                "T001": {
+                    "status": "verifying",
+                    "attempts": 0,
+                    "started_at": "2026-12-22T10:00:00Z",
+                    "verification_started_at": "2026-12-22T10:05:00Z",
+                    "updated_at": "2026-12-22T10:05:00Z",
+                }
+            },
+            "events": [
+                {
+                    "type": "verification_start",
+                    "timestamp": "2026-12-22T10:05:00Z",
+                    "ticket": "T001",
+                    "attempt": 0,
+                }
+            ],
+        },
+    )
+    item = workspace_status.workspace_status(workspace)
+    assert item["implementation"]["problems"] == []
+    assert item["implementation"]["status"] == "in-progress"
+    assert item["tickets"][0]["implementation"] == "verifying"
+
+
 def test_implementation_state_exposes_ticket_flow_details(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
     _write_state(

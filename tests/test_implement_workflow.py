@@ -266,6 +266,611 @@ def test_ready_ticket_order_and_retry_stop_transitions() -> None:
     assert failed["status"] == "failed"
 
 
+def _clock(monkeypatch, *timestamps: str):
+    values = iter(timestamps)
+    monkeypatch.setattr(implementation_state, "_now", lambda: next(values))
+
+
+def _assert_utc_timestamp(value: object) -> None:
+    assert isinstance(value, str) and value.endswith("Z")
+    implementation_state.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def test_implementation_state_init_has_no_fabricated_timing_or_events() -> None:
+    state = implementation_state.new_state(["T001", "T002"])
+    assert state["schema"] == 1
+    assert state["status"] == "pending"
+    assert "started_at" not in state
+    assert state["events"] == []
+    for entry in state["tickets"].values():
+        assert entry == {"status": "pending", "attempts": 0}
+
+
+def test_implementation_state_in_progress_records_workspace_and_ticket_starts(
+    monkeypatch,
+) -> None:
+    state = implementation_state.new_state(["T001", "T002"])
+    _clock(
+        monkeypatch,
+        "2026-12-22T10:00:00Z",
+        "2026-12-22T10:05:00Z",
+    )
+    implementation_state.set_ticket_phase(state, "T001", "in-progress")
+    assert state["status"] == "in-progress"
+    assert state["started_at"] == "2026-12-22T10:00:00Z"
+    assert state["tickets"]["T001"]["started_at"] == "2026-12-22T10:00:00Z"
+    assert state["tickets"]["T001"]["updated_at"] == "2026-12-22T10:00:00Z"
+    assert state["events"] == [
+        {"type": "workspace_start", "timestamp": "2026-12-22T10:00:00Z"},
+        {
+            "type": "ticket_start",
+            "timestamp": "2026-12-22T10:00:00Z",
+            "ticket": "T001",
+            "attempt": 0,
+        },
+    ]
+
+    implementation_state.set_ticket_phase(state, "T002", "in-progress")
+    assert state["started_at"] == "2026-12-22T10:00:00Z"
+    assert state["tickets"]["T002"]["started_at"] == "2026-12-22T10:05:00Z"
+    assert [event["type"] for event in state["events"]] == [
+        "workspace_start",
+        "ticket_start",
+        "ticket_start",
+    ]
+
+
+def test_workflow_verification_records_retry_failure_and_repeated_attempts(
+    monkeypatch,
+) -> None:
+    state = implementation_state.new_state(["T001"])
+    _clock(
+        monkeypatch,
+        "2026-12-22T10:00:00Z",
+        "2026-12-22T10:01:00Z",
+        "2026-12-22T10:02:00Z",
+        "2026-12-22T10:03:00Z",
+        "2026-12-22T10:04:00Z",
+        "2026-12-22T10:05:00Z",
+    )
+    workflow.mark_ticket_in_progress(state, "T001")
+    workflow.mark_ticket_verifying(state, "T001")
+    assert state["tickets"]["T001"]["status"] == "verifying"
+    assert (
+        state["tickets"]["T001"]["verification_started_at"]
+        == "2026-12-22T10:01:00Z"
+    )
+    assert state["status"] == "in-progress"
+    assert state["events"][-1] == {
+        "type": "verification_start",
+        "timestamp": "2026-12-22T10:01:00Z",
+        "ticket": "T001",
+        "attempt": 0,
+    }
+
+    assert (
+        workflow.apply_ticket_verification(
+            state, "T001", False, note="first failure"
+        )
+        == "retry"
+    )
+    entry = state["tickets"]["T001"]
+    assert entry["status"] == "pending"
+    assert entry["attempts"] == 1
+    assert entry["note"] == "first failure"
+    assert entry["updated_at"] == "2026-12-22T10:02:00Z"
+    for field in ("started_at", "verification_started_at", "finished_at"):
+        assert field not in entry
+    assert state["status"] == "in-progress"
+    assert state["events"][-1] == {
+        "type": "verification_retry",
+        "timestamp": "2026-12-22T10:02:00Z",
+        "ticket": "T001",
+        "attempt": 1,
+        "note": "first failure",
+    }
+
+    workflow.mark_ticket_in_progress(state, "T001")
+    assert entry["started_at"] == "2026-12-22T10:03:00Z"
+    workflow.mark_ticket_verifying(state, "T001")
+    assert (
+        entry["verification_started_at"] == "2026-12-22T10:04:00Z"
+    )
+    assert (
+        workflow.apply_ticket_verification(
+            state, "T001", False, note="second failure"
+        )
+        == "failed"
+    )
+    assert entry["status"] == "failed"
+    assert entry["attempts"] == 1
+    assert entry["started_at"] == "2026-12-22T10:03:00Z"
+    assert entry["finished_at"] == "2026-12-22T10:05:00Z"
+    assert entry["updated_at"] == "2026-12-22T10:05:00Z"
+    assert "verification_started_at" not in entry
+    assert state["status"] == "failed"
+    assert [event["type"] for event in state["events"]] == [
+        "workspace_start",
+        "ticket_start",
+        "verification_start",
+        "verification_retry",
+        "ticket_start",
+        "verification_start",
+        "verification_failure",
+    ]
+    assert state["events"][-1] == {
+        "type": "verification_failure",
+        "timestamp": "2026-12-22T10:05:00Z",
+        "ticket": "T001",
+        "attempt": 1,
+        "note": "second failure",
+    }
+    assert [event["timestamp"] for event in state["events"]] == [
+        "2026-12-22T10:00:00Z",
+        "2026-12-22T10:00:00Z",
+        "2026-12-22T10:01:00Z",
+        "2026-12-22T10:02:00Z",
+        "2026-12-22T10:03:00Z",
+        "2026-12-22T10:04:00Z",
+        "2026-12-22T10:05:00Z",
+    ]
+    assert state["events"][4]["attempt"] == 1
+
+
+def test_workflow_verification_pass_records_finish_commit_and_note(
+    monkeypatch,
+) -> None:
+    state = implementation_state.new_state(["T001"])
+    _clock(
+        monkeypatch,
+        "2026-12-22T11:00:00Z",
+        "2026-12-22T11:01:00Z",
+        "2026-12-22T11:02:00Z",
+    )
+    workflow.mark_ticket_in_progress(state, "T001")
+    workflow.mark_ticket_verifying(state, "T001")
+    assert (
+        workflow.apply_ticket_verification(
+            state, "T001", True, commit="abc123", note="verified locally"
+        )
+        == "verified"
+    )
+    entry = state["tickets"]["T001"]
+    assert entry["status"] == "verified"
+    assert entry["started_at"] == "2026-12-22T11:00:00Z"
+    assert entry["finished_at"] == "2026-12-22T11:02:00Z"
+    assert entry["updated_at"] == "2026-12-22T11:02:00Z"
+    assert "verification_started_at" not in entry
+    assert entry["commit"] == "abc123"
+    assert entry["note"] == "verified locally"
+    assert state["events"][-1] == {
+        "type": "verification_pass",
+        "timestamp": "2026-12-22T11:02:00Z",
+        "ticket": "T001",
+        "attempt": 0,
+        "commit": "abc123",
+        "note": "verified locally",
+    }
+
+
+def test_ticket_block_and_pending_reset_clear_timing_and_append_events(
+    monkeypatch,
+) -> None:
+    pending = implementation_state.new_state(["T001"])
+    state = implementation_state.new_state(["T001"])
+    _clock(monkeypatch, "2026-12-22T12:00:00Z")
+    workflow.mark_ticket_blocked(pending, "T001", note="spec conflict")
+    assert pending["status"] == "blocked"
+    entry = pending["tickets"]["T001"]
+    assert entry["status"] == "blocked"
+    assert entry["updated_at"] == "2026-12-22T12:00:00Z"
+    for field in ("started_at", "verification_started_at", "finished_at"):
+        assert field not in entry
+    assert "started_at" not in pending
+    assert pending["events"] == [
+        {
+            "type": "ticket_block",
+            "timestamp": "2026-12-22T12:00:00Z",
+            "ticket": "T001",
+            "note": "spec conflict",
+        }
+    ]
+
+    _clock(
+        monkeypatch,
+        "2026-12-22T12:10:00Z",
+        "2026-12-22T12:11:00Z",
+        "2026-12-22T12:12:00Z",
+        "2026-12-22T12:13:00Z",
+        "2026-12-22T12:14:00Z",
+        "2026-12-22T12:15:00Z",
+    )
+    workflow.mark_ticket_in_progress(state, "T001")
+    workflow.mark_ticket_verifying(state, "T001")
+    workflow.apply_ticket_verification(state, "T001", False)
+    workflow.mark_ticket_in_progress(state, "T001")
+    workflow.mark_ticket_verifying(state, "T001")
+    workflow.apply_ticket_verification(state, "T001", False)
+    monkeypatch.setattr(
+        implementation_state, "_now", lambda: "2026-12-22T12:16:00Z"
+    )
+    implementation_state.set_ticket_phase(
+        state, "T001", "pending", note="manual reset"
+    )
+    entry = state["tickets"]["T001"]
+    assert entry["status"] == "pending"
+    assert entry["attempts"] == 0
+    assert entry["updated_at"] == "2026-12-22T12:16:00Z"
+    for field in ("started_at", "verification_started_at", "finished_at"):
+        assert field not in entry
+    assert state["status"] == "in-progress"
+    assert state["events"][-1] == {
+        "type": "ticket_pending_reset",
+        "timestamp": "2026-12-22T12:16:00Z",
+        "ticket": "T001",
+        "note": "manual reset",
+    }
+    assert [event["type"] for event in state["events"]][:6] == [
+        "workspace_start",
+        "ticket_start",
+        "verification_start",
+        "verification_retry",
+        "ticket_start",
+        "verification_start",
+    ]
+
+
+def _verified_state() -> dict:
+    return {
+        "schema": 1,
+        "status": "in-progress",
+        "tickets": {"T001": {"status": "verified", "attempts": 0, "commit": "abc"}},
+        "events": [],
+    }
+
+
+def test_confirmation_and_rejection_append_events_and_clear_flag(
+    monkeypatch,
+) -> None:
+    state = _verified_state()
+    _clock(
+        monkeypatch,
+        "2026-12-22T13:00:00Z",
+        "2026-12-22T13:01:00Z",
+    )
+    workflow.apply_final_verification(state, True)
+    assert state["awaiting_confirmation"] is True
+    assert state["status"] == "in-progress"
+    assert state["events"] == [
+        {"type": "awaiting_confirmation", "timestamp": "2026-12-22T13:00:00Z"}
+    ]
+    workflow.confirm_report(state)
+    assert state["status"] == "completed"
+    assert state["awaiting_confirmation"] is False
+    assert state["events"][-1] == {
+        "type": "report_confirmed",
+        "timestamp": "2026-12-22T13:01:00Z",
+    }
+
+    rejected = _verified_state()
+    rejected["awaiting_confirmation"] = True
+    rejected["events"] = [
+        {"type": "verification_pass", "timestamp": "2026-12-22T12:59:00Z", "ticket": "T001"}
+    ]
+    monkeypatch.setattr(
+        implementation_state, "_now", lambda: "2026-12-22T13:02:00Z"
+    )
+    workflow.reject_report(rejected)
+    assert rejected["awaiting_confirmation"] is False
+    assert rejected["status"] == "in-progress"
+    assert rejected["events"] == [
+        {"type": "verification_pass", "timestamp": "2026-12-22T12:59:00Z", "ticket": "T001"},
+        {"type": "report_rejected", "timestamp": "2026-12-22T13:02:00Z"},
+    ]
+
+
+def test_resume_resets_non_verified_tickets_and_preserves_events(
+    monkeypatch,
+) -> None:
+    existing_events = [
+        {"type": "workspace_start", "timestamp": "2026-12-22T08:00:00Z"},
+        {
+            "type": "ticket_start",
+            "timestamp": "2026-12-22T08:00:00Z",
+            "ticket": "T001",
+            "attempt": 0,
+        },
+        {
+            "type": "verification_pass",
+            "timestamp": "2026-12-22T08:30:00Z",
+            "ticket": "T001",
+            "attempt": 0,
+            "commit": "abc",
+        },
+        {
+            "type": "verification_start",
+            "timestamp": "2026-12-22T09:00:00Z",
+            "ticket": "T003",
+            "attempt": 1,
+        },
+    ]
+    state = {
+        "schema": 1,
+        "status": "failed",
+        "started_at": "2026-12-22T08:00:00Z",
+        "awaiting_confirmation": True,
+        "events": existing_events,
+        "tickets": {
+            "T001": {
+                "status": "verified",
+                "attempts": 0,
+                "started_at": "2026-12-22T08:00:00Z",
+                "finished_at": "2026-12-22T08:30:00Z",
+                "updated_at": "2026-12-22T08:30:00Z",
+                "commit": "abc",
+            },
+            "T002": {
+                "status": "in-progress",
+                "attempts": 1,
+                "started_at": "2026-12-22T09:10:00Z",
+                "updated_at": "2026-12-22T09:10:00Z",
+            },
+            "T003": {
+                "status": "verifying",
+                "attempts": 1,
+                "started_at": "2026-12-22T09:00:00Z",
+                "verification_started_at": "2026-12-22T09:05:00Z",
+                "updated_at": "2026-12-22T09:05:00Z",
+            },
+            "T004": {
+                "status": "failed",
+                "attempts": 1,
+                "started_at": "2026-12-22T09:20:00Z",
+                "finished_at": "2026-12-22T09:30:00Z",
+                "updated_at": "2026-12-22T09:30:00Z",
+            },
+            "T005": {
+                "status": "blocked",
+                "attempts": 0,
+                "updated_at": "2026-12-22T09:40:00Z",
+            },
+            "T006": {"status": "pending", "attempts": 0},
+        },
+    }
+    before = json.loads(json.dumps(state))
+    monkeypatch.setattr(
+        implementation_state, "_now", lambda: "2026-12-22T14:00:00Z"
+    )
+    resumed = implementation_state.resume_state(state)
+
+    assert state == before
+    assert resumed["started_at"] == "2026-12-22T08:00:00Z"
+    assert resumed["status"] == "in-progress"
+    assert resumed["awaiting_confirmation"] is False
+    verified = resumed["tickets"]["T001"]
+    assert verified["status"] == "verified"
+    assert verified["started_at"] == "2026-12-22T08:00:00Z"
+    assert verified["finished_at"] == "2026-12-22T08:30:00Z"
+    assert verified["updated_at"] == "2026-12-22T08:30:00Z"
+    for ticket_id in ("T002", "T003", "T004", "T005", "T006"):
+        entry = resumed["tickets"][ticket_id]
+        assert entry["status"] == "pending"
+        assert entry["attempts"] == 0
+        assert entry["updated_at"] == "2026-12-22T14:00:00Z"
+        for field in ("started_at", "verification_started_at", "finished_at"):
+            assert field not in entry
+    assert resumed["events"][: len(existing_events)] == existing_events
+    appended = resumed["events"][len(existing_events) :]
+    assert appended == [
+        {
+            "type": "ticket_pending_reset",
+            "timestamp": "2026-12-22T14:00:00Z",
+            "ticket": ticket_id,
+        }
+        for ticket_id in ("T002", "T003", "T004", "T005", "T006")
+    ] + [{"type": "workspace_resume", "timestamp": "2026-12-22T14:00:00Z"}]
+
+
+def test_legacy_state_loads_and_resume_never_fabricates_history(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    workspace = tmp_path / "planning"
+    path = workspace / "metadata" / "implementation.json"
+    path.parent.mkdir(parents=True)
+    legacy = {
+        "schema": 1,
+        "status": "in-progress",
+        "tickets": {
+            "T001": {"status": "verified", "attempts": 0, "commit": "abc"},
+            "T002": {"status": "failed", "attempts": 1, "note": "old failure"},
+        },
+        "updated_at": "2026-12-20T09:00:00Z",
+    }
+    path.write_text(json.dumps(legacy, indent=2), encoding="utf-8")
+
+    loaded, problems = implementation_state.load_state(workspace)
+    assert problems == []
+    assert loaded is not None
+    assert loaded.get("started_at") is None
+    assert loaded["events"] == []
+    assert "started_at" not in loaded["tickets"]["T001"]
+    assert "finished_at" not in loaded["tickets"]["T001"]
+    assert "updated_at" not in loaded["tickets"]["T002"]
+    assert path.read_text(encoding="utf-8") == json.dumps(legacy, indent=2)
+
+    assert implementation_state.main([str(workspace), "show"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown.get("started_at") is None
+    assert shown["events"] == []
+
+    monkeypatch.setattr(
+        implementation_state, "_now", lambda: "2026-12-22T15:00:00Z"
+    )
+    resumed = implementation_state.resume_state(loaded, ["T001", "T002"])
+    assert resumed.get("started_at") is None
+    assert resumed["status"] == "in-progress"
+    assert resumed["tickets"]["T001"]["status"] == "verified"
+    assert "started_at" not in resumed["tickets"]["T001"]
+    assert "finished_at" not in resumed["tickets"]["T001"]
+    assert resumed["tickets"]["T002"]["status"] == "pending"
+    assert resumed["tickets"]["T002"]["attempts"] == 0
+    for field in ("started_at", "verification_started_at", "finished_at"):
+        assert field not in resumed["tickets"]["T002"]
+    assert resumed["tickets"]["T002"]["updated_at"] == "2026-12-22T15:00:00Z"
+    assert resumed["events"] == [
+        {
+            "type": "ticket_pending_reset",
+            "timestamp": "2026-12-22T15:00:00Z",
+            "ticket": "T002",
+        },
+        {"type": "workspace_resume", "timestamp": "2026-12-22T15:00:00Z"},
+    ]
+    assert loaded["events"] == []
+
+
+def test_legacy_state_edit_records_timing_from_first_new_transition(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workspace = tmp_path / "planning"
+    path = workspace / "metadata" / "implementation.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "status": "pending",
+                "tickets": {"T001": {"status": "pending", "attempts": 0}},
+                "updated_at": "2026-12-20T09:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded, problems = implementation_state.load_state(workspace)
+    assert problems == []
+    monkeypatch.setattr(
+        implementation_state, "_now", lambda: "2026-12-22T16:00:00Z"
+    )
+    implementation_state.set_ticket_phase(loaded, "T001", "in-progress")
+    assert loaded["started_at"] == "2026-12-22T16:00:00Z"
+    assert loaded["tickets"]["T001"]["started_at"] == "2026-12-22T16:00:00Z"
+    assert loaded["tickets"]["T001"]["updated_at"] == "2026-12-22T16:00:00Z"
+    assert loaded["events"] == [
+        {"type": "workspace_start", "timestamp": "2026-12-22T16:00:00Z"},
+        {
+            "type": "ticket_start",
+            "timestamp": "2026-12-22T16:00:00Z",
+            "ticket": "T001",
+            "attempt": 0,
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda state: state.update(started_at=123),
+        lambda state: state.update(events="bad"),
+        lambda state: state["events"].append({"type": "bogus", "timestamp": "2026-12-22T10:00:00Z"}),
+        lambda state: state["events"].append({"type": "workspace_start"}),
+        lambda state: state["events"].append({"type": "ticket_start", "timestamp": "not-a-date"}),
+        lambda state: state["tickets"]["T001"].update(started_at=123),
+        lambda state: state["tickets"]["T001"].update(finished_at="nope"),
+        lambda state: state["tickets"]["T001"].update(status="bogus"),
+    ],
+)
+def test_validate_state_rejects_malformed_new_fields(mutate) -> None:
+    state = implementation_state.new_state(["T001"])
+    mutate(state)
+    assert implementation_state.validate_state(state)
+
+
+def test_validate_state_accepts_verifying_phase_and_execution_facts() -> None:
+    state = implementation_state.new_state(["T001"])
+    state["status"] = "in-progress"
+    state["started_at"] = "2026-12-22T10:00:00Z"
+    state["tickets"]["T001"] = {
+        "status": "verifying",
+        "attempts": 1,
+        "started_at": "2026-12-22T10:00:00Z",
+        "verification_started_at": "2026-12-22T10:05:00Z",
+        "updated_at": "2026-12-22T10:05:00Z",
+    }
+    state["events"] = [
+        {"type": "workspace_start", "timestamp": "2026-12-22T10:00:00Z"},
+        {
+            "type": "verification_start",
+            "timestamp": "2026-12-22T10:05:00Z",
+            "ticket": "T001",
+            "attempt": 1,
+        },
+    ]
+    assert implementation_state.validate_state(state) == []
+
+
+def test_implementation_state_cli_init_show_and_set_phase_expose_facts(
+    tmp_path: Path, capsys
+) -> None:
+    workspace = tmp_path / "planning"
+    (workspace / "tickets").mkdir(parents=True)
+    (workspace / "tickets" / "T001-example.md").write_text("x", encoding="utf-8")
+
+    assert implementation_state.main([str(workspace), "init"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "initialized"
+    initialized = json.loads("\n".join(out[1:]))
+    assert initialized["status"] == "pending"
+    assert "started_at" not in initialized
+    assert initialized["events"] == []
+
+    assert implementation_state.main([str(workspace), "show"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["status"] == "pending"
+    assert "started_at" not in shown
+    assert shown["events"] == []
+
+    assert implementation_state.main(
+        [str(workspace), "set-phase", "T001", "in-progress"]
+    ) == 0
+    started = json.loads(capsys.readouterr().out)
+    assert started["status"] == "in-progress"
+    _assert_utc_timestamp(started["started_at"])
+    ticket = started["tickets"]["T001"]
+    assert ticket["status"] == "in-progress"
+    _assert_utc_timestamp(ticket["started_at"])
+    _assert_utc_timestamp(ticket["updated_at"])
+    assert [event["type"] for event in started["events"]] == [
+        "workspace_start",
+        "ticket_start",
+    ]
+    assert started["events"][0]["timestamp"] == started["started_at"]
+    assert started["events"][1]["ticket"] == "T001"
+
+    assert implementation_state.main(
+        [str(workspace), "set-phase", "T001", "verifying"]
+    ) == 0
+    verifying = json.loads(capsys.readouterr().out)
+    assert verifying["status"] == "in-progress"
+    assert verifying["started_at"] == started["started_at"]
+    ticket = verifying["tickets"]["T001"]
+    assert ticket["status"] == "verifying"
+    assert ticket["started_at"] == started["tickets"]["T001"]["started_at"]
+    _assert_utc_timestamp(ticket["verification_started_at"])
+    _assert_utc_timestamp(ticket["updated_at"])
+    assert [event["type"] for event in verifying["events"]] == [
+        "workspace_start",
+        "ticket_start",
+        "verification_start",
+    ]
+    assert (
+        verifying["events"][-1]["timestamp"]
+        == ticket["verification_started_at"]
+    )
+
+    assert implementation_state.main([str(workspace), "show"]) == 0
+    persisted = json.loads(capsys.readouterr().out)
+    assert persisted == verifying
+
+
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True)
     git(["init", "-b", "main"], path)

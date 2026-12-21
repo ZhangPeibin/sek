@@ -9,7 +9,9 @@ from typing import Any
 from implementation_state import (
     StateError,
     TICKET_PHASES,
+    confirm_report as confirm_report_state,
     mark_awaiting_confirmation,
+    reject_report as reject_report_state,
     set_ticket_phase,
     validate_state,
 )
@@ -46,6 +48,10 @@ def mark_ticket_in_progress(state: dict[str, Any], ticket_id: str) -> dict[str, 
     return set_ticket_phase(state, ticket_id, "in-progress")
 
 
+def mark_ticket_verifying(state: dict[str, Any], ticket_id: str) -> dict[str, Any]:
+    return set_ticket_phase(state, ticket_id, "verifying")
+
+
 def apply_ticket_verification(
     state: dict[str, Any],
     ticket_id: str,
@@ -61,13 +67,21 @@ def apply_ticket_verification(
     if ticket_id not in state["tickets"]:
         raise StateError(f"unknown ticket: {ticket_id}")
     entry = state["tickets"][ticket_id]
+    if entry.get("status") != "verifying":
+        mark_ticket_verifying(state, ticket_id)
     if passed:
         set_ticket_phase(state, ticket_id, "verified", commit=commit, note=note)
         return "verified"
     attempts = int(entry.get("attempts", 0))
     if attempts < 1:
-        entry["attempts"] = attempts + 1
-        set_ticket_phase(state, ticket_id, "pending", note=note)
+        set_ticket_phase(
+            state,
+            ticket_id,
+            "pending",
+            note=note,
+            event_type="verification_retry",
+            attempts=attempts + 1,
+        )
         state["status"] = "in-progress"
         return "retry"
     set_ticket_phase(state, ticket_id, "failed", note=note)
@@ -98,16 +112,11 @@ def apply_final_verification(state: dict[str, Any], passed: bool) -> str:
 def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
     if not state.get("awaiting_confirmation"):
         raise StateError("report is not awaiting confirmation")
-    state["status"] = "completed"
-    state["awaiting_confirmation"] = False
-    return state
+    return confirm_report_state(state)
 
 
 def reject_report(state: dict[str, Any]) -> dict[str, Any]:
-    state["awaiting_confirmation"] = False
-    if state.get("status") != "completed":
-        state["status"] = "in-progress"
-    return state
+    return reject_report_state(state)
 
 
 def clone_state(state: dict[str, Any]) -> dict[str, Any]:
