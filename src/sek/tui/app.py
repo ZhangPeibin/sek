@@ -21,6 +21,7 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         "bold": curses.A_BOLD,
         "title": curses.A_BOLD,
         "selected": curses.A_REVERSE | curses.A_BOLD,
+        "selected_strong": curses.A_REVERSE | curses.A_BOLD,
         "muted": curses.A_DIM,
         "border": curses.A_DIM,
         "divider": curses.A_DIM,
@@ -130,6 +131,33 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 attrs[token] = pair | curses.A_BOLD
             else:
                 attrs[token] = pair
+        if supports_256:
+            selection_background = theme.color_index(chosen.selection)
+            selection_foreground = theme.color_index(chosen.palette["accent"])
+            strong_foreground = (
+                foreground_color if foreground_color != -1 else curses.COLOR_WHITE
+            )
+        else:
+            selection_background = curses.COLOR_BLUE
+            selection_foreground = curses.COLOR_CYAN
+            strong_foreground = curses.COLOR_WHITE
+        selection_index = len(theme.TOKENS) + 2
+        try:
+            curses.init_pair(
+                selection_index, selection_foreground, selection_background
+            )
+            attrs["selected"] = (
+                curses.color_pair(selection_index) | curses.A_BOLD
+            )
+            curses.init_pair(
+                selection_index + 1, strong_foreground, selection_background
+            )
+            attrs["selected_strong"] = (
+                curses.color_pair(selection_index + 1) | curses.A_BOLD
+            )
+        except curses.error:
+            # Selection background is best effort; reverse video still works.
+            pass
         if background_color != -1:
             base_index = len(theme.TOKENS) + 1
             try:
@@ -137,9 +165,6 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
                 base_pair = curses.color_pair(base_index)
                 attrs["plain"] = base_pair
                 attrs["bold"] = base_pair | curses.A_BOLD
-                attrs["selected"] = (
-                    base_pair | curses.A_REVERSE | curses.A_BOLD
-                )
             except curses.error:
                 pass
         attrs["title"] = attrs["accent"] | curses.A_BOLD
@@ -290,8 +315,11 @@ def _loop(screen, session: Session) -> int:
                 board_selection=session.board_selection(),
                 error=session.error,
                 now=now,
+                selected_ticket=session.selected_ticket_id,
             )
-            session.clamp_scroll(render.view_rows(main_rows), len(body))
+            session.clamp_scroll(
+                render.view_rows(main_rows, session.active_area), len(body)
+            )
             prompt = (
                 (session.mode, session.input_text)
                 if session.mode in ("filter", "command")
@@ -312,6 +340,8 @@ def _loop(screen, session: Session) -> int:
                 prompt=prompt,
                 loaded_at=session.loaded_at,
                 now=now,
+                selected_ticket=session.selected_ticket_id,
+                focus=session.focus,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":
@@ -372,9 +402,15 @@ def _loop(screen, session: Session) -> int:
             elif action and action.startswith("area-"):
                 session.set_area(action[len("area-") :])
             elif action == "next-area":
-                session.cycle_area(1)
+                if session.active_area == "dashboard":
+                    session.toggle_focus()
+                else:
+                    session.cycle_area(1)
             elif action == "prev-area":
-                session.cycle_area(-1)
+                if session.active_area == "dashboard":
+                    session.toggle_focus()
+                else:
+                    session.cycle_area(-1)
             elif action == "down":
                 session.move_vertical(1)
             elif action == "up":

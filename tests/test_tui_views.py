@@ -1204,7 +1204,7 @@ def test_header_sidebar_and_active_view_layout() -> None:
         ),
         workspace("beta", title="Beta requirement", updated_at="2026-12-18T09:30:00Z"),
     )
-    width, height = 140, 50
+    width, height = 140, 60
     lines = render.render_screen(
         data,
         project="/tmp/project",
@@ -1214,23 +1214,23 @@ def test_header_sidebar_and_active_view_layout() -> None:
         active_area="plan",
     )
     screen_text = text(lines)
-    assert "◆" in screen_text and "sek" in screen_text
-    assert "project /tmp/project" in screen_text
-    assert "updated 2026-12-18T09:30:00Z" in screen_text
+    assert "◆ sek" in screen_text
+    assert "/tmp/project" in screen_text
+    assert "● live" in screen_text
     assert "SPEC STATUS" not in screen_text
     for expected in (
         "Progress",
         "Developing",
         "Verifying",
-        "Failed/blocked",
+        "Blocked",
         "Features",
         "Tickets",
     ):
         assert expected in screen_text
-    assert "Workspaces  2" in screen_text
-    assert "1 attention" in screen_text
-    assert "Awaiting approval  1" in screen_text
-    assert "In progress  1" in screen_text
+    assert "WORKSPACES" in screen_text
+    assert "2 workspaces" in screen_text
+    assert "AWAITING APPROVAL" in screen_text
+    assert "IN PROGRESS" in screen_text
     assert "▌ 3 Plan" in screen_text
     assert "  2 Run" in screen_text
     assert "◆ Alpha requirement" in screen_text
@@ -1269,8 +1269,8 @@ def test_header_sidebar_and_active_view_layout() -> None:
             scroll=6,
         )
     )
-    assert "project /tmp/project" in scrolled
-    assert "Workspaces  2" in scrolled
+    assert "/tmp/project" in scrolled
+    assert "2 workspaces" in scrolled
     assert "▌ 3 Plan" in scrolled
     assert scrolled != short_top
 
@@ -1442,8 +1442,9 @@ def test_narrow_width_falls_back_to_single_column() -> None:
         height=height,
     )
     screen_text = text(lines)
-    assert "project /tmp/project" in screen_text
-    assert "Workspaces  1" in screen_text
+    assert "/tmp/project" in screen_text
+    assert "WORKSPACES" in screen_text
+    assert "1 workspaces" in screen_text
     assert "▌ 1 Portfolio" in screen_text
     assert "Alpha requirement" in screen_text
     assert "3/5" in screen_text
@@ -1470,7 +1471,7 @@ def test_sidebar_keeps_selection_visible_and_orders_by_time_inside_group() -> No
     lines = render.sidebar_lines(data, "ws00", width=40, height=16)
     assert len(lines) <= 16
     rendered = text(lines)
-    assert "Workspaces  14" in rendered
+    assert "14 workspaces" in rendered
     assert "ws00" in rendered
     assert "more" in rendered
     assert rendered.index("ws-newest") < rendered.index("ws00")
@@ -1482,7 +1483,7 @@ def test_sidebar_keeps_selection_visible_and_orders_by_time_inside_group() -> No
         for line in render.sidebar_lines(data, "ws00", width=40)
         if any(span.style == "selected" for span in line)
     ]
-    assert len(selected) == 1
+    assert len(selected) == 2
     assert "ws00" in render.plain_text(selected)
 
 
@@ -1497,7 +1498,7 @@ def test_render_screen_shows_single_active_view_and_footer() -> None:
         project="/tmp/project",
         selected_slug="alpha",
         width=120,
-        height=40,
+        height=50,
         active_area="run",
     )
     screen_text = text(lines)
@@ -1537,7 +1538,7 @@ def test_area_switch_resets_scroll_and_named_commands(tmp_path: Path) -> None:
 
     session.scroll = 5
     assert session.run_command("dashboard") is True
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     assert session.scroll == 0
     top = render.render_screen(
         data,
@@ -1549,8 +1550,9 @@ def test_area_switch_resets_scroll_and_named_commands(tmp_path: Path) -> None:
         active_area=session.active_area,
     )
     top_text = text(top)
-    assert "▌ 1 Portfolio" in top_text
-    assert "g flow" in top_text
+    assert "↑↓ workspace" in top_text
+    assert "Tab focus" in top_text
+    assert "TICKETS" in top_text
 
     assert session.run_command("workspaces") is True
     assert session.active_area == "plan"
@@ -1602,20 +1604,20 @@ def test_state_supports_areas_and_area_keys() -> None:
 def test_session_cycles_areas_and_resets_scroll(tmp_path: Path) -> None:
     data = payload(workspace())
     session = Session(tmp_path / "project", lambda project: data)
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     session.scroll_by(1, 5)
     assert session.scroll == 5
     session.cycle_area(1)
-    assert session.active_area == "run"
+    assert session.active_area == "portfolio"
     assert session.scroll == 0
     session.scroll = 3
     session.cycle_area(3)
-    assert session.active_area == "portfolio"
+    assert session.active_area == "timeline"
     assert session.scroll == 0
     session.cycle_area(-1)
-    assert session.active_area == "timeline"
+    assert session.active_area == "plan"
     session.set_area("unknown")
-    assert session.active_area == "timeline"
+    assert session.active_area == "plan"
     session.set_area("run")
     assert session.active_area == "run"
     session.cycle_area(1)

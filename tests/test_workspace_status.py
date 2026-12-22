@@ -76,6 +76,7 @@ def test_done_workspace_status(tmp_path: Path) -> None:
         {
             "id": "T001",
             "title": "Password login",
+            "scope": "Email and password sign-in.",
             "feature": "F001",
             "status": "pending",
             "blocked_by": [],
@@ -299,11 +300,13 @@ def test_hierarchy_features_tickets_statuses_and_published_issues(tmp_path: Path
     ]
     tickets = {entry["id"]: entry for entry in item["tickets"]}
     assert tickets["T001"]["status"] == "done"
+    assert tickets["T001"]["scope"] == "Email and password sign-in."
     assert tickets["T001"]["acceptance"] == {"checked": 2, "total": 2}
     assert tickets["T001"]["issue"] == 13
     assert tickets["T002"] == {
         "id": "T002",
         "title": "Extra ticket",
+        "scope": "",
         "feature": "F002",
         "status": "in-progress",
         "blocked_by": ["T001"],

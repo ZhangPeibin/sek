@@ -245,6 +245,10 @@ def _validate_hierarchy(item: dict) -> None:
                 ticket.get("implementation") is not None
                 and not isinstance(ticket.get("implementation"), str)
             )
+            or (
+                ticket.get("scope") is not None
+                and not isinstance(ticket.get("scope"), str)
+            )
             or any(
                 ticket.get(key) is not None and not isinstance(ticket.get(key), str)
                 for key in TICKET_TIMING_KEYS

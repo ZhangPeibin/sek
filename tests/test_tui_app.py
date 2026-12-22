@@ -116,8 +116,8 @@ def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        data = read_until(master, b"Workspaces")
-        assert b"Workspaces" in data
+        data = read_until(master, b"WORKSPACES")
+        assert b"WORKSPACES" in data
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -202,10 +202,12 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        initial = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
-        assert "Portfolio · j/k workspace".encode("utf-8") in initial
-        assert b"g flow" in initial
-        # Enter is a no-op on Portfolio, so toggling Flow afterwards returns here.
+        dashboard_footer = "↑↓ workspace".encode("utf-8")
+        initial = read_until(master, b"q quit")
+        assert dashboard_footer in initial
+        assert b"Tab focus" in initial
+        assert b"TICKETS" in initial
+        # Enter is a no-op on Dashboard, so toggling Flow afterwards returns here.
         os.write(master, b"\r")
         drain(master, timeout=0.2)
         os.write(master, b"g")
@@ -216,8 +218,8 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
         os.write(master, b"r")
         drain(master, timeout=0.5)
         os.write(master, b"g")
-        back = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
-        assert "Portfolio · j/k workspace".encode("utf-8") in back
+        back = read_until(master, dashboard_footer)
+        assert dashboard_footer in back
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -231,11 +233,10 @@ def test_pty_g_toggles_flow_from_plan_and_restores(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert "Portfolio · j/k workspace".encode("utf-8") in read_until(
-            master, "Portfolio · j/k workspace".encode("utf-8")
-        )
+        dashboard_footer = "↑↓ workspace".encode("utf-8")
+        assert dashboard_footer in read_until(master, dashboard_footer)
         os.write(master, b"3")
-        plan = read_until(master, b"Stages")
+        plan = read_until(master, "Plan · j/k workspace".encode("utf-8"))
         assert b"Stages" in plan
         drain(master, timeout=0.2)
         os.write(master, b"g")
@@ -260,9 +261,8 @@ def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert "Portfolio · j/k workspace".encode("utf-8") in read_until(
-            master, "Portfolio · j/k workspace".encode("utf-8")
-        )
+        dashboard_footer = "↑↓ workspace".encode("utf-8")
+        assert dashboard_footer in read_until(master, dashboard_footer)
         os.write(master, b"2")
         run = read_until(master, b"h/l lane")
         assert b"h/l lane" in run
@@ -307,11 +307,11 @@ def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path)
     try:
-        initial = read_until(master, b"Second workspace")
-        assert b"Second workspace" in initial
+        initial = read_until(master, "▌ ● second".encode("utf-8"))
+        assert "▌ ● second".encode("utf-8") in initial
         os.write(master, b"j")
-        moved = read_until(master, b"Password login")
-        assert b"Password login" in moved
+        moved = read_until(master, "▌ ● login".encode("utf-8"))
+        assert "▌ ● login".encode("utf-8") in moved
         os.write(master, b"g")
         graph = read_until(master, b"g back")
         assert b"Flow" in graph
@@ -331,7 +331,7 @@ def test_pty_theme_selector_preview_apply_cancel_and_save(tmp_path: Path) -> Non
     config_file = home / ".sek" / "config.toml"
     proc, master = spawn(tmp_path)
     try:
-        assert b"Workspaces" in read_until(master, b"Workspaces")
+        assert b"WORKSPACES" in read_until(master, b"WORKSPACES")
         os.write(master, b":themes\r")
         assert b"Themes" in read_until(master, b"Themes")
         os.write(master, b"q")
@@ -349,7 +349,7 @@ def test_pty_theme_selector_preview_apply_cancel_and_save(tmp_path: Path) -> Non
         drain(master, timeout=0.2)
         os.write(master, b"\r")
         drain(master, timeout=0.5)
-        assert 'theme = "tokyo_night"' in config_file.read_text(encoding="utf-8")
+        assert 'theme = "tokyo_night_day"' in config_file.read_text(encoding="utf-8")
 
         os.write(master, b":theme dracula\r")
         drain(master, timeout=0.5)
@@ -372,8 +372,8 @@ def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path)
     try:
-        output = read_until(master, b"1/1")
-        assert b"1/1" in output
+        output = read_until(master, b"1 / 1 verified")
+        assert b"1 / 1 verified" in output
         os.write(master, b"3")
         plan = read_until(master, b"1/1 verified")
         assert b"1/1 verified" in plan
@@ -416,27 +416,26 @@ def test_pty_auto_refreshes_active_work_and_manual_refresh_when_idle(
     write_state("in-progress", "in-progress")
     proc, master = spawn(tmp_path)
     try:
-        initial = read_until(master, b"T001 in-progress")
-        assert b"T001 in-progress" in initial
-        assert b"0/1" in initial
+        initial = read_until(master, b"Developing")
+        assert b"Developing" in initial
 
         write_state("in-progress", "verifying")
-        elapsed = read_until(master, b"T001 verifying", timeout=6.0)
-        assert b"T001 verifying" in elapsed
+        elapsed = read_until(master, b"Verifying", timeout=6.0)
+        assert b"Verifying" in elapsed
 
         write_state("completed", "verified")
-        completed = read_until(master, b"1/1", timeout=6.0)
-        assert b"1/1" in completed
+        completed = read_until(master, b"Verified", timeout=6.0)
+        assert b"Verified" in completed
         drain(master, timeout=0.5)
 
         write_state("completed", "failed")
         while_idle = drain(master, timeout=2.6)
-        assert b"failed" not in while_idle
+        assert b"Failed" not in while_idle
         assert proc.poll() is None
 
         os.write(master, b"r")
-        manual = read_until(master, b"T001 failed", timeout=4.0)
-        assert b"T001 failed" in manual
+        manual = read_until(master, b"Failed", timeout=4.0)
+        assert b"Failed" in manual
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -485,9 +484,9 @@ def test_pty_timeline_events_filter_and_enter_to_plan(tmp_path: Path) -> None:
     )
     proc, master = spawn(tmp_path)
     try:
-        assert b"Workspaces" in read_until(master, b"Workspaces")
+        assert b"WORKSPACES" in read_until(master, b"WORKSPACES")
         os.write(master, b"4")
-        timeline = read_until(master, b"timeline-detail")
+        timeline = read_until(master, "Timeline · j/k workspace".encode("utf-8"))
         assert "Timeline · j/k workspace".encode("utf-8") in timeline
         assert b"timeline-detail" in timeline
         assert b"abc123" in timeline
@@ -544,6 +543,34 @@ def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
         )
         os.write(master, b":theme catppuccin_mocha\r")
         drain(master)
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
+    workspace_path = build_workspace(tmp_path)
+    original = (workspace_path / "tickets/T001-login.md").read_text(encoding="utf-8")
+    second = original.replace(
+        "# T001: Password login", "# T002: Second ticket", 1
+    ).replace(
+        "Email and password sign-in.", "Second ticket scope.", 1
+    )
+    (workspace_path / "tickets/T002-second.md").write_text(second, encoding="utf-8")
+    proc, master = spawn(tmp_path)
+    try:
+        initial = read_until(master, b"Password login")
+        assert b"TICKETS" in initial
+        assert b"Password login" in initial
+        os.write(master, b"\t")
+        drain(master, timeout=0.3)
+        os.write(master, b"j")
+        moved = read_until(master, b"Second ticket")
+        assert b"Second ticket" in moved
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

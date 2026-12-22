@@ -26,6 +26,7 @@ NEW_THEMES = {
     "rose_pine_dawn": "Rosé Pine Dawn",
     "github_light": "GitHub Light",
     "github_dark": "GitHub Dark",
+    "sek_dark": "SEK Dark",
 }
 LIGHT_THEMES = {
     "tokyo_night_day",
@@ -42,9 +43,9 @@ def _brightness(color: str) -> int:
 
 
 def test_default_theme_reads_environment_and_saved_fallback() -> None:
-    assert theme.default_theme({}) == "tokyo_night_day"
+    assert theme.default_theme({}) == "sek_dark"
     assert theme.default_theme({"SEK_TUI_THEME": "catppuccin_mocha"}) == "catppuccin_mocha"
-    assert theme.default_theme({"SEK_TUI_THEME": "unknown"}) == "tokyo_night_day"
+    assert theme.default_theme({"SEK_TUI_THEME": "unknown"}) == "sek_dark"
     assert theme.default_theme({"SEK_TUI_THEME": "  Linear  "}) == "linear"
     assert theme.default_theme({}, saved="dracula") == "dracula"
     assert theme.default_theme({"SEK_TUI_THEME": "nord"}, saved="dracula") == "nord"
@@ -123,6 +124,7 @@ def test_published_palettes_for_all_themes() -> None:
         "rose_pine_dawn": ("#faf4ed", "#575279", "#286983", "#ea9d34", "#56949f", "#907aa9"),
         "github_light": ("#ffffff", "#1f2328", "#0969da", "#bc4c00", "#1a7f37", "#8250df"),
         "github_dark": ("#0d1117", "#e6edf3", "#58a6ff", "#f0883e", "#3fb950", "#bc8cff"),
+        "sek_dark": ("#111720", "#d4deeb", "#70d5e9", "#e7bd70", "#79d7a3", "#c4a7e7"),
     }
     assert set(expected) == set(theme.theme_names())
     for name, (bg, fg, workspaces, board, timeline, flow) in expected.items():
@@ -157,6 +159,7 @@ def test_app_attrs_are_attribute_only_when_color_is_disabled(monkeypatch) -> Non
     monkeypatch.setenv("NO_COLOR", "1")
     attrs = app._init_attrs("linear")
     assert attrs["selected"] == curses.A_REVERSE | curses.A_BOLD
+    assert attrs["selected_strong"] == curses.A_REVERSE | curses.A_BOLD
     assert attrs["green"] == 0
     assert attrs["area_workspaces"] == curses.A_BOLD
     assert attrs["tab_active"] & curses.A_UNDERLINE
@@ -192,7 +195,15 @@ def test_app_attrs_apply_theme_background_and_foreground(monkeypatch) -> None:
     assert pairs[base_index] == (foreground, background)
     assert attrs["plain"] == base_index
     assert attrs["bold"] == base_index | curses.A_BOLD
-    assert attrs["selected"] == base_index | curses.A_REVERSE | curses.A_BOLD
+    selection_index = len(theme.TOKENS) + 2
+    chosen = theme.resolve("github_light")
+    assert pairs[selection_index] == (
+        theme.color_index(chosen.palette["accent"]),
+        theme.color_index(chosen.selection),
+    )
+    assert attrs["selected"] == selection_index | curses.A_BOLD
+    assert pairs[selection_index + 1] == (foreground, theme.color_index(chosen.selection))
+    assert attrs["selected_strong"] == selection_index + 1 | curses.A_BOLD
     pill_index = theme.TOKENS.index("pill_green") + 1
     pill_fg, pill_bg = pairs[pill_index]
     assert pill_fg == background

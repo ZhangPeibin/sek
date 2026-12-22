@@ -1,0 +1,362 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sek.tui import metrics, render
+from sek.tui.state import Session
+
+NOW = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def stage(stage_id: str, status: str) -> dict:
+    return {"id": stage_id, "status": status}
+
+
+def ticket(
+    ticket_id: str,
+    title: str,
+    *,
+    phase: str | None = None,
+    status: str = "pending",
+    blocked_by: list[str] | None = None,
+    scope: str = "",
+    attempts: int = 0,
+) -> dict:
+    data = {
+        "id": ticket_id,
+        "title": title,
+        "scope": scope,
+        "feature": "F001",
+        "status": status,
+        "blocked_by": list(blocked_by or []),
+        "acceptance": {"checked": 0, "total": 2},
+        "issue": None,
+    }
+    if phase is not None:
+        data["implementation"] = phase
+        data["implementation_attempts"] = attempts
+    return data
+
+
+def workspace(slug: str = "payment-retries", **overrides) -> dict:
+    data = {
+        "slug": slug,
+        "title": "Payment retries",
+        "requirement": "REQ-001",
+        "status": "in-progress",
+        "current_stage": "tickets",
+        "attention": None,
+        "stages": [
+            stage("requirement", "approved"),
+            stage("code-plan", "verified"),
+            stage("specs", "verified"),
+            stage("tickets", "approved"),
+            stage("final-check", "pending"),
+        ],
+        "features": [
+            {
+                "id": "F001",
+                "title": "Retries",
+                "spec_ready": True,
+                "tickets": ["T-021", "T-022", "T-023", "T-020"],
+            }
+        ],
+        "tickets": [
+            ticket(
+                "T-020",
+                "Define retry settings",
+                phase="verified",
+                status="done",
+                scope="Choose retry limits and backoff defaults.",
+            ),
+            ticket(
+                "T-021",
+                "Implement retry policy",
+                phase="in-progress",
+                status="in-progress",
+                blocked_by=["T-020"],
+                scope="Add retry limits and backoff to payment requests.",
+                attempts=1,
+            ),
+            ticket("T-022", "Add retry integration tests", phase="pending"),
+            ticket("T-023", "Verify timeout behavior", phase="verifying"),
+        ],
+        "implementation": {
+            "status": "in-progress",
+            "verified": 6,
+            "total": 9,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+        "published": None,
+        "updated_at": "2026-12-22T11:00:00Z",
+    }
+    data.update(overrides)
+    return data
+
+
+def payload(*workspaces: dict) -> dict:
+    return {
+        "schema": 1,
+        "project": "/tmp/project",
+        "summary": {
+            "workspaces": len(workspaces),
+            "by_status": {"done": 0, "invalid-done": 0, "in-progress": 0, "invalid": 0},
+            "attention": 0,
+            "features": 1,
+            "tickets": sum(len(item.get("tickets") or []) for item in workspaces),
+            "published_issues": 0,
+        },
+        "workspaces": list(workspaces),
+    }
+
+
+def text(lines: list[list[render.Span]]) -> str:
+    return render.plain_text(lines)
+
+
+def test_dashboard_lines_render_workspace_progress_stages_tickets_and_detail() -> None:
+    lines = render.dashboard_lines(
+        payload(workspace()),
+        "payment-retries",
+        selected_ticket="T-021",
+        width=100,
+        now=NOW,
+    )
+    rendered = text(lines)
+    rows = rendered.splitlines()
+    assert rows[0].startswith("◆ payment-retries")
+    assert rows[0].endswith("● in-progress")
+    assert "Progress" in rendered and "67%" in rendered
+    assert "████" in rendered
+    assert "✓ Req" in rendered
+    assert "✓ Spec" in rendered
+    assert "✓ Tickets" in rendered
+    assert "◐ Implement" in rendered
+    assert "○ Verify" in rendered
+    assert "TICKETS" in rendered and "6 / 9 verified" in rendered
+    assert "ID" in rendered and "Title" in rendered and "Status" in rendered
+    assert "Developing" in rendered
+    assert "Pending" in rendered
+    assert "Verifying" in rendered
+    assert "Verified" in rendered
+    assert "T-021  ·  Implement retry policy" in rendered
+    assert "Phase" in rendered and "Development" in rendered
+    assert "Depends on" in rendered and "T-020  ✓ verified" in rendered
+    assert "Scope" in rendered
+    assert "Add retry limits and backoff to payment requests." in rendered
+    assert any(set(row.strip()) == {"─"} for row in rows)
+
+
+def test_dashboard_selected_workspace_and_ticket_use_selection_styles() -> None:
+    data = payload(workspace(), workspace("other", tickets=[]))
+    lines = render.render_screen(
+        data,
+        project="/tmp/project",
+        selected_slug="payment-retries",
+        selected_ticket="T-021",
+        active_area="dashboard",
+        width=140,
+        height=45,
+        loaded_at=NOW,
+        now=NOW,
+    )
+    spans = [span for line in lines for span in line]
+    assert any(span.style == "selected" and "payment-retries" in span.text for span in spans)
+    assert any(span.style == "selected_strong" and "Implement retry policy" in span.text for span in spans)
+    rendered = text(lines)
+    assert "1 Portfolio" not in rendered
+    assert "2 Run" not in rendered
+    for hint in ("↑↓ workspace", "Tab focus", "j/k ticket", "? help", "q quit"):
+        assert hint in rendered
+    assert "● live   updated 0s ago" in rendered
+    assert "WORKSPACES" in rendered
+    assert "NEEDS ATTENTION" not in rendered or "payment-retries" in rendered
+
+
+def test_dashboard_ticket_detail_fallbacks_and_empty_tickets() -> None:
+    ws = workspace(
+        tickets=[
+            ticket("T001", "No scope ticket", phase="pending"),
+            ticket("T002", "Missing blocker", phase="pending", blocked_by=["T999"]),
+        ],
+        implementation=None,
+    )
+    rendered = text(
+        render.dashboard_lines(
+            payload(ws), ws["slug"], selected_ticket="T001", width=90, now=NOW
+        )
+    )
+    assert "T001  ·  No scope ticket" in rendered
+    assert "Depends on" in rendered
+    assert "—" in rendered
+    assert "Scope" in rendered
+    assert "0 / 2 done" in rendered
+    rendered_missing = text(
+        render.dashboard_lines(
+            payload(ws), ws["slug"], selected_ticket="T002", width=90, now=NOW
+        )
+    )
+    assert "T999  missing" in rendered_missing
+
+    empty = workspace("empty", tickets=[], implementation=None)
+    empty_rendered = text(
+        render.dashboard_lines(payload(empty), "empty", width=90, now=NOW)
+    )
+    assert "0 / 0 done" in empty_rendered
+    assert "(no tickets)" in empty_rendered
+    assert "Phase" not in empty_rendered
+
+
+def test_dashboard_scope_wraps_and_narrow_widths_stay_bounded() -> None:
+    long_scope = " ".join(["retry policy"] * 30)
+    ws = workspace(tickets=[ticket("T001", "Long scope", phase="in-progress", scope=long_scope)])
+    lines = render.dashboard_lines(payload(ws), ws["slug"], width=60, now=NOW)
+    for line in lines:
+        assert render.display_width(render.plain_text([line])) <= 60
+    rendered = text(lines)
+    assert "Scope" in rendered
+    assert "retry policy" in rendered
+
+    for width in range(1, 50):
+        for line in render.dashboard_lines(payload(ws), ws["slug"], width=width, now=NOW):
+            assert render.display_width(render.plain_text([line])) <= width
+
+
+def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
+    awaiting = workspace(
+        "awaiting",
+        status="done",
+        implementation={
+            "status": "completed",
+            "verified": 2,
+            "total": 2,
+            "problems": [],
+            "awaiting_confirmation": True,
+        },
+    )
+    rendered = text(
+        render.dashboard_lines(payload(awaiting), "awaiting", width=90, now=NOW)
+    )
+    assert "✓ Req" in rendered
+    assert "✓ Implement" in rendered
+    assert "◐ Verify" in rendered
+    assert "2 / 2 verified" in rendered
+
+    failed = workspace(
+        "failed",
+        implementation={
+            "status": "failed",
+            "verified": 0,
+            "total": 2,
+            "problems": [],
+            "awaiting_confirmation": False,
+        },
+    )
+    failed_text = text(
+        render.dashboard_lines(payload(failed), "failed", width=90, now=NOW)
+    )
+    assert "! Implement" in failed_text
+    assert "○ Verify" in failed_text
+
+
+def test_session_dashboard_focus_ticket_selection_and_refresh_clamping(
+    tmp_path: Path,
+) -> None:
+    alpha = workspace(
+        "alpha",
+        tickets=[
+            ticket("T001", "Alpha one", phase="pending"),
+            ticket("T002", "Alpha two", phase="pending"),
+        ],
+        updated_at="2026-12-22T11:00:00Z",
+    )
+    beta = workspace(
+        "beta",
+        tickets=[ticket("T003", "Beta one", phase="pending")],
+        updated_at="2026-12-22T10:00:00Z",
+    )
+    holder = {"data": payload(alpha, beta)}
+    session = Session(tmp_path / "project", lambda project: holder["data"])
+    assert session.active_area == "dashboard"
+    assert session.focus == "workspace"
+    assert session.selected_slug == "alpha"
+    assert session.selected_ticket_id == "T001"
+
+    session.move_vertical(1)
+    assert session.selected_ticket_id == "T003"
+    session.move_vertical(-1)
+    assert session.selected_ticket_id == "T001"
+
+    session.toggle_focus()
+    assert session.focus == "tickets"
+    session.move_vertical(1)
+    assert session.selected_ticket_id == "T002"
+    session.move_vertical(1)
+    assert session.selected_ticket_id == "T002"
+    session.move_vertical(-5)
+    assert session.selected_ticket_id == "T001"
+    session.toggle_focus()
+    assert session.focus == "workspace"
+
+    session.move_vertical(1)
+    assert session.selected_slug == "beta"
+    assert session.selected_ticket_id == "T003"
+
+    holder["data"] = payload(
+        alpha,
+        workspace(
+            "beta",
+            tickets=[ticket("T004", "Beta two", phase="pending")],
+            updated_at="2026-12-22T10:00:00Z",
+        ),
+    )
+    assert session.refresh(now=NOW) is True
+    assert session.selected_slug == "beta"
+    assert session.selected_ticket_id == "T004"
+
+    session.set_area("run")
+    assert session.focus == "workspace"
+    session.toggle_focus()
+    assert session.focus == "workspace"
+    session.set_area("dashboard")
+    assert session.active_area == "dashboard"
+    assert session.run_command("dashboard") is True
+    assert session.active_area == "dashboard"
+
+
+def test_dashboard_footer_highlights_active_focus() -> None:
+    workspace_focus = render.footer_line("dashboard", focus="workspace")
+    ticket_focus = render.footer_line("dashboard", focus="tickets")
+    assert any(
+        span.text == "↑↓ workspace" and span.style == "accent"
+        for span in workspace_focus
+    )
+    assert any(
+        span.text == "j/k ticket" and span.style == "muted"
+        for span in workspace_focus
+    )
+    assert any(
+        span.text == "j/k ticket" and span.style == "accent"
+        for span in ticket_focus
+    )
+    assert any(
+        span.text == "↑↓ workspace" and span.style == "muted"
+        for span in ticket_focus
+    )
+
+
+def test_dashboard_ticket_status_labels_and_percent_helpers() -> None:
+    ws = workspace()
+    by_id = {item["id"]: item for item in ws["tickets"]}
+    assert metrics.ticket_status_label(by_id["T-021"], ws) == "Developing"
+    assert metrics.ticket_status_label(by_id["T-023"], ws) == "Verifying"
+    assert metrics.ticket_status_label(by_id["T-020"], ws) == "Verified"
+    assert metrics.ticket_status_label(by_id["T-022"], ws) == "Pending"
+    assert metrics.ticket_phase_title(by_id["T-021"], ws) == "Development"
+    assert metrics.display_percent(ws) == 67
+
+    planning = workspace("planning", implementation=None)
+    assert metrics.display_percent(planning) == 80
+    assert metrics.ticket_status_label(planning["tickets"][0], planning) == "Done"
