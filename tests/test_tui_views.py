@@ -108,8 +108,54 @@ def execution_entry(ticket_id: str, phase: str, **overrides) -> dict:
     return data
 
 
+def implementation(verified: int, total: int) -> dict:
+    return {
+        "status": "in-progress",
+        "verified": verified,
+        "total": total,
+        "problems": [],
+        "awaiting_confirmation": False,
+    }
+
+
+def execution(**overrides) -> dict:
+    data = {
+        "started_at": "2026-12-22T11:00:00Z",
+        "developing": [],
+        "verifying": [],
+        "retrying": [],
+        "ready": [],
+        "next": None,
+        "failed": [],
+        "blocked": [],
+        "awaiting_confirmation": False,
+        "recent_events": [],
+        "events": [],
+    }
+    data.update(overrides)
+    return data
+
+
 def timeline_event(event_type: str, timestamp: str, **overrides) -> dict:
     data = {"type": event_type, "timestamp": timestamp}
+    data.update(overrides)
+    return data
+
+
+def implementation_ticket(
+    ticket_id: str,
+    phase: str,
+    *,
+    title: str = "",
+    status: str = "pending",
+    **overrides,
+) -> dict:
+    data = ticket(
+        ticket_id,
+        status=status,
+        title=title or f"Ticket {ticket_id}",
+    )
+    data["implementation"] = phase
     data.update(overrides)
     return data
 
@@ -499,6 +545,211 @@ def test_run_cards_show_timing_attempts_commit_and_legacy_omits_timing() -> None
     assert "elapsed" not in malformed_segments["In Progress"]
     assert "start " not in malformed_segments["In Progress"]
     assert "T001" in malformed_segments["In Progress"]
+
+
+def test_run_cards_show_timing_for_finished_and_active_tickets() -> None:
+    ws = workspace(
+        "timing",
+        title="Timing requirement",
+        implementation=implementation(verified=1, total=7),
+        features=[],
+        tickets=[
+            implementation_ticket(
+                "T001",
+                "verified",
+                status="done",
+                title="Verified timed",
+                implementation_started_at="2026-12-22T09:00:00Z",
+                implementation_finished_at="2026-12-22T09:45:00Z",
+            ),
+            implementation_ticket("T002", "failed", title="Failed timed"),
+            implementation_ticket(
+                "T003", "in-progress", title="Developing timed"
+            ),
+            implementation_ticket("T004", "verifying", title="Verifying timed"),
+            implementation_ticket("T005", "pending", title="Retry timed"),
+            implementation_ticket("T006", "blocked", title="Blocked timed"),
+            implementation_ticket("T007", "pending", title="Ready timed"),
+        ],
+        execution=execution(
+            developing=[
+                execution_entry(
+                    "T003",
+                    "in-progress",
+                    started_at="2026-12-22T11:30:00Z",
+                    finished_at="2026-12-22T11:35:00Z",
+                )
+            ],
+            verifying=[
+                execution_entry(
+                    "T004",
+                    "verifying",
+                    started_at="2026-12-22T08:00:00Z",
+                    verification_started_at="2026-12-22T11:50:00Z",
+                    finished_at="2026-12-22T11:55:00Z",
+                )
+            ],
+            retrying=[execution_entry("T005", "pending", attempts=1)],
+            failed=[
+                execution_entry(
+                    "T002",
+                    "failed",
+                    attempts=1,
+                    started_at="2026-12-22T10:00:00Z",
+                    finished_at="2026-12-22T10:30:00Z",
+                )
+            ],
+            blocked=[execution_entry("T006", "blocked", attempts=1)],
+            ready=["T007"],
+            next="T007",
+        ),
+    )
+    lines = render.run_lines(payload(ws), "timing", width=100, now=NOW)
+    segments = lane_text_segments(
+        lines,
+        [
+            "In Progress",
+            "Verifying",
+            "Ready",
+            "Failed / Retry",
+            "Blocked",
+            "Verified",
+        ],
+    )
+    active = segments["In Progress"]
+    assert "start 11:30" in active
+    assert "elapsed 30m" in active
+    assert "5m" not in active
+
+    verifying = segments["Verifying"]
+    assert "start 11:50" in verifying
+    assert "elapsed 10m" in verifying
+    assert "4h" not in verifying
+
+    failed = segments["Failed / Retry"]
+    assert "T002" in failed and "T005" in failed
+    assert "start 10:00" in failed
+    assert "elapsed 30m" in failed
+    assert "2h" not in failed
+    assert failed.count("start ") == 1
+    assert failed.count("elapsed ") == 1
+
+    verified = segments["Verified"]
+    assert "T001" in verified
+    assert "start 09:00" in verified
+    assert "elapsed 45m" in verified
+    assert "3h" not in verified
+    assert verified.count("start ") == 1
+    assert verified.count("elapsed ") == 1
+
+    for label in ("Ready", "Blocked"):
+        assert "start " not in segments[label]
+        assert "elapsed" not in segments[label]
+
+
+def test_run_retry_card_omits_timing_even_when_recorded() -> None:
+    ws = workspace(
+        "retry-timing",
+        title="Retry timing requirement",
+        implementation=implementation(verified=0, total=1),
+        features=[],
+        tickets=[
+            implementation_ticket(
+                "T001",
+                "pending",
+                title="Retry ticket",
+                implementation_started_at="2026-12-22T09:00:00Z",
+                implementation_verification_started_at="2026-12-22T09:10:00Z",
+                implementation_finished_at="2026-12-22T09:45:00Z",
+            )
+        ],
+        execution=execution(
+            retrying=[
+                execution_entry(
+                    "T001",
+                    "pending",
+                    attempts=2,
+                    started_at="2026-12-22T09:00:00Z",
+                    verification_started_at="2026-12-22T09:10:00Z",
+                    finished_at="2026-12-22T09:45:00Z",
+                )
+            ]
+        ),
+    )
+    rendered = render.plain_text(
+        render.run_lines(payload(ws), "retry-timing", width=100, now=NOW)
+    )
+    assert "T001" in rendered
+    assert "retry" in rendered
+    assert "start " not in rendered
+    assert "elapsed" not in rendered
+
+
+def test_run_cards_treat_malformed_timing_as_absent() -> None:
+    ws = workspace(
+        "bad-times",
+        title="Malformed timing requirement",
+        implementation=implementation(verified=1, total=3),
+        features=[],
+        tickets=[
+            implementation_ticket(
+                "T001",
+                "verified",
+                status="done",
+                title="Verified bad finish",
+                implementation_started_at="2026-12-22T09:00:00Z",
+                implementation_finished_at="not-a-time",
+            ),
+            implementation_ticket(
+                "T002",
+                "failed",
+                title="Failed bad time",
+                implementation_started_at="not-a-time",
+                implementation_finished_at="2026-12-22T10:30:00Z",
+            ),
+            implementation_ticket(
+                "T003", "verifying", title="Verifying bad time"
+            ),
+        ],
+        execution=execution(
+            verifying=[
+                execution_entry(
+                    "T003",
+                    "verifying",
+                    verification_started_at="not-a-time",
+                )
+            ],
+            failed=[
+                execution_entry(
+                    "T002",
+                    "failed",
+                    started_at="not-a-time",
+                    finished_at="2026-12-22T10:30:00Z",
+                )
+            ],
+        ),
+    )
+    lines = render.run_lines(payload(ws), "bad-times", width=100, now=NOW)
+    segments = lane_text_segments(
+        lines,
+        [
+            "In Progress",
+            "Verifying",
+            "Ready",
+            "Failed / Retry",
+            "Blocked",
+            "Verified",
+        ],
+    )
+    assert "T001" in segments["Verified"]
+    assert "start 09:00" in segments["Verified"]
+    assert "elapsed" not in segments["Verified"]
+    assert "T002" in segments["Failed / Retry"]
+    assert "start " not in segments["Failed / Retry"]
+    assert "elapsed" not in segments["Failed / Retry"]
+    assert "T003" in segments["Verifying"]
+    assert "start " not in segments["Verifying"]
+    assert "elapsed" not in segments["Verifying"]
 
 
 def test_run_empty_narrow_and_missing_workspace() -> None:

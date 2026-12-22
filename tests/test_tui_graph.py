@@ -532,6 +532,11 @@ def test_graph_lines_execution_roles_wide_and_narrow() -> None:
             " verified ",
         ):
             assert phase in text
+        assert any(
+            span.text == " verifying " and span.style == "pill_blue"
+            for line in lines
+            for span in line
+        )
         for expected in ("T001", "T009", "commit abcdef12", "commit deadbeef"):
             assert expected in text
         if width == 50:

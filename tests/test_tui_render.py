@@ -140,6 +140,7 @@ def screen(data: dict | None = None, **kwargs) -> str:
         ("approved", "green"),
         ("verified", "green"),
         ("in-progress", "blue"),
+        ("verifying", "blue"),
         ("awaiting-approval", "yellow"),
         ("needs-attention", "red"),
         ("invalid", "red"),

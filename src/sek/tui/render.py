@@ -28,6 +28,7 @@ STATUS_STYLES = {
     "verified": "green",
     "completed": "green",
     "in-progress": "blue",
+    "verifying": "blue",
     "awaiting-approval": "yellow",
     "awaiting-confirmation": "yellow",
     "needs-attention": "red",
@@ -46,6 +47,7 @@ PILL_STYLES = {
     "verified": "pill_green",
     "completed": "pill_green",
     "in-progress": "pill_blue",
+    "verifying": "pill_blue",
     "awaiting-approval": "pill_yellow",
     "awaiting-confirmation": "pill_yellow",
     "needs-attention": "pill_red",
@@ -606,15 +608,39 @@ def _phase_activity(
     return None
 
 
+def _retrying_tickets(workspace: dict) -> list[tuple[str, int | None]]:
+    tickets: list[tuple[str, int | None]] = []
+    for entry in metrics.execution_tickets(workspace, "retrying"):
+        raw_id = entry.get("id")
+        if not isinstance(raw_id, str) or not raw_id.strip():
+            continue
+        attempts = entry.get("attempts")
+        if (
+            isinstance(attempts, int)
+            and not isinstance(attempts, bool)
+            and attempts >= 0
+        ):
+            attempt_count: int | None = attempts
+        else:
+            attempt_count = None
+        tickets.append((sanitize(raw_id.strip()), attempt_count))
+    return tickets
+
+
 def _execution_activity(
     workspace: dict, now: object = None
 ) -> list[Span] | None:
     stale = metrics.stale_ticket_ids(workspace, now)
     if stale:
         return [Span(f"{sanitize(stale[0])} stale", "red")]
+    for key, phase in (("failed", "failed"), ("blocked", "blocked")):
+        activity = _phase_activity(workspace, key, phase)
+        if activity:
+            return activity
+    retrying = _retrying_tickets(workspace)
+    if retrying:
+        return [Span(f"{retrying[0][0]} retry", "yellow")]
     for key, phase in (
-        ("failed", "failed"),
-        ("blocked", "blocked"),
         ("verifying", "verifying"),
         ("developing", "in-progress"),
     ):
@@ -1488,21 +1514,19 @@ def _portfolio_current_spans(workspace: dict, now: object) -> list[Span] | None:
     )
     record = _ticket_record(workspace, str(entry.get("id") or "")) or {}
     if key == "verifying":
-        stamp = (
-            entry.get("verification_started_at")
-            or record.get("implementation_verification_started_at")
-            or entry.get("started_at")
-            or record.get("implementation_started_at")
-            or entry.get("updated_at")
-            or record.get("implementation_updated_at")
+        candidates = (
+            entry.get("verification_started_at"),
+            record.get("implementation_verification_started_at"),
         )
     else:
-        stamp = (
-            entry.get("started_at")
-            or record.get("implementation_started_at")
-            or entry.get("updated_at")
-            or record.get("implementation_updated_at")
+        candidates = (
+            entry.get("started_at"),
+            record.get("implementation_started_at"),
         )
+    stamp = next(
+        (value for value in candidates if _parse_time(value) is not None),
+        None,
+    )
     elapsed = format_elapsed(stamp, now)
     return [
         Span(ticket_id, "bold"),
@@ -1513,13 +1537,29 @@ def _portfolio_current_spans(workspace: dict, now: object) -> list[Span] | None:
     ]
 
 
+def _retrying_attention(workspace: dict) -> tuple[str, str] | None:
+    tickets = _retrying_tickets(workspace)
+    if not tickets:
+        return None
+    labels = [
+        f"{ticket_id} (attempts {attempts})" if attempts is not None else ticket_id
+        for ticket_id, attempts in tickets
+    ]
+    return f"retry {', '.join(labels)}", "yellow"
+
+
 def _attention_info(workspace: dict) -> tuple[str, str] | None:
     attention = workspace.get("attention")
     if isinstance(attention, dict):
         kind = sanitize(attention.get("kind") or "attention")
         message = sanitize(attention.get("message") or "")
         style = "yellow" if attention.get("kind") == "approval" else "red"
-        return (message or kind), style
+        text = message or kind
+        retrying = _retrying_attention(workspace)
+        if retrying is not None:
+            text = f"{text}; {retrying[0]}"
+        return text, style
+    retrying = _retrying_attention(workspace)
     if metrics.uses_implementation(workspace):
         implementation = workspace.get("implementation")
         if isinstance(implementation, dict):
@@ -1550,9 +1590,12 @@ def _attention_info(workspace: dict) -> tuple[str, str] | None:
                 ticket_id = sanitize(ticket.get("id") or "")
                 if ticket_id:
                     return f"{ticket_id} {phase}", ("red" if phase == "failed" else "yellow")
+        if retrying is not None:
+            return retrying
         if metrics.awaiting_confirmation(workspace):
             return "awaiting confirmation", "yellow"
-    return None
+        return None
+    return retrying
 
 
 def _portfolio_row_wide(
@@ -1626,6 +1669,29 @@ def _portfolio_row_wide(
         age_spans.extend([Span(" ", "plain"), Span("stale", "red")])
     row.extend(clip_spans(age_spans, PORTFOLIO_AGE_COL))
     return _selected(row, selected, width)
+
+
+def _portfolio_wide_attention_detail(
+    workspace: dict, selected: bool, width: int
+) -> list[list[Span]]:
+    attention = workspace.get("attention")
+    if not isinstance(attention, dict):
+        return []
+    if _retrying_attention(workspace) is None:
+        return []
+    info = _attention_info(workspace)
+    if info is None:
+        return []
+    text, style = info
+    wrapped = wrap_display(text, max(1, width - 2), max_lines=2)
+    return [
+        _selected(
+            [Span("! " if index == 0 else "  ", style), Span(part, style)],
+            selected,
+            width,
+        )
+        for index, part in enumerate(wrapped)
+    ]
 
 
 def _portfolio_row_narrow(
@@ -1769,6 +1835,9 @@ def portfolio_lines(
             if wide:
                 lines.append(
                     _portfolio_row_wide(workspace, selected, width, moment)
+                )
+                lines.extend(
+                    _portfolio_wide_attention_detail(workspace, selected, width)
                 )
             else:
                 lines.extend(
@@ -2437,13 +2506,28 @@ def _run_card_lines(
                 content.append([Span(line, "yellow")])
     for line in wrap_display(title, max(1, col_w), max_lines=2):
         content.append([Span(line)])
-    if lane in ("in-progress", "verifying"):
-        key = "started_at" if lane == "in-progress" else "verification_started_at"
-        raw = card.get(key)
-        started = _parse_time(raw)
-        if started is not None:
-            content.append([Span(f"start {started:%H:%M}", "muted")])
-            content.append([Span(f"elapsed {format_elapsed(raw, now)}", "muted")])
+    if role != "retry":
+        if lane in ("in-progress", "verifying"):
+            key = "started_at" if lane == "in-progress" else "verification_started_at"
+            raw = card.get(key)
+            started = _parse_time(raw)
+            if started is not None:
+                content.append([Span(f"start {started:%H:%M}", "muted")])
+                content.append([Span(f"elapsed {format_elapsed(started, now)}", "muted")])
+        elif lane in ("verified", "failed"):
+            started = _parse_time(card.get("started_at"))
+            if started is not None:
+                content.append([Span(f"start {started:%H:%M}", "muted")])
+                finished = _parse_time(card.get("finished_at"))
+                if finished is not None:
+                    content.append(
+                        [
+                            Span(
+                                f"elapsed {format_elapsed(started, finished)}",
+                                "muted",
+                            )
+                        ]
+                    )
     if _is_int(attempts) and attempts > 0:
         content.append([Span(f"attempts {attempts}", "muted")])
     if isinstance(commit, str) and commit:

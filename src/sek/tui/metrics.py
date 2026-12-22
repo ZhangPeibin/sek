@@ -175,6 +175,13 @@ def has_failed_or_blocked_work(workspace: dict) -> bool:
     )
 
 
+def has_retrying_work(workspace: dict) -> bool:
+    return any(
+        isinstance(entry.get("id"), str) and bool(entry["id"].strip())
+        for entry in execution_tickets(workspace, "retrying")
+    )
+
+
 def execution_counts(data: dict) -> dict[str, int]:
     counts = {"developing": 0, "verifying": 0, "failed": 0, "blocked": 0, "retrying": 0}
     workspaces = data.get("workspaces") if isinstance(data, dict) else None
@@ -292,6 +299,8 @@ def workspace_group(workspace: dict, now: object = None) -> str:
         return "Needs attention"
     if now is not None and workspace_stale(workspace, now):
         return "Needs attention"
+    if has_retrying_work(workspace):
+        return "Needs attention"
     if uses_implementation(workspace):
         implementation = workspace.get("implementation")
         assert isinstance(implementation, dict)
@@ -373,6 +382,14 @@ def _int_value(value: object) -> int | None:
 def _text_value(value: object) -> str | None:
     if isinstance(value, str) and value.strip():
         return value
+    return None
+
+
+def _timestamp_value(*values: object) -> str | None:
+    for value in values:
+        text = _text_value(value)
+        if text is not None and parse_time(text) is not None:
+            return text
     return None
 
 
@@ -506,12 +523,18 @@ def run_lanes(workspace: dict) -> list[tuple[str, str, list[dict]]]:
             "role": role,
             "attempts": attempts,
             "commit": _card_commit(entry, ticket),
-            "started_at": _text_value(entry.get("started_at"))
-            or _text_value(ticket.get("implementation_started_at")),
-            "verification_started_at": _text_value(
-                entry.get("verification_started_at")
-            )
-            or _text_value(ticket.get("implementation_verification_started_at")),
+            "started_at": _timestamp_value(
+                entry.get("started_at"),
+                ticket.get("implementation_started_at"),
+            ),
+            "verification_started_at": _timestamp_value(
+                entry.get("verification_started_at"),
+                ticket.get("implementation_verification_started_at"),
+            ),
+            "finished_at": _timestamp_value(
+                entry.get("finished_at"),
+                ticket.get("implementation_finished_at"),
+            ),
             "blocked_by": blockers,
             "waiting_on": [],
         }

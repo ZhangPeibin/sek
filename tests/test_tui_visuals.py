@@ -49,6 +49,7 @@ def test_section_rule_and_pill_styles() -> None:
     assert text.startswith("Features ─")
     assert render.display_width(text) == 20
     assert render.status_pill_style("done") == "pill_green"
+    assert render.status_pill_style("verifying") == "pill_blue"
     assert render.status_pill_style("needs-attention") == "pill_red"
     assert render.status_pill_style("unknown") == "pill_gray"
     assert render.plain_text([render.pill_spans("done", "done")]) == " done "

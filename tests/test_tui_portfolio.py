@@ -373,6 +373,252 @@ def test_portfolio_and_sidebar_use_ticket_phases_without_execution_summary() -> 
     assert "0/2" in sidebar
 
 
+def test_retrying_workspace_attention_grouping_and_sidebar_activity() -> None:
+    retrying = workspace(
+        "retrying",
+        title="Retrying requirement",
+        implementation=implementation(verified=0, total=2),
+        tickets=[
+            ticket(
+                "T003",
+                status="pending",
+                phase="pending",
+                implementation_attempts=1,
+            ),
+            ticket("T004", status="pending", phase="pending"),
+        ],
+        execution=execution(
+            retrying=[entry("T003", "pending", attempts=1)],
+            ready=["T004"],
+            next="T004",
+        ),
+        updated_at="2026-12-22T11:00:00Z",
+    )
+    healthy = workspace(
+        "healthy",
+        title="Healthy requirement",
+        implementation=implementation(verified=1, total=2),
+        tickets=[
+            ticket("T001", status="done", phase="verified"),
+            ticket("T002", status="pending", phase="pending"),
+        ],
+        execution=execution(ready=["T002"], next="T002"),
+        updated_at="2026-12-22T11:30:00Z",
+    )
+    data = payload(retrying, healthy)
+
+    assert metrics.workspace_group(retrying, NOW) == "Needs attention"
+    assert [item["slug"] for item in metrics.sidebar_workspaces(data, NOW)] == [
+        "retrying",
+        "healthy",
+    ]
+
+    wide = render.portfolio_lines(data, "retrying", width=160, now=NOW)
+    assert "retry T003" in row_text(wide, "retrying")
+    narrow = render.portfolio_lines(data, "retrying", width=80, now=NOW)
+    assert "retry T003 (attempts 1)" in row_text(narrow, "retrying")
+
+    sidebar = render.plain_text(
+        render.sidebar_lines(data, "retrying", width=44, now=NOW)
+    )
+    assert "Needs attention" in sidebar
+    retrying_line = next(
+        line for line in sidebar.splitlines() if "● retrying" in line
+    )
+    assert "T003 retry" in retrying_line
+    assert "0/2" in retrying_line
+    assert sidebar.index("retrying") < sidebar.index("healthy")
+
+    malformed = workspace(
+        "malformed",
+        implementation=implementation(verified=0, total=1),
+        execution=execution(
+            retrying=[{"id": 42, "attempts": "bad"}, "not-an-entry"]
+        ),
+    )
+    legacy = workspace(
+        "legacy",
+        implementation=implementation(verified=0, total=1),
+    )
+    assert metrics.workspace_group(malformed, NOW) == "In progress"
+    assert metrics.workspace_group(legacy, NOW) == "In progress"
+    malformed_data = payload(malformed, legacy)
+    portfolio = render.plain_text(
+        render.portfolio_lines(malformed_data, "malformed", width=160, now=NOW)
+    )
+    sidebar_text = render.plain_text(
+        render.sidebar_lines(malformed_data, "malformed", width=44, now=NOW)
+    )
+    assert "retry" not in portfolio.lower()
+    assert "retry" not in sidebar_text.lower()
+
+
+def test_retrying_workspace_with_existing_attention_shows_both() -> None:
+    combined = workspace(
+        "combined",
+        title="Combined requirement",
+        attention={
+            "kind": "approval",
+            "stage": "tickets",
+            "message": "Plan is ready for approval",
+        },
+        tickets=[
+            ticket(
+                "T003",
+                status="pending",
+                phase="pending",
+                implementation_attempts=1,
+            )
+        ],
+        execution=execution(retrying=[entry("T003", "pending", attempts=1)]),
+    )
+    malformed = workspace(
+        "malformed-attention",
+        title="Malformed attention requirement",
+        attention={"kind": 42, "message": ["bad", "message"]},
+        execution=execution(
+            retrying=[{"id": "T005", "attempts": "bad"}],
+        ),
+    )
+    combined_data = payload(combined)
+    narrow = row_text(
+        render.portfolio_lines(combined_data, "combined", width=80, now=NOW),
+        "combined",
+    )
+    assert "Plan is ready for approval" in narrow
+    assert "retry T003 (attempts 1)" in narrow
+
+    for width in (120, 160):
+        wide_lines = render.portfolio_lines(
+            combined_data, "combined", width=width, now=NOW
+        )
+        wide_text = render.plain_text(wide_lines)
+        if width == 160:
+            wide = row_text(wide_lines, "combined")
+            assert "Plan is ready for approval" in wide
+            assert "retry T003" in wide
+            assert "attempts 1" in wide
+        else:
+            assert "Plan is ready for approval" in wide_text
+            assert "retry T003" in wide_text
+            assert "attempts 1" in wide_text
+        assert all(
+            render.display_width(line) <= width
+            for line in wide_text.splitlines()
+        )
+        screen = render.render_screen(
+            combined_data,
+            project="/tmp/project",
+            selected_slug="combined",
+            width=width,
+            height=30,
+            now=NOW,
+        )
+        assert len(screen) == 30
+        assert all(
+            render.display_width("".join(span.text for span in line)) == width
+            for line in screen
+        )
+
+    malformed_data = payload(malformed)
+    malformed_narrow = row_text(
+        render.portfolio_lines(
+            malformed_data, "malformed-attention", width=80, now=NOW
+        ),
+        "malformed-attention",
+    )
+    assert "retry T005" in malformed_narrow
+
+    malformed_wide_lines = render.portfolio_lines(
+        malformed_data, "malformed-attention", width=160, now=NOW
+    )
+    malformed_wide = row_text(malformed_wide_lines, "malformed-attention")
+    assert "retry T005" in malformed_wide
+    assert "['bad', 'message']" in malformed_wide
+    assert all(
+        render.display_width(line) <= 160
+        for line in render.plain_text(malformed_wide_lines).splitlines()
+    )
+    detail_lines = [
+        line
+        for line in malformed_wide_lines
+        if "retry T005" in "".join(span.text for span in line)
+    ]
+    assert detail_lines
+    assert all(
+        span.style == "selected"
+        for line in detail_lines
+        for span in line
+        if span.text.strip()
+    )
+
+
+def test_portfolio_elapsed_ignores_updated_at_and_matches_run_no_invention() -> None:
+    started = "2026-12-22T11:30:00Z"
+    updated = "2026-12-22T11:50:00Z"
+    verifying = workspace(
+        "verifying-only",
+        title="Verifying only",
+        implementation=implementation(verified=0, total=1),
+        tickets=[
+            ticket(
+                "T001",
+                status="in-progress",
+                phase="verifying",
+                implementation_started_at=started,
+                implementation_updated_at=updated,
+            )
+        ],
+        execution=execution(
+            verifying=[
+                entry(
+                    "T001",
+                    "verifying",
+                    started_at=started,
+                    updated_at=updated,
+                )
+            ]
+        ),
+    )
+    developing = workspace(
+        "developing-only",
+        title="Developing only",
+        implementation=implementation(verified=0, total=1),
+        tickets=[
+            ticket(
+                "T002",
+                status="in-progress",
+                phase="in-progress",
+                implementation_updated_at=updated,
+            )
+        ],
+        execution=execution(
+            developing=[entry("T002", "in-progress", updated_at=updated)]
+        ),
+    )
+    data = payload(verifying, developing)
+    lines = render.portfolio_lines(data, "verifying-only", width=160, now=NOW)
+    verifying_row = row_text(lines, "verifying-only")
+    assert "T001 verifying unknown" in verifying_row
+    for invented in ("T001 verifying 30m", "T001 verifying 10m"):
+        assert invented not in verifying_row
+    developing_row = row_text(lines, "developing-only")
+    assert "T002 in-progress unknown" in developing_row
+    for invented in ("T002 in-progress 10m", "T002 in-progress 30m"):
+        assert invented not in developing_row
+
+    for slug, ticket_id in (
+        ("verifying-only", "T001"),
+        ("developing-only", "T002"),
+    ):
+        run_text = render.plain_text(
+            render.run_lines(data, slug, width=100, now=NOW)
+        )
+        assert ticket_id in run_text
+        assert "start " not in run_text
+        assert "elapsed" not in run_text
+
+
 def test_portfolio_marks_selected_workspace_rows() -> None:
     data = payload(*mixed_workspaces())
     lines = render.portfolio_lines(data, "failed", width=140, now=NOW)
