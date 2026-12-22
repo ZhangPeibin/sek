@@ -19,6 +19,7 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ### Added
 
+- `tools/release.sh`: one-command release flow that bumps `pyproject.toml`, `src/sek/__init__.py`, and `CHANGELOG.md`, runs tests, opens and merges a release PR, and pushes the `vX.Y.Z` tag; supports `--dry-run`, `--no-merge`, and `--skip-tests`.
 - `release` workflow and release upgrades: pushing a `vX.Y.Z` tag checks that the tag matches `__version__`, runs the test suite, builds the wheel and sdist, and creates a GitHub Release; `install.sh` accepts `SEK_VERSION` to install a pinned release.
 - Terminal planning tracker: use implementation phases for the feature completion flow, including verified progress, failed and blocked states, per-ticket commit and attempt details, awaiting-confirmation status, and implementation-phase columns in the board and flow views. `workspace_status.py` exposes per-ticket implementation commit, attempts, note, and `awaiting_confirmation`.
 - `skills/quick-change/`: recognize approved `.sek/planning/` workspaces and recommend `make-it` for them instead of running them under Quick Change, while continuing to escalate larger unplanned work to Task Definition.
