@@ -2925,7 +2925,7 @@ def _flow_stage_lines(
     width = max(1, int(width))
     glyph, style = stage_glyph(status)
     label = f"{glyph} {title.upper()}"
-    label_width = 16
+    label_width = 17
     lines: list[list[Span]] = []
     chips = [_flow_chip(step.label, step.status) for step in flow.steps]
     if width >= 40:
@@ -2947,24 +2947,26 @@ def _flow_stage_lines(
     for branch_index, branch in enumerate(flow.branches):
         last = branch_index == len(flow.branches) - 1
         prefix = [
-            Span("  "),
             Span("└─ " if last else "├─ ", "divider"),
             Span(f"{branch.label} ", "muted"),
             Span("─▶ ", "divider"),
         ]
         prefix_width = sum(display_width(span.text) for span in prefix)
+        chip_column = max(label_width, prefix_width)
+        if prefix_width < chip_column:
+            prefix.append(Span(" " * (chip_column - prefix_width)))
         branch_chips = [
             _flow_chip(step.label, step.status) for step in branch.steps
         ]
         packed = _pack_flow_chips(
-            branch_chips, max(1, width - prefix_width)
+            branch_chips, max(1, width - chip_column)
         )
         for index, line in enumerate(packed):
             if index == 0:
                 lines.append(clip_spans([*prefix, *line], width))
             else:
                 lines.append(
-                    clip_spans([Span(" " * prefix_width), *line], width)
+                    clip_spans([Span(" " * chip_column), *line], width)
                 )
     return lines
 
