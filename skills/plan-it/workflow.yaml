@@ -1,0 +1,73 @@
+# Workflow definition for the plan-it skill.
+id: plan-it
+version: 3
+description: Five-stage planning workflow with a fresh-context verify gate and recorded approval.
+
+entry:
+  invocation: user-only; the user loads the skill by ID `plan-it`
+
+workspace:
+  root: .sek/planning
+  layout:
+    source: metadata/requirement-source.md
+    requirement: requirement-brief.md
+    code_plan: code-plan.md
+    specs: specs/{feature_id}-{slug}.md
+    tickets: tickets/{ticket_id}-{slug}.md
+    verification: metadata/verification/
+    report: reports/consistency-report.md
+    state: metadata/workflow.yaml
+
+stages:
+  - id: requirement
+    name: Requirement
+    reference: references/to-requirement.md
+    verify:
+      guide: [references/verify/protocol.md, references/verify/requirement.md, assets/verification.md]
+      input: [metadata/requirement-source.md, requirement-brief.md]
+      record: metadata/verification/requirement.md
+    output: [requirement-brief.md]
+    approval: required
+    approval_name: Requirement
+
+  - id: code-plan
+    name: Code Plan
+    reference: references/to-code-planning.md
+    verify:
+      guide: [references/verify/protocol.md, references/verify/code-plan.md, assets/verification.md]
+      input: [requirement-brief.md, code-plan.md]
+      record: metadata/verification/code-plan.md
+    output: [code-plan.md]
+    approval: none
+
+  - id: specs
+    name: Specs
+    reference: references/to-spec.md
+    verify:
+      guide: [references/verify/protocol.md, references/verify/spec.md, assets/verification.md]
+      input: [code-plan.md, specs/{feature_id}-{slug}.md]
+      record: metadata/verification/specs/{feature_id}.md
+    output: [specs/]
+    approval: none
+
+  - id: tickets
+    name: Tickets
+    reference: references/to-ticket.md
+    verify:
+      guide: [references/verify/protocol.md, references/verify/tickets.md, assets/verification.md]
+      input: [specs/{feature_id}-{slug}.md, tickets/]
+      record: metadata/verification/tickets/{feature_id}.md
+    output: [tickets/]
+    approval: required
+    approval_name: Plan
+
+  - id: final-check
+    name: Final Check
+    reference: references/to-check.md
+    verify:
+      guide: [references/to-check.md]
+      input: [requirement-brief.md, code-plan.md, specs/, tickets/, metadata/verification/, metadata/workflow.yaml]
+      record: reports/consistency-report.md
+    output: [reports/consistency-report.md]
+    approval: required
+    approval_name: Report

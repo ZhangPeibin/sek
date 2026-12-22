@@ -91,7 +91,7 @@ def _save_state(path: Path, repo: str, issues: dict) -> None:
 def _select_workspace(project: Path, name: str | None) -> Path:
     base = project / ".sek" / "planning"
     if not base.is_dir():
-        raise SekError(1, "no .sek/planning directory. Run the task-definition workflow first.")
+        raise SekError(1, "no .sek/planning directory. Run the plan-it workflow first.")
     if name:
         workspace = base / name
         if not workspace.is_dir():

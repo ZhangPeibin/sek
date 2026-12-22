@@ -1,4 +1,4 @@
-workflow: task-definition@3
+workflow: plan-it@3
 status: done
 publish: local
 stages:

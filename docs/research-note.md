@@ -454,7 +454,7 @@ Production Bug / Review Miss
 # 9. Proposed SEK Verification Architecture
 
 ```text
-              Task Definition
+              Plan It
                     |
                     v
              Execution Workflow

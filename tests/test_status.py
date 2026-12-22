@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from conftest import Runner
-from test_task_definition_checks import build_workspace
+from test_plan_it_checks import build_workspace
 
 
 def test_status_json_lists_workspaces(cli: Runner, capsys) -> None:
@@ -81,11 +81,11 @@ def test_status_missing_skill_script_exits_one(
     cli: Runner, tmp_path: Path, monkeypatch, capsys
 ) -> None:
     build_workspace(cli.project)
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", str(tmp_path / "missing"))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(tmp_path / "missing"))
     assert cli.run("status") == 1
 
     err = capsys.readouterr().err
-    assert "task-definition status script is not installed" in err
+    assert "plan-it status script is not installed" in err
     assert "Traceback" not in err
 
 
@@ -96,7 +96,7 @@ def test_status_rejects_malformed_script_output(
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "workspace_status.py").write_text("print('not json')\n", encoding="utf-8")
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", str(scripts))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(scripts))
     assert cli.run("status") == 3
 
     err = capsys.readouterr().err
@@ -114,7 +114,7 @@ def test_status_rejects_wrong_script_shape(
         "import json\nprint(json.dumps({'schema': 1, 'workspaces': [{'slug': ''}]}))\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", str(scripts))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(scripts))
     assert cli.run("status", "--json") == 3
     assert "invalid workspace status output" in capsys.readouterr().err
 
@@ -131,7 +131,7 @@ def test_status_rejects_missing_summary_or_hierarchy(
         "print(json.dumps({'schema': 1, 'workspaces': [{'slug': 'login'}]}))\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", str(scripts))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(scripts))
     assert cli.run("status", "--json") == 3
     assert "summary" in capsys.readouterr().err
 
@@ -159,6 +159,6 @@ def test_status_surfaces_failed_script(cli: Runner, tmp_path: Path, monkeypatch,
     (scripts / "workspace_status.py").write_text(
         "import sys\nprint('boom', file=sys.stderr)\nsys.exit(1)\n", encoding="utf-8"
     )
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", str(scripts))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(scripts))
     assert cli.run("status") == 1
     assert "workspace status failed: boom" in capsys.readouterr().err

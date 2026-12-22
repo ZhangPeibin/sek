@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate an approved task-definition workspace before implementation.
+"""Validate an approved plan-it workspace before implementation.
 
     python3 scripts/preflight.py <workspace> [--ticket T001]
 
@@ -19,16 +19,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import implementation_state  # noqa: E402
 
 
-def _task_definition_scripts() -> Path | None:
-    override = os.environ.get("SEK_TASK_DEFINITION_SCRIPTS")
+def _plan_it_scripts() -> Path | None:
+    override = os.environ.get("SEK_PLAN_IT_SCRIPTS")
     candidates: list[Path] = []
     if override:
         candidates.append(Path(override))
     candidates.extend(
         [
-            Path(__file__).resolve().parents[2] / "task-definition" / "scripts",
-            Path.home() / ".agents" / "skills" / "task-definition" / "scripts",
-            Path.home() / ".sek" / "cache" / "skills" / "task-definition" / "scripts",
+            Path(__file__).resolve().parents[2] / "plan-it" / "scripts",
+            Path.home() / ".agents" / "skills" / "plan-it" / "scripts",
+            Path.home() / ".sek" / "cache" / "skills" / "plan-it" / "scripts",
         ]
     )
     for candidate in candidates:
@@ -95,10 +95,10 @@ def preflight(workspace: Path, ticket_id: str | None = None) -> dict:
     if not workspace.is_dir():
         report["problems"].append(f"workspace is not a directory: {workspace}")
         return report
-    scripts = _task_definition_scripts()
+    scripts = _plan_it_scripts()
     if scripts is None:
         report["problems"].append(
-            "task-definition scripts are not installed; cannot verify planning state"
+            "plan-it scripts are not installed; cannot verify planning state"
         )
         return report
     check_state, planning_common = _load_planning_modules(scripts)

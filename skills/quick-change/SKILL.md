@@ -27,7 +27,7 @@ Do not use Quick Change, and stop if one of these appears during implementation,
 - complex data model changes or migrations;
 - critical financial, payment, ledger, security, or permission logic;
 - reliable implementation that requires broader architectural planning;
-- work already covered by an approved Task Definition planning workspace under `.sek/planning/`.
+- work already covered by an approved Plan It planning workspace under `.sek/planning/`.
 
 When the boundary is exceeded or discovered mid-way:
 
@@ -35,19 +35,19 @@ When the boundary is exceeded or discovered mid-way:
 2. Explain the additional complexity, affected scope, and risks.
 3. Recommend the matching workflow:
    - if an approved `.sek/planning/<slug>/` workspace already covers the request, recommend `make-it`;
-   - otherwise recommend switching to Task Definition.
+   - otherwise recommend switching to Plan It.
 4. Preserve useful investigation findings.
 5. Leave the working tree and all unfinished edits exactly as they are. Do not revert, reset, checkout, stash, or delete them.
 6. Report the modified files for inspection.
-7. Wait for the user's decision. Do not start Task Definition or `make-it` automatically.
+7. Wait for the user's decision. Do not start Plan It or `make-it` automatically.
 
 ## Working with Make It
 
-`make-it` executes an approved Task Definition planning workspace with fresh implementer and verifier agents, task worktrees, per-ticket commits, separate progress state in `metadata/implementation.json`, and a confirmation-gated implementation report.
+`make-it` executes an approved Plan It planning workspace with fresh implementer and verifier agents, task worktrees, per-ticket commits, separate progress state in `metadata/implementation.json`, and a confirmation-gated implementation report.
 
 - Quick Change does not design or execute an approved planning workspace. If the request matches an approved workspace or one of its tickets, stop and recommend `make-it`, then wait for the user's decision.
 - Quick Change does not create or edit planning artifacts under `.sek/planning/`, implementation state, or implementation reports.
-- If Quick Change discovers scope beyond its boundary and no approved workspace exists, recommend Task Definition to create one; if an approved workspace already exists, recommend `make-it` to execute it.
+- If Quick Change discovers scope beyond its boundary and no approved workspace exists, recommend Plan It to create one; if an approved workspace already exists, recommend `make-it` to execute it.
 
 ## Step 1: Understand
 

@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = ROOT / "benchmark" / "plugins" / "implement"
 sys.path.insert(0, str(ROOT / "benchmark"))
-sys.path.insert(0, str(ROOT / "skills" / "task-definition" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "plan-it" / "scripts"))
 
 import check_state  # noqa: E402
 from kit.case import load_case  # noqa: E402

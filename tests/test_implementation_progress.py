@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 
 from conftest import Runner
-from test_task_definition_checks import build_workspace
+from test_plan_it_checks import build_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
-TASK_SCRIPTS = ROOT / "skills" / "task-definition" / "scripts"
+TASK_SCRIPTS = ROOT / "skills" / "plan-it" / "scripts"
 if str(TASK_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(TASK_SCRIPTS))
 

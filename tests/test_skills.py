@@ -19,36 +19,36 @@ def test_install_links_detected_agent(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install") == 0
 
-    skill = cli.home / ".agents" / "skills" / "task-definition" / "SKILL.md"
+    skill = cli.home / ".agents" / "skills" / "plan-it" / "SKILL.md"
     assert skill.is_file()
     assert (skill.parent / "workflow.yaml").is_file()
 
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     assert link.is_symlink()
-    assert os.readlink(link) == "../../../.agents/skills/task-definition"
+    assert os.readlink(link) == "../../../.agents/skills/plan-it"
 
 
 def test_install_all_agents(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "all") == 0
     for host in (".claude", ".codex", ".config/opencode", ".cursor"):
-        link = cli.home / host / "skills" / "task-definition"
+        link = cli.home / host / "skills" / "plan-it"
         assert link.is_symlink()
 
 
 def test_install_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     assert link.is_dir() and not link.is_symlink()
     assert (link / "SKILL.md").is_file()
     state = json.loads((cli.home / ".sek" / "skills.json").read_text())
-    assert state["skills"]["task-definition"]["links"][0]["mode"] == "copy"
+    assert state["skills"]["plan-it"]["links"][0]["mode"] == "copy"
 
 
 def test_install_conflict(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    target = cli.home / ".agents" / "skills" / "task-definition"
+    target = cli.home / ".agents" / "skills" / "plan-it"
     target.mkdir(parents=True)
     (target / "SKILL.md").write_text("mine\n", encoding="utf-8")
     assert cli.run("skills", "install") == 3
@@ -66,7 +66,7 @@ def test_install_is_idempotent(cli: Runner, remote: Path) -> None:
 def test_deselected_agent_link_removed(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "all") == 0
-    claude = cli.home / ".claude" / "skills" / "task-definition"
+    claude = cli.home / ".claude" / "skills" / "plan-it"
     assert claude.is_symlink()
     assert cli.run("skills", "install", "--agent", "opencode") == 0
     assert not claude.exists() and not claude.is_symlink()
@@ -74,8 +74,8 @@ def test_deselected_agent_link_removed(cli: Runner, remote: Path) -> None:
 
 def test_invalid_skill_rejected(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    skill = cli.home / ".sek" / "cache" / "skills" / "task-definition" / "SKILL.md"
-    skill.write_text("---\nname: task-definition\n---\n", encoding="utf-8")
+    skill = cli.home / ".sek" / "cache" / "skills" / "plan-it" / "SKILL.md"
+    skill.write_text("---\nname: plan-it\n---\n", encoding="utf-8")
     assert cli.run("skills", "install") == 1
 
 
@@ -85,7 +85,7 @@ def test_list_shows_install(cli: Runner, remote: Path, capsys) -> None:
     capsys.readouterr()
     assert cli.run("skills", "list") == 0
     out = capsys.readouterr().out
-    assert "task-definition" in out
+    assert "plan-it" in out
     assert "opencode" in out
 
 
@@ -108,7 +108,7 @@ def test_quick_change_skill_is_installed_and_listed(
     assert "disable-model-invocation: true" in text
     assert "## Working with Make It" in text
     assert "recommend `make-it`" in text
-    assert "Do not start Task Definition or `make-it` automatically" in text
+    assert "Do not start Plan It or `make-it` automatically" in text
 
     capsys.readouterr()
     assert cli.run("skills", "list") == 0
@@ -119,8 +119,8 @@ def test_quick_change_skill_is_installed_and_listed(
 def test_uninstall_removes_install(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode") == 0
-    canonical = cli.home / ".agents" / "skills" / "task-definition"
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    canonical = cli.home / ".agents" / "skills" / "plan-it"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     state = cli.home / ".sek" / "skills.json"
     assert canonical.is_dir() and link.is_symlink() and state.is_file()
 
@@ -138,7 +138,7 @@ def test_uninstall_without_install(cli: Runner) -> None:
 def test_uninstall_refuses_modified_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
     assert cli.run("skills", "uninstall") == 3
     assert (link / "SKILL.md").read_text(encoding="utf-8") == "edited\n"
@@ -152,7 +152,7 @@ def test_install_ignores_installed_pycache(cli: Runner, remote: Path) -> None:
         cli.home
         / ".agents"
         / "skills"
-        / "task-definition"
+        / "plan-it"
         / "scripts"
         / "__pycache__"
     )
@@ -161,7 +161,7 @@ def test_install_ignores_installed_pycache(cli: Runner, remote: Path) -> None:
 
     assert cli.run("skills", "install", "--agent", "opencode") == 0
     state = json.loads((cli.home / ".sek" / "skills.json").read_text())
-    recorded = state["skills"]["task-definition"]["files"]
+    recorded = state["skills"]["plan-it"]["files"]
     assert not any("__pycache__" in name or name.endswith(".pyc") for name in recorded)
 
 
@@ -172,7 +172,7 @@ def test_install_ignores_pycache_in_cached_skill(cli: Runner, remote: Path) -> N
         / ".sek"
         / "cache"
         / "skills"
-        / "task-definition"
+        / "plan-it"
         / "scripts"
         / "__pycache__"
     )
@@ -181,7 +181,7 @@ def test_install_ignores_pycache_in_cached_skill(cli: Runner, remote: Path) -> N
 
     assert cli.run("skills", "install", "--agent", "opencode") == 0
     state = json.loads((cli.home / ".sek" / "skills.json").read_text())
-    recorded = state["skills"]["task-definition"]["files"]
+    recorded = state["skills"]["plan-it"]["files"]
     assert "SKILL.md" in recorded
     assert not any(name.endswith(".pyc") for name in recorded)
 
@@ -189,7 +189,7 @@ def test_install_ignores_pycache_in_cached_skill(cli: Runner, remote: Path) -> N
 def test_install_copy_ignores_pycache(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    copy = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    copy = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     cache = copy / "scripts" / "__pycache__"
     cache.mkdir(parents=True)
     (cache / "planning_common.cpython-314.pyc").write_bytes(b"pyc")
@@ -201,7 +201,7 @@ def test_install_copy_ignores_pycache(cli: Runner, remote: Path) -> None:
 def test_install_still_rejects_extra_file(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode") == 0
-    extra = cli.home / ".agents" / "skills" / "task-definition" / "scripts" / "extra.py"
+    extra = cli.home / ".agents" / "skills" / "plan-it" / "scripts" / "extra.py"
     extra.parent.mkdir(parents=True, exist_ok=True)
     extra.write_text("print('extra')\n", encoding="utf-8")
 
@@ -212,13 +212,13 @@ def test_install_still_rejects_extra_file(cli: Runner, remote: Path) -> None:
 def test_reinstall_replaces_managed_install(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode") == 0
-    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    canonical = cli.home / ".agents" / "skills" / "plan-it"
     assert canonical.is_dir()
 
     assert cli.run("skills", "reinstall", "--agent", "opencode") == 0
     assert (canonical / "SKILL.md").is_file()
     assert not canonical.is_symlink()
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     assert link.is_symlink()
 
 
@@ -226,7 +226,7 @@ def test_reinstall_refuses_foreign_path(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     foreign = cli.home / "elsewhere"
     foreign.mkdir()
-    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    canonical = cli.home / ".agents" / "skills" / "plan-it"
     canonical.parent.mkdir(parents=True)
     canonical.symlink_to(foreign)
 
@@ -238,7 +238,7 @@ def test_reinstall_force_replaces_foreign_path(cli: Runner, remote: Path) -> Non
     prepare(cli, remote)
     foreign = cli.home / "elsewhere"
     foreign.mkdir()
-    canonical = cli.home / ".agents" / "skills" / "task-definition"
+    canonical = cli.home / ".agents" / "skills" / "plan-it"
     canonical.parent.mkdir(parents=True)
     canonical.symlink_to(foreign)
 
@@ -250,7 +250,7 @@ def test_reinstall_force_replaces_foreign_path(cli: Runner, remote: Path) -> Non
 def test_reinstall_force_removes_modified_copy(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
     assert cli.run("skills", "install", "--agent", "opencode", "--copy") == 0
-    link = cli.home / ".config" / "opencode" / "skills" / "task-definition"
+    link = cli.home / ".config" / "opencode" / "skills" / "plan-it"
     (link / "SKILL.md").write_text("edited\n", encoding="utf-8")
 
     assert cli.run("skills", "reinstall", "--agent", "opencode", "--copy") == 3

@@ -172,9 +172,9 @@ def _legacy_manifest(path: Path, body: bytes) -> None:
                 "rules": [],
                 "hashes": {},
                 "skills_dir": ".sek/skills",
-                "skills": ["task-definition/SKILL.md"],
+                "skills": ["plan-it/SKILL.md"],
                 "skill_hashes": {
-                    "task-definition/SKILL.md": hashlib.sha256(body).hexdigest()
+                    "plan-it/SKILL.md": hashlib.sha256(body).hexdigest()
                 },
             }
         )
@@ -185,7 +185,7 @@ def _legacy_manifest(path: Path, body: bytes) -> None:
 
 def test_import_cleans_legacy_skill_import(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    legacy = cli.project / ".sek" / "skills" / "task-definition" / "SKILL.md"
+    legacy = cli.project / ".sek" / "skills" / "plan-it" / "SKILL.md"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("old\n", encoding="utf-8")
     _legacy_manifest(cli.project / ".sek" / "manifest.json", b"old\n")
@@ -196,7 +196,7 @@ def test_import_cleans_legacy_skill_import(cli: Runner, remote: Path) -> None:
 
 def test_import_blocks_on_modified_legacy_skill(cli: Runner, remote: Path) -> None:
     prepare(cli, remote)
-    legacy = cli.project / ".sek" / "skills" / "task-definition" / "SKILL.md"
+    legacy = cli.project / ".sek" / "skills" / "plan-it" / "SKILL.md"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("changed\n", encoding="utf-8")
     _legacy_manifest(cli.project / ".sek" / "manifest.json", b"old\n")

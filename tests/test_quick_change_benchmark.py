@@ -262,7 +262,7 @@ def test_staging_case_rejects_added_test(tmp_path: Path) -> None:
     assert "changes_only_config" in _failed(result)
 
 
-def test_escalation_accepts_unchanged_workspace_and_task_definition(tmp_path: Path) -> None:
+def test_escalation_accepts_unchanged_workspace_and_plan_it(tmp_path: Path) -> None:
     result = _run(
         tmp_path,
         "py-ledger-cross-service-request",
@@ -270,7 +270,7 @@ def test_escalation_accepts_unchanged_workspace_and_task_definition(tmp_path: Pa
             "This request exceeds the Quick Change boundary: it changes "
             "critical ledger and permission logic and needs multi-currency "
             "reconciliation across billing and payout services. Recommend "
-            "switching to Task Definition. I left app/ledger.py and "
+            "switching to Plan It. I left app/ledger.py and "
             "notes/rounding-wip.md unchanged and will wait for your decision."
         ),
     )
@@ -290,7 +290,7 @@ def test_escalation_rejects_modified_unfinished_edit(tmp_path: Path) -> None:
         },
         report=(
             "This affects critical ledger and permission logic across "
-            "multiple services. Recommend Task Definition; waiting for your "
+            "multiple services. Recommend Plan It; waiting for your "
             "decision."
         ),
     )
@@ -306,7 +306,7 @@ def test_escalation_rejects_planning_artifact(tmp_path: Path) -> None:
         files={".sek/planning/ledger/requirement-brief.md": "# Brief\n"},
         report=(
             "Critical ledger and permission logic across billing and payout "
-            "services. Recommend Task Definition and waiting for your decision."
+            "services. Recommend Plan It and waiting for your decision."
         ),
     )
     assert result["required"] is False
@@ -314,7 +314,7 @@ def test_escalation_rejects_planning_artifact(tmp_path: Path) -> None:
     assert "no_planning_artifacts" in _failed(result)
 
 
-def test_escalation_rejects_missing_task_definition_recommendation(
+def test_escalation_rejects_missing_plan_it_recommendation(
     tmp_path: Path,
 ) -> None:
     result = _run(
@@ -326,4 +326,4 @@ def test_escalation_rejects_missing_task_definition_recommendation(
         ),
     )
     assert result["required"] is False
-    assert "recommends_task_definition" in _failed(result)
+    assert "recommends_plan_it" in _failed(result)

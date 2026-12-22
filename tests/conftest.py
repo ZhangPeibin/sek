@@ -47,11 +47,11 @@ def remote(tmp_path: Path) -> Path:
     write(source, "rules/tech/flutter/state-management.md")
     write(source, "rules/tech/react/component-design.md")
     write(source, "rules/tech/react/hooks.md")
-    write(source, "skills/task-definition/workflow.yaml", "id: task-definition\n")
+    write(source, "skills/plan-it/workflow.yaml", "id: plan-it\n")
     write(
         source,
-        "skills/task-definition/SKILL.md",
-        "---\nname: task-definition\ndescription: test skill\n---\n",
+        "skills/plan-it/SKILL.md",
+        "---\nname: plan-it\ndescription: test skill\n---\n",
     )
     git(["add", "."], source)
     git(["commit", "-m", "initial"], source)

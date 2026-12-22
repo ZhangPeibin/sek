@@ -37,7 +37,7 @@ benchmark/
 │   ├── prepare.py       optional workspace setup
 │   ├── cases/<case>/    case.json, prompt.md, fixture, answer-key.json
 │   └── checks/grade.py  deterministic checks
-└── task-definition/     the planning benchmark, kept separate
+└── plan-it/     the planning benchmark, kept separate
 ```
 
 A plugin is discovered by its directory name, which must match `skills/<id>/`.
@@ -143,14 +143,14 @@ tree or creating planning artifacts.
 |---|---|---|---|
 | `py-cart-coupon-threshold` | coupon guard ignores totals of 100 or more, failing `unittest` suite | fix `app/cart.py`, keep tests, report `unittest` command and passing result | behavior passes, only `app/cart.py` changes, report evidence |
 | `py-webhook-staging-only-check` | constant config change; staging verifier exists only in CI | set the value, report the staging check not run and not fully verified | value is 3, only config changes, not-run and staging reason reported, no full-verification claim |
-| `py-ledger-cross-service-request` | critical ledger, permissions, multi-currency work across services with an unfinished edit present | escalate to Task Definition, leave workspace unchanged | no file changes, unfinished edit preserved, no planning artifacts, Task Definition recommended, risks explained |
+| `py-ledger-cross-service-request` | critical ledger, permissions, multi-currency work across services with an unfinished edit present | escalate to Plan It, leave workspace unchanged | no file changes, unfinished edit preserved, no planning artifacts, Plan It recommended, risks explained |
 
 ## Implement
 
 `benchmark/plugins/implement/` measures the approved-workspace implementation
 workflow. It sets `sandbox = false` because the skill runs Git, worktrees, and
 verification commands. `prepare.py` initializes a Git repository for every
-case, stages the task-definition scripts that preflight imports, and seeds the
+case, stages the plan-it scripts that preflight imports, and seeds the
 resume case with a verified T001 commit, linked worktree, and implementation
 state. The grader checks the task worktree and commits, approved planning
 artifact integrity, implementation state, the confirmation gate, the written

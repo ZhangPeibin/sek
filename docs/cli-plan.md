@@ -71,7 +71,7 @@ SEK CLI v0.1 must:
 - Installing MCP servers or integrating directly with agent APIs.
 - Running agents or orchestrating multiple agents.
 
-Note (v0.3): `sek skills install` installs the task-definition skill for the current user. The CLI still does not run agents or orchestrate them.
+Note (v0.3): `sek skills install` installs the plan-it skill for the current user. The CLI still does not run agents or orchestrate them.
 - Automatically modifying source code to comply with rules.
 - A hosted rules registry or SaaS management interface.
 - A metrics engine or automated rule-quality scoring.
@@ -315,7 +315,7 @@ Technology stacks:
 
 ### 6.5 `sek skills`
 
-Purpose: install the task-definition skill once per user, not per project.
+Purpose: install the plan-it skill once per user, not per project.
 
 ```sh
 sek skills install
@@ -328,7 +328,7 @@ sek skills uninstall
 
 Behavior:
 
-- Canonical copy at `~/.agents/skills/task-definition/`, with `workflow.yaml` beside `SKILL.md`.
+- Canonical copy at `~/.agents/skills/plan-it/`, with `workflow.yaml` beside `SKILL.md`.
 - Symlink into the detected agent directories: `~/.claude/skills/`, `~/.codex/skills/`, `~/.config/opencode/skills/`, `~/.cursor/skills/`.
 - `--agent` chooses the hosts; `all` creates every host directory. Without it, detect by the existence of the host's home directory.
 - `--copy` copies instead of symlinking.

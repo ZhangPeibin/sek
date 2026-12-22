@@ -1,7 +1,7 @@
 # Workflow definition for the make-it skill.
 id: make-it
 version: 1
-description: Execute approved task-definition tickets with fresh implementer/verifier agents, one worktree/branch, per-ticket commits, separate progress state, and a confirmation-gated implementation report.
+description: Execute approved plan-it tickets with fresh implementer/verifier agents, one worktree/branch, per-ticket commits, separate progress state, and a confirmation-gated implementation report.
 
 entry:
   invocation: user-only; the user loads the skill by ID `make-it`

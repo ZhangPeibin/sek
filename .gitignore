@@ -12,5 +12,5 @@ dist/
 *.egg-info/
 build/
 
-benchmark/task-definition/reports/
+benchmark/plan-it/reports/
 benchmark/reports/

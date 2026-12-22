@@ -44,9 +44,9 @@ def _commit(repo: Path, message: str, date: str) -> str:
     return _run(["rev-parse", "HEAD"], repo).strip()
 
 
-def _stage_task_definition_scripts(workspace: Path) -> None:
-    source = REPO_ROOT / "skills" / "task-definition" / "scripts"
-    target = workspace / ".opencode" / "skills" / "task-definition" / "scripts"
+def _stage_plan_it_scripts(workspace: Path) -> None:
+    source = REPO_ROOT / "skills" / "plan-it" / "scripts"
+    target = workspace / ".opencode" / "skills" / "plan-it" / "scripts"
     target.mkdir(parents=True, exist_ok=True)
     for path in sorted(source.glob("*.py")):
         shutil.copy2(path, target / path.name)
@@ -126,7 +126,7 @@ def prepare(workspace: Path, case, arm: str) -> None:
     _run(["config", "user.name", "Benchmark"], workspace)
     _run(["config", "user.email", "benchmark@example.com"], workspace)
     _run(["config", "commit.gpgsign", "false"], workspace)
-    _stage_task_definition_scripts(workspace)
+    _stage_plan_it_scripts(workspace)
     _run(["add", "-A"], workspace)
     base = _commit(workspace, "chore: initial fixture", BASE_DATE)
     _run(["update-ref", "refs/sek-bench/base", base], workspace)

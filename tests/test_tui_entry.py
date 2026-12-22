@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from conftest import Runner
-from test_task_definition_checks import build_workspace
+from test_plan_it_checks import build_workspace
 
 
 def test_bare_sek_opens_tui_when_interactive(cli: Runner, monkeypatch) -> None:

@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 from conftest import Runner, git, write
-from test_task_definition_checks import build_workspace
+from test_plan_it_checks import build_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPLEMENT_SCRIPTS = ROOT / "skills" / "make-it" / "scripts"
-TASK_SCRIPTS = ROOT / "skills" / "task-definition" / "scripts"
+TASK_SCRIPTS = ROOT / "skills" / "plan-it" / "scripts"
 for script_dir in (IMPLEMENT_SCRIPTS, TASK_SCRIPTS):
     if str(script_dir) not in sys.path:
         sys.path.insert(0, str(script_dir))

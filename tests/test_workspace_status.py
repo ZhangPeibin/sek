@@ -5,14 +5,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from test_task_definition_checks import (
+from test_plan_it_checks import (
     build_workspace,
     verification_text,
     write,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "task-definition" / "scripts"
+SCRIPTS = ROOT / "skills" / "plan-it" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
@@ -23,7 +23,7 @@ STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
 
 def pending_state() -> str:
     lines = [
-        "workflow: task-definition@3",
+        "workflow: plan-it@3",
         "status: in-progress",
         "publish: local",
         "stages:",
@@ -47,7 +47,7 @@ def test_done_workspace_status(tmp_path: Path) -> None:
     assert data["schema"] == 1
     [item] = data["workspaces"]
     assert item["slug"] == "login"
-    assert item["workflow"] == "task-definition@3"
+    assert item["workflow"] == "plan-it@3"
     assert item["publish"] == "local"
     assert item["status"] == "done"
     assert item["current_stage"] == "done"
@@ -194,7 +194,7 @@ def test_unsupported_workflow_is_invalid(tmp_path: Path) -> None:
     state = workspace / "metadata/workflow.yaml"
     state.write_text(
         state.read_text(encoding="utf-8").replace(
-            "workflow: task-definition@3", "workflow: task-definition@2", 1
+            "workflow: plan-it@3", "workflow: plan-it@2", 1
         ),
         encoding="utf-8",
     )

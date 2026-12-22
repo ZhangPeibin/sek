@@ -1,12 +1,12 @@
 ---
 name: make-it
-description: Implement approved task-definition tickets in dependency order with fresh agents, isolated worktree commits, and separate progress state.
+description: Implement approved plan-it tickets in dependency order with fresh agents, isolated worktree commits, and separate progress state.
 disable-model-invocation: true
 ---
 
 # Make It Workflow
 
-Implement an approved task-definition planning workspace by scheduling tickets
+Implement an approved plan-it planning workspace by scheduling tickets
 in dependency order, coordinating fresh implementation and verification agents,
 committing verified tickets separately, and recording progress outside the
 approved planning artifacts.
@@ -20,7 +20,7 @@ immutable.
 ## Inputs
 
 - Required: an approved `.sek/planning/<slug>/` workspace from
-  `task-definition`.
+  `plan-it`.
 - Optional: a single `TNNN` ticket identifier; without one, run all ready
   tickets by default.
 - Follow `docs/agents/worktrees.md` and all applicable Team, Technology, and

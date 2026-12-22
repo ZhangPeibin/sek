@@ -31,7 +31,7 @@ between projects followed different rules for the same task. This repository is
 the single source an agent reads.
 
 Planning drifts the same way. Every project invents its own requirement format,
-spec template, and definition of ready. `skills/task-definition/` turns that into
+spec template, and definition of ready. `skills/plan-it/` turns that into
 one workflow with fixed artifacts and recorded approvals.
 
 ## Quick start
@@ -134,8 +134,8 @@ and tickets.
 
 The core CLI and terminal tracker use only the Python standard library; there
 is no GUI toolkit dependency. `sek status` delegates stage and gate judgments
-to `skills/task-definition/scripts/workspace_status.py` so the checks have one
-implementation; set `SEK_TASK_DEFINITION_SCRIPTS` to override the script
+to `skills/plan-it/scripts/workspace_status.py` so the checks have one
+implementation; set `SEK_PLAN_IT_SCRIPTS` to override the script
 directory. The terminal tracker shows each feature's completion flow across
 spec readiness, ticket planning, implementation phase, commit, attempts, and
 confirmation state.
@@ -341,7 +341,7 @@ sek/
 │   └── tui/                   # terminal planning tracker
 ├── tests/                     # CLI tests at the entry seam
 ├── skills/
-│   ├── task-definition/
+│   ├── plan-it/
 │   ├── quick-change/
 │   ├── code-review/
 │   ├── tech-select/
@@ -356,7 +356,7 @@ sek/
 │   ├── kit/                   # tmux and headless harness
 │   ├── plugins/               # one benchmark per skill
 │   ├── __main__.py            # list, run, batch, smoke
-│   └── task-definition/       # the planning benchmark, separate effort
+│   └── plan-it/       # the planning benchmark, separate effort
 ├── tools/
 │   ├── metrics/               # rule token counts for this repository
 │   ├── lint/                  # rule and skill file checks
@@ -387,7 +387,7 @@ There is no `projects/` directory. Project rules live with the project.
 
 ## Skills
 
-- `task-definition` turns a requirement into an approved, traceable plan under
+- `plan-it` turns a requirement into an approved, traceable plan under
   `.sek/planning/`. It runs Requirement, Code Plan, Specs, Tickets, and Final
   Check in order. Each stage passes a fresh-context verify gate. Requirement,
   Plan, and Report are the three approval gates; Code Plan and Specs are
@@ -395,9 +395,9 @@ There is no `projects/` directory. Project rules live with the project.
 - `quick-change` is the lightweight path for small, well-defined changes. It
   runs Understand, Implement, Verify, and Report without formal planning
   artifacts or stage approvals, keeps the shared Team, Technology, and Project
-  rules, escalates to Task Definition when scope or risk exceeds its boundary,
+  rules, escalates to Plan It when scope or risk exceeds its boundary,
   and hands off approved planning workspaces to `make-it`.
-- `make-it` executes an approved task-definition planning workspace in
+- `make-it` executes an approved plan-it planning workspace in
   dependency order, using a task worktree, per-ticket commits, independent
   verification, separate implementation state, and a confirmation-gated
   report.
@@ -415,15 +415,15 @@ There is no `projects/` directory. Project rules live with the project.
 - `verify-resource-cleanup` checks that files, connections, locks, and processes
   are released on every path.
 
-Each skill's `SKILL.md` states what it does. `task-definition`, `quick-change`,
-and `make-it` are user-invoked: you start them by name. `task-definition`
+Each skill's `SKILL.md` states what it does. `plan-it`, `quick-change`,
+and `make-it` are user-invoked: you start them by name. `plan-it`
 writes its plan under `.sek/planning/`; `quick-change` applies the rules
 directly to small changes and escalates when the work outgrows the lightweight
 path; `quick-change` hands approved planning workspaces to `make-it`, which
 executes a plan with separate worktree commits and progress state. The rules
 still constrain how the planned work is implemented.
-The planning benchmark under `benchmark/task-definition/` runs the Task
-Definition workflow end to end.
+The planning benchmark under `benchmark/plan-it/` runs the Plan It
+workflow end to end.
 
 ## Stack expectations
 

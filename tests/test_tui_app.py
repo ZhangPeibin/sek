@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from test_task_definition_checks import build_workspace
+from test_plan_it_checks import build_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
 pytestmark = [
@@ -45,8 +45,8 @@ def spawn(
     env["HOME"] = str(home)
     env.pop("SEK_TUI_THEME", None)
     env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    env["SEK_TASK_DEFINITION_SCRIPTS"] = str(
-        ROOT / "skills" / "task-definition" / "scripts"
+    env["SEK_PLAN_IT_SCRIPTS"] = str(
+        ROOT / "skills" / "plan-it" / "scripts"
     )
     if extra_env:
         env.update(extra_env)
@@ -145,7 +145,7 @@ def test_pty_missing_status_script_shows_error_and_stays_open(tmp_path: Path) ->
     (project / ".sek" / "planning" / "demo").mkdir(parents=True)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    proc, master = spawn(project, extra_env={"SEK_TASK_DEFINITION_SCRIPTS": str(scripts)})
+    proc, master = spawn(project, extra_env={"SEK_PLAN_IT_SCRIPTS": str(scripts)})
     try:
         data = read_until(master, b"Status error")
         assert b"Status error" in data

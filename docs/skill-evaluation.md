@@ -260,4 +260,4 @@ OpenAI 的 agent workflow 评测要求：先用 trace 找到失败发生在哪�
 
 1. 四个 `verify-*` 已经跑通全量 ON/OFF：24 个 case 里 21 个 `Δ=0`。在 scratch HOME、OFF 不提 skill 的干净基线下，有 3 个稳定分开：`go-tight-retry-loop` 和 `py-unbounded-retry`（模型漏 jitter），以及 `ts-error-log-headers`（模型记录 allowlist header，skill 禁止 header）。之前的“Python jitter 是噪声”是旧 OFF 基线造成的假象。下一步是把套件当回归门禁，并保留这 3 个作为增量信号；要补更多增量，需要换“团队约定”类的 case。
 2. `code-review` 暂缓。先解决 replay diff（fetch merge base 或应用 PR patch）和隔离（移除 origin、禁用 `gh` 和网络），再恢复。
-3. `task-definition` 在另一个 session 单独处理，不纳入这条线。
+3. `plan-it` 在另一个 session 单独处理，不纳入这条线。

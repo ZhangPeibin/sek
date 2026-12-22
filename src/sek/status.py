@@ -1,6 +1,6 @@
 """Read planning workspace status for a project.
 
-The stage and gate judgments live in the task-definition skill's
+The stage and gate judgments live in the plan-it skill's
 ``scripts/workspace_status.py``. This module locates that script, runs it, and
 validates its JSON so there is only one implementation of the checks.
 """
@@ -17,9 +17,9 @@ from .errors import SekError
 
 SCHEMA = 1
 PLANNING = Path(".sek") / "planning"
-SKILL_NAME = "task-definition"
+SKILL_NAME = "plan-it"
 SCRIPT_NAME = "workspace_status.py"
-ENV_SCRIPTS = "SEK_TASK_DEFINITION_SCRIPTS"
+ENV_SCRIPTS = "SEK_PLAN_IT_SCRIPTS"
 TIMEOUT_SECONDS = 30
 SUMMARY_INTS = ("workspaces", "attention", "features", "tickets", "published_issues")
 STATUS_NAMES = ("done", "invalid-done", "in-progress", "invalid")

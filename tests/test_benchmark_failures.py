@@ -162,13 +162,13 @@ class _MentionSession(_StaticSession):
 
     def capture(self):
         if self.mention:
-            return "skill task-definition\nBuild · test\nctrl+p commands"
+            return "skill plan-it\nBuild · test\nctrl+p commands"
         return "Build · test\nctrl+p commands"
 
 
 def test_leading_skill_mention_is_accepted_from_the_popup(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(runner, "Session", _MentionSession)
-    case = replace(_case(budget=5), prompt="@task-definition plan it")
+    case = replace(_case(budget=5), prompt="@plan-it plan it")
     captured = []
     original = runner.Session
 
@@ -181,7 +181,7 @@ def test_leading_skill_mention_is_accepted_from_the_popup(tmp_path, monkeypatch)
     outcome = runner.run(case, _SilentBench(), stall_seconds=0.3)
     assert outcome.reason == "stalled"
     session = captured[0]
-    assert session.texts == ["@task-definition", "plan it"]
+    assert session.texts == ["@plan-it", "plan it"]
     assert session.keys == ["Enter", "Enter"]
 
 
