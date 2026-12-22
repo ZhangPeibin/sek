@@ -47,7 +47,7 @@ def texts(lines: list[list[render.Span]]) -> list[str]:
     return render.plain_text(lines).splitlines()
 
 
-def test_sidebar_header_shows_workspaces_and_summary_counts() -> None:
+def test_sidebar_header_shows_workspace_count() -> None:
     data_ = data(
         workspace("att-verify", "in-progress", attention={"kind": "verification", "message": "x"}),
         workspace("att-approve", "in-progress", attention={"kind": "approval", "message": "y"}),
@@ -57,9 +57,8 @@ def test_sidebar_header_shows_workspaces_and_summary_counts() -> None:
     )
     lines = render.sidebar_lines(data_, "work", width=40)
     rendered = texts(lines)
-    assert rendered[0].strip() == "Workspaces  5"
-    assert "2 attention" in rendered[1]
-    assert "3 active" in rendered[1]
+    assert rendered[0].strip() == "WORKSPACES"
+    assert rendered[1].strip() == "5 workspaces"
     assert rendered[2].strip() == ""
 
 
@@ -77,35 +76,34 @@ def test_sidebar_groups_by_priority_and_preserves_order() -> None:
     positions = {
         label: rendered.index(label)
         for label in (
-            "Invalid",
-            "Needs attention",
-            "Awaiting approval",
-            "In progress",
-            "Done",
+            "INVALID",
+            "NEEDS ATTENTION",
+            "AWAITING APPROVAL",
+            "IN PROGRESS",
+            "DONE",
         )
     }
     assert list(positions.values()) == sorted(positions.values())
-    assert positions["Invalid"] < rendered.index("invalid1") < positions["Needs attention"]
-    assert rendered.index("needs1") < rendered.index("needs2") < positions["Awaiting approval"]
-    assert positions["Awaiting approval"] < rendered.index("approve1") < positions["In progress"]
-    assert rendered.index("prog1") < positions["Done"]
+    assert positions["INVALID"] < rendered.index("invalid1") < positions["NEEDS ATTENTION"]
+    assert rendered.index("needs1") < rendered.index("needs2") < positions["AWAITING APPROVAL"]
+    assert positions["AWAITING APPROVAL"] < rendered.index("approve1") < positions["IN PROGRESS"]
+    assert rendered.index("prog1") < positions["DONE"]
     assert rendered.index("done1") < rendered.index("done2")
 
 
 def test_sidebar_hides_empty_groups_and_handles_zero_workspaces() -> None:
     only_done = render.plain_text(render.sidebar_lines(data(workspace("done1")), "done1", width=40))
-    assert "Done" in only_done
-    for hidden in ("Invalid", "Needs attention", "Awaiting approval", "In progress"):
+    assert "DONE" in only_done
+    for hidden in ("INVALID", "NEEDS ATTENTION", "AWAITING APPROVAL", "IN PROGRESS"):
         assert hidden not in only_done
 
     empty = render.plain_text(render.sidebar_lines(data(), None, width=40))
-    assert "Workspaces  0" in empty
-    assert "0 attention" in empty
-    assert "0 active" in empty
+    assert "WORKSPACES" in empty
+    assert "0 workspaces" in empty
     assert "(none)" in empty
 
 
-def test_sidebar_rows_show_slug_and_stage_progress() -> None:
+def test_sidebar_rows_show_two_line_slug_activity_and_percent() -> None:
     ws = workspace(
         "alpha",
         "in-progress",
@@ -118,23 +116,97 @@ def test_sidebar_rows_show_slug_and_stage_progress() -> None:
         ],
     )
     lines = render.sidebar_lines(data(ws), "alpha", width=40)
-    row = next(line for line in lines if any("alpha" in span.text for span in line))
-    joined = "".join(span.text for span in row)
-    assert joined.startswith("● alpha")
-    assert joined.endswith("2/5")
-    assert render.display_width(joined) == 40
-    assert all(span.style == "selected" for span in row)
+    slug_index = next(
+        index for index, line in enumerate(lines) if "alpha" in render.plain_text([line])
+    )
+    first = render.plain_text([lines[slug_index]])
+    second = render.plain_text([lines[slug_index + 1]])
+    assert first.startswith("▌ ● alpha")
+    assert render.display_width(first) == 40
+    assert second.startswith("▌   Active")
+    assert second.rstrip().endswith("40%")
+    assert render.display_width(second) == 40
+    assert all(span.style == "selected" for span in lines[slug_index])
+    assert all(span.style == "selected" for span in lines[slug_index + 1])
 
 
-def test_selected_row_uses_reverse_style_only() -> None:
+def test_sidebar_activity_labels_follow_workspace_state() -> None:
+    blocked = workspace(
+        "blocked",
+        "in-progress",
+        implementation={"status": "blocked", "verified": 0, "total": 2},
+        tickets=[
+            {
+                "id": "T001",
+                "title": "Blocked",
+                "feature": "F001",
+                "status": "pending",
+                "blocked_by": [],
+                "acceptance": {"checked": 0, "total": 1},
+                "implementation": "blocked",
+            }
+        ],
+    )
+    stale = workspace(
+        "stale",
+        "in-progress",
+        tickets=[
+            {
+                "id": "T001",
+                "title": "Stale",
+                "feature": "F001",
+                "status": "pending",
+                "blocked_by": [],
+                "acceptance": {"checked": 0, "total": 1},
+                "implementation": "in-progress",
+                "implementation_updated_at": "2026-12-17T09:00:00Z",
+            }
+        ],
+        updated_at="2026-12-17T09:00:00Z",
+    )
+    awaiting = workspace(
+        "awaiting",
+        "in-progress",
+        attention={"kind": "approval", "stage": "requirement", "message": "ready"},
+    )
+    active = workspace("active", "in-progress")
+    done = workspace("done", "done")
+    rendered = render.plain_text(
+        render.sidebar_lines(
+            data(blocked, stale, awaiting, active, done),
+            None,
+            width=40,
+            now="2026-12-17T10:00:00Z",
+        )
+    )
+    assert "Blocked" in rendered
+    assert "Stale" in rendered
+    assert "Awaiting" in rendered
+    assert "Active" in rendered
+    assert "Done" in rendered
+
+
+def test_selected_row_uses_selection_bar_and_style() -> None:
     data_ = data(workspace("alpha"), workspace("beta", "in-progress"))
     lines = render.sidebar_lines(data_, "beta", width=40)
-    alpha_line = next(line for line in lines if "alpha" in "".join(s.text for s in line))
-    beta_lines = [line for line in lines if any(span.style == "selected" for span in line)]
-    assert len(beta_lines) == 1
-    assert all(span.style == "selected" for span in beta_lines[0])
-    assert all(span.style in {"plain", "bold", "muted", "green"} for span in alpha_line)
-    assert not any("▌" in span.text for line in lines for span in line)
+    selected_lines = [
+        line for line in lines if any(span.style == "selected" for span in line)
+    ]
+    assert len(selected_lines) == 2
+    assert all(
+        span.style == "selected"
+        for line in selected_lines
+        for span in line
+    )
+    assert all("▌" in render.plain_text([line]) for line in selected_lines)
+    assert not any("▌" in span.text for line in lines for span in line if line not in selected_lines)
+    alpha_lines = [
+        line for line in lines if "alpha" in render.plain_text([line])
+    ]
+    assert len(alpha_lines) == 1
+    assert all(
+        span.style in {"plain", "bold", "muted", "green"} for span in alpha_lines[0]
+    )
 
 
 def test_sidebar_scrolls_to_keep_selection_visible_with_overflow_markers() -> None:
@@ -177,7 +249,6 @@ def test_sidebar_narrow_width_and_missing_fields_are_safe() -> None:
     narrow = render.sidebar_lines(data(ws), "alpha", width=12)
     rendered = render.plain_text(narrow)
     assert "alpha" in rendered
-    assert "0/5" in rendered
     assert all(render.display_width("".join(s.text for s in line)) <= 12 for line in narrow)
 
     tiny = render.sidebar_lines(data(ws), "alpha", width=5)

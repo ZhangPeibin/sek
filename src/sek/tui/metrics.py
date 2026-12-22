@@ -73,6 +73,60 @@ def workspace_percent(workspace: dict) -> int:
     return 100 if str(workspace.get("status") or "") == "done" else 0
 
 
+def display_percent(workspace: dict) -> int:
+    """Return the dashboard percentage: verified tickets when tracked, else stages."""
+    progress = implementation_progress(workspace)
+    if progress is not None:
+        verified, total = progress
+        return round(verified * 100 / total) if total > 0 else 0
+    return workspace_percent(workspace)
+
+
+def workspace_tickets(workspace: dict) -> list[dict]:
+    return _tickets(workspace)
+
+
+IMPLEMENTATION_LABELS = {
+    "pending": "Pending",
+    "in-progress": "Developing",
+    "verifying": "Verifying",
+    "verified": "Verified",
+    "failed": "Failed",
+    "blocked": "Blocked",
+    "unknown": "Unknown",
+}
+
+TICKET_STATUS_LABELS = {
+    "pending": "Pending",
+    "in-progress": "In progress",
+    "done": "Done",
+}
+
+IMPLEMENTATION_PHASE_TITLES = {
+    "pending": "Pending",
+    "in-progress": "Development",
+    "verifying": "Verification",
+    "verified": "Verified",
+    "failed": "Failed",
+    "blocked": "Blocked",
+    "unknown": "Unknown",
+}
+
+
+def ticket_status_label(ticket: dict, workspace: dict) -> str:
+    phase = ticket_phase(ticket, workspace)
+    if uses_implementation(workspace):
+        return IMPLEMENTATION_LABELS.get(phase, "Unknown")
+    return TICKET_STATUS_LABELS.get(phase, "Unknown")
+
+
+def ticket_phase_title(ticket: dict, workspace: dict) -> str:
+    phase = ticket_phase(ticket, workspace)
+    if uses_implementation(workspace):
+        return IMPLEMENTATION_PHASE_TITLES.get(phase, "Unknown")
+    return TICKET_STATUS_LABELS.get(phase, "Unknown")
+
+
 def overall_percent(data: dict) -> int:
     workspaces = data.get("workspaces") if isinstance(data, dict) else None
     if not isinstance(workspaces, list):
@@ -322,6 +376,69 @@ def workspace_group(workspace: dict, now: object = None) -> str:
     if status == "done":
         return "Done"
     return "In progress"
+
+
+def _has_blocked_work(workspace: dict) -> bool:
+    if execution_tickets(workspace, "blocked"):
+        return True
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict) and implementation.get("status") == "blocked":
+        return True
+    return any(
+        ticket_phase(ticket, workspace) == "blocked" for ticket in _tickets(workspace)
+    )
+
+
+def _has_failed_work(workspace: dict) -> bool:
+    if execution_tickets(workspace, "failed"):
+        return True
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict) and implementation.get("status") == "failed":
+        return True
+    return any(
+        ticket_phase(ticket, workspace) == "failed" for ticket in _tickets(workspace)
+    )
+
+
+def workspace_activity_label(workspace: dict, now: object = None) -> str:
+    """Return the short status word shown under a workspace in the sidebar."""
+    if not isinstance(workspace, dict):
+        return "Unknown"
+    group = workspace_group(workspace, now)
+    if group == "Invalid":
+        return "Invalid"
+    if group == "Done":
+        return "Done"
+    if group == "Awaiting approval":
+        return "Awaiting"
+    if group == "In progress":
+        return "Active"
+    attention = workspace.get("attention")
+    kind = (
+        str(attention.get("kind") or "")
+        if isinstance(attention, dict)
+        else ""
+    )
+    if kind == "stale":
+        return "Stale"
+    if kind == "verification":
+        return "Failed"
+    if kind == "invalid":
+        return "Invalid"
+    if _has_blocked_work(workspace):
+        return "Blocked"
+    if _has_failed_work(workspace):
+        return "Failed"
+    if has_retrying_work(workspace):
+        return "Retrying"
+    if now is not None and workspace_stale(workspace, now):
+        return "Stale"
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict):
+        status = str(implementation.get("status") or "")
+        if status == "unknown":
+            return "Unknown"
+    return "Attention"
 
 
 def sidebar_workspaces(data: dict, now: object = None) -> list[dict]:

@@ -14,6 +14,7 @@ from . import metrics, theme
 LOGGER = logging.getLogger(__name__)
 
 AREAS = ("portfolio", "run", "plan", "timeline")
+DEFAULT_AREA = "dashboard"
 AREA_KEYS = {
     "1": "portfolio",
     "2": "run",
@@ -21,9 +22,10 @@ AREA_KEYS = {
     "4": "timeline",
 }
 AREA_COMMANDS = {
+    "dashboard": "dashboard",
+    "home": "dashboard",
     "portfolio": "portfolio",
     "overview": "portfolio",
-    "dashboard": "portfolio",
     "run": "run",
     "plan": "plan",
     "workspaces": "plan",
@@ -126,7 +128,9 @@ class Session:
         self._theme_saver = config.save_theme if theme_saver is None else theme_saver
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
-        self.active_area = "portfolio"
+        self.selected_ticket_id: str | None = None
+        self.focus = "workspace"
+        self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
         self.loaded_at: datetime | None = None
         self.now: datetime | None = None
@@ -193,8 +197,10 @@ class Session:
         )
         if self.selected_slug != previous:
             self.reset_board()
+            self.reset_ticket()
             self.scroll = 0
         self.clamp_board()
+        self.clamp_ticket()
         return True
 
     def tick(self, now: object = None) -> bool:
@@ -234,12 +240,49 @@ class Session:
         self.board_column = 0
         self.board_row = 0
 
+    def workspace_tickets(self) -> list[dict]:
+        workspace = self.selected_workspace()
+        if not isinstance(workspace, dict):
+            return []
+        return metrics.workspace_tickets(workspace)
+
+    def reset_ticket(self) -> None:
+        tickets = self.workspace_tickets()
+        self.selected_ticket_id = tickets[0]["id"] if tickets else None
+
+    def clamp_ticket(self) -> None:
+        tickets = self.workspace_tickets()
+        ids = [str(ticket.get("id")) for ticket in tickets]
+        if self.selected_ticket_id not in ids:
+            self.selected_ticket_id = ids[0] if ids else None
+
+    def move_ticket(self, delta: int) -> None:
+        tickets = self.workspace_tickets()
+        if not tickets:
+            self.selected_ticket_id = None
+            return
+        ids = [str(ticket.get("id")) for ticket in tickets]
+        self.clamp_ticket()
+        if self.selected_ticket_id not in ids:
+            self.selected_ticket_id = ids[0]
+            return
+        index = ids.index(self.selected_ticket_id)
+        self.selected_ticket_id = ids[
+            max(0, min(len(ids) - 1, index + delta))
+        ]
+
+    def toggle_focus(self) -> None:
+        if self.active_area != "dashboard":
+            return
+        self.focus = "tickets" if self.focus == "workspace" else "workspace"
+
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
         if selected != self.selected_slug:
             self.selected_slug = selected
             self.reset_board()
+            self.reset_ticket()
             self.scroll = 0
 
     def _board_columns(self) -> list[tuple[str, str, list[dict]]]:
@@ -284,6 +327,8 @@ class Session:
     def move_vertical(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(0, delta)
+        elif self.active_area == "dashboard" and self.focus == "tickets":
+            self.move_ticket(delta)
         else:
             self.move_selection(delta)
 
@@ -292,14 +337,18 @@ class Session:
             self.move_board(delta, 0)
 
     def set_area(self, area: str) -> None:
-        if area not in AREAS and area != "flow":
+        if area not in AREAS and area not in ("dashboard", "flow"):
             return
         if area == "flow" and self.active_area != "flow":
             self.previous_area = self.active_area
         self.scroll = 0
         self.active_area = area
+        if area != "dashboard":
+            self.focus = "workspace"
         if area == "run":
             self.clamp_board()
+        if area == "dashboard":
+            self.clamp_ticket()
 
     def cycle_area(self, delta: int) -> None:
         if self.active_area in AREAS:
@@ -311,7 +360,7 @@ class Session:
     def toggle_flow(self) -> None:
         if self.active_area == "flow":
             target = self.previous_area
-            if target not in AREAS:
+            if target not in AREAS and target != "dashboard":
                 target = "plan"
             self.scroll = 0
             self.active_area = target
@@ -336,6 +385,7 @@ class Session:
         )
         if self.selected_slug != previous:
             self.reset_board()
+            self.reset_ticket()
             self.scroll = 0
 
     def start_filter(self) -> None:
@@ -420,6 +470,7 @@ class Session:
             )
             if self.selected_slug != previous:
                 self.reset_board()
+                self.reset_ticket()
                 self.scroll = 0
         elif mode == "command":
             self.run_command(text)

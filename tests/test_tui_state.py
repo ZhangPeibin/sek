@@ -128,11 +128,11 @@ def test_session_startup_theme_uses_saved_config_and_environment(tmp_path: Path,
     assert Session(project, loader).theme == "nord"
 
     monkeypatch.setenv("SEK_TUI_THEME", "unknown")
-    assert Session(project, loader).theme == "tokyo_night_day"
+    assert Session(project, loader).theme == "sek_dark"
 
     monkeypatch.delenv("SEK_TUI_THEME")
     config_file.write_text('theme = "gone_theme"\n', encoding="utf-8")
-    assert Session(project, loader).theme == "tokyo_night_day"
+    assert Session(project, loader).theme == "sek_dark"
 
 
 def test_session_initial_load_selects_first_workspace(tmp_path: Path) -> None:
@@ -174,7 +174,7 @@ def test_session_refresh_keeps_selection_and_falls_back(tmp_path: Path) -> None:
 def test_session_navigation_and_scroll(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     session.scroll_by(1, 4)
     assert session.scroll == 4
     assert session.active_scroll() == 4
@@ -197,7 +197,7 @@ def test_session_navigation_and_scroll(tmp_path: Path) -> None:
 def test_session_area_focus_flow_toggle_refresh_and_scroll_kept(tmp_path: Path) -> None:
     loader = Loader(payload(workspace("alpha"), workspace("beta")))
     session = Session(tmp_path / "project", loader)
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     session.set_area("run")
     assert session.active_area == "run"
     session.toggle_flow()
@@ -331,14 +331,14 @@ def test_session_enter_in_flow_leaves_view_unchanged(tmp_path: Path) -> None:
     session.scroll = 3
     session.open_selection()
     assert session.active_area == "flow"
-    assert session.previous_area == "portfolio"
+    assert session.previous_area == "dashboard"
     assert session.scroll == 3
 
 
 def test_session_active_area_routes_per_area_movement_keys(tmp_path: Path) -> None:
     data = payload(workspace("alpha"), workspace("beta"))
     session = Session(tmp_path / "project", Loader(data))
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     session.move_vertical(1)
     assert session.selected_slug == "beta"
     session.move_horizontal(1)
@@ -368,7 +368,8 @@ def test_session_area_commands_and_overview_top(tmp_path: Path) -> None:
     for command, expected in (
         ("portfolio", "portfolio"),
         ("overview", "portfolio"),
-        ("dashboard", "portfolio"),
+        ("dashboard", "dashboard"),
+        ("home", "dashboard"),
         ("run", "run"),
         ("plan", "plan"),
         ("workspaces", "plan"),
@@ -389,8 +390,9 @@ def test_session_area_commands_and_overview_top(tmp_path: Path) -> None:
 
 
 def test_chrome_and_view_row_math() -> None:
-    assert render.main_height(10) == 5
+    assert render.main_height(10) == 4
     assert render.view_rows(10) == 7
+    assert render.view_rows(4, "dashboard") == 4
     assert render.chrome_rows(2) == 0
 
 
@@ -709,10 +711,10 @@ def test_session_timeline_filter_scroll_selection_and_enter(tmp_path: Path) -> N
         )
 
     top = screen(0)
-    session.scroll_by(1, 5)
-    assert session.scroll == 5
+    session.scroll_by(1, 8)
+    assert session.scroll == 8
     session.clamp_scroll(5, 12)
-    assert session.scroll == 5
+    assert session.scroll == 7
     scrolled = screen(session.scroll)
     assert scrolled != top
     assert "alpha-marker-9" in top and "alpha-marker-0" not in top

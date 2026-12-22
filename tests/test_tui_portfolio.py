@@ -369,8 +369,9 @@ def test_portfolio_and_sidebar_use_ticket_phases_without_execution_summary() -> 
     sidebar = render.plain_text(
         render.sidebar_lines(data, "phases", width=44, now=NOW)
     )
-    assert "T001 verifying" in sidebar
-    assert "0/2" in sidebar
+    assert "IN PROGRESS" in sidebar
+    assert "Active" in sidebar
+    assert "0%" in sidebar
 
 
 def test_retrying_workspace_attention_grouping_and_sidebar_activity() -> None:
@@ -421,12 +422,13 @@ def test_retrying_workspace_attention_grouping_and_sidebar_activity() -> None:
     sidebar = render.plain_text(
         render.sidebar_lines(data, "retrying", width=44, now=NOW)
     )
-    assert "Needs attention" in sidebar
-    retrying_line = next(
-        line for line in sidebar.splitlines() if "● retrying" in line
+    assert "NEEDS ATTENTION" in sidebar
+    sidebar_lines = sidebar.splitlines()
+    retrying_index = next(
+        index for index, line in enumerate(sidebar_lines) if "● retrying" in line
     )
-    assert "T003 retry" in retrying_line
-    assert "0/2" in retrying_line
+    assert "Retrying" in sidebar_lines[retrying_index + 1]
+    assert "0%" in sidebar_lines[retrying_index + 1]
     assert sidebar.index("retrying") < sidebar.index("healthy")
 
     malformed = workspace(
@@ -657,13 +659,13 @@ def test_header_shows_data_age_and_updated_timestamp() -> None:
         now=NOW,
     )
     rendered = render.plain_text([line])
-    assert "project /tmp/project" in rendered
-    assert "data 5m ago" in rendered
-    assert "updated 2026-12-22T11:00:00Z" in rendered
+    assert "◆ sek" in rendered
+    assert "/tmp/project" in rendered
+    assert "● live   updated 5m ago" in rendered
     missing = render.plain_text(
         [render.header_line(data, "/tmp/project", width=160, loaded_at=None, now=NOW)]
     )
-    assert "data unknown" in missing
+    assert "● live   updated unknown" in missing
 
 
 def test_kpi_strip_shows_execution_counts_and_drops_low_priority_blocks() -> None:
@@ -673,7 +675,7 @@ def test_kpi_strip_shows_execution_counts_and_drops_low_priority_blocks() -> Non
         "Progress",
         "Developing",
         "Verifying",
-        "Failed/blocked",
+        "Blocked",
         "Features",
         "Tickets",
     ):
@@ -708,23 +710,23 @@ def test_sidebar_shows_implementation_progress_and_urgent_activity() -> None:
     data = payload(*mixed_workspaces(), failed_next)
     lines = render.sidebar_lines(data, "active", width=44, now=NOW)
     rendered = "\n".join(texts(lines))
-    active_line = next(line for line in texts(lines) if "● active" in line)
-    assert "1/3" in active_line
-    assert "T003 verifying" in active_line
-    failed_line = next(
-        line
-        for line in texts(lines)
-        if "● failed" in line
-    )
-    assert "T001 failed" in failed_line
-    next_line = next(line for line in texts(lines) if "next-only" in line)
-    assert "0/2" in next_line
-    assert "T009 next" in next_line
-    confirm_line = next(line for line in texts(lines) if "confirm" in line)
-    assert "wait" in confirm_line and "3/3" in confirm_line
-    planning_line = next(line for line in texts(lines) if "blocked" in line)
-    assert "4/5" in planning_line
-    assert "Invalid" in rendered and "Needs attention" in rendered
+    sidebar_lines = texts(lines)
+
+    def row_after(slug: str) -> str:
+        index = next(i for i, line in enumerate(sidebar_lines) if f"● {slug}" in line)
+        return sidebar_lines[index + 1]
+
+    assert "Active" in row_after("active")
+    assert "33%" in row_after("active")
+    assert "Failed" in row_after("failed")
+    assert "0%" in row_after("failed")
+    assert "Active" in row_after("next-only")
+    assert "0%" in row_after("next-only")
+    assert "Awaiting" in row_after("confirm")
+    assert "100%" in row_after("confirm")
+    assert "Failed" in row_after("blocked")
+    assert "80%" in row_after("blocked")
+    assert "INVALID" in rendered and "NEEDS ATTENTION" in rendered
 
 
 def test_sidebar_selection_order_matches_portfolio_display_order() -> None:
@@ -784,7 +786,7 @@ def test_session_view_keys_commands_cycling_and_scroll_reset(tmp_path: Path) -> 
 
     data = payload(*mixed_workspaces())
     session = Session(tmp_path / "project", lambda project: data)
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     for _ in range(4):
         session.scroll_by(1, 5)
         assert session.scroll == 5
@@ -800,7 +802,7 @@ def test_session_view_keys_commands_cycling_and_scroll_reset(tmp_path: Path) -> 
     for command, expected in (
         ("portfolio", "portfolio"),
         ("overview", "portfolio"),
-        ("dashboard", "portfolio"),
+        ("dashboard", "dashboard"),
         ("run", "run"),
         ("plan", "plan"),
         ("workspaces", "plan"),
@@ -950,12 +952,12 @@ def test_render_screen_header_uses_loaded_age_and_survives_tiny_sizes() -> None:
             now=NOW,
         )
     )
-    assert "data 5m ago" in screen
-    assert "updated 2026-12-22T11:00:00Z" in screen
+    assert "● live   updated 5m ago" in screen
+    assert "/tmp/project" in screen
 
     for width in (1, 2, 3, 4, 10, 20, 40, 70):
         for height in (1, 2, 3, 4, 6, 10, 24):
-            for area in ("portfolio", "run", "plan", "timeline", "flow"):
+            for area in ("dashboard", "portfolio", "run", "plan", "timeline", "flow"):
                 lines = render.render_screen(
                     data,
                     project="/tmp/project",
@@ -980,7 +982,7 @@ def test_sidebar_implementation_rows_safe_at_narrow_widths() -> None:
         for line in lines:
             assert render.display_width("".join(span.text for span in line)) <= width
         if width >= 30:
-            assert "1/3" in render.plain_text(lines)
+            assert "33%" in render.plain_text(lines)
 
 
 def test_portfolio_footer_help_and_enter_behavior_agree(tmp_path: Path) -> None:
@@ -988,13 +990,16 @@ def test_portfolio_footer_help_and_enter_behavior_agree(tmp_path: Path) -> None:
     assert "Enter plan" not in portfolio_footer
     assert "Enter plan" in render.plain_text([render.footer_line("run")])
     assert "Enter plan" in render.plain_text([render.footer_line("timeline")])
+    dashboard_footer = render.plain_text([render.footer_line("dashboard")])
+    for hint in ("↑↓ workspace", "Tab focus", "j/k ticket", "? help", "q quit"):
+        assert hint in dashboard_footer
     help_text = render.plain_text(render.help_lines())
     assert "open Plan from Run or Timeline" in help_text
 
     session = Session(tmp_path / "project", lambda project: payload(*mixed_workspaces()))
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
     session.open_selection()
-    assert session.active_area == "portfolio"
+    assert session.active_area == "dashboard"
 
 
 def test_malformed_status_fields_do_not_crash_portfolio_sidebar_or_header() -> None:
@@ -1048,7 +1053,7 @@ def test_malformed_status_fields_do_not_crash_portfolio_sidebar_or_header() -> N
             )
         ]
     )
-    assert "project /tmp/project" in header
+    assert "/tmp/project" in header
 
     screen = render.render_screen(
         data,
@@ -1203,21 +1208,19 @@ def test_portfolio_and_sidebar_mark_stale_active_tickets_and_kpi_count() -> None
             assert render.display_width(line) <= width
 
     sidebar = render.sidebar_lines(data, "stale", width=44, now=NOW)
-    sidebar_text = "\n".join(texts(sidebar))
-    assert "Needs attention" in sidebar_text
-    stale_line = next(line for line in texts(sidebar) if "● stale" in line)
-    assert "T001 stale" in stale_line
-    fresh_line = next(line for line in texts(sidebar) if "● fresh" in line)
-    assert "T001 verifying" in fresh_line
-    assert "stale" not in fresh_line
+    sidebar_lines = texts(sidebar)
+    sidebar_text = "\n".join(sidebar_lines)
+    assert "NEEDS ATTENTION" in sidebar_text
+    stale_index = next(i for i, line in enumerate(sidebar_lines) if "● stale" in line)
+    assert "Stale" in sidebar_lines[stale_index + 1]
+    fresh_index = next(i for i, line in enumerate(sidebar_lines) if "● fresh" in line)
+    assert "Active" in sidebar_lines[fresh_index + 1]
+    assert "stale" not in sidebar_lines[fresh_index].lower()
     for slug in ("verified", "pending", "legacy"):
-        line = next(line for line in texts(sidebar) if f"● {slug}" in line)
-        assert "stale" not in line
+        index = next(i for i, line in enumerate(sidebar_lines) if f"● {slug}" in line)
+        assert "stale" not in "\n".join(sidebar_lines[index : index + 2]).lower()
 
-    label_line, value_line = [
-        render.plain_text([line]) for line in render.kpi_lines(data, 140, now=NOW)
-    ]
-    assert "Stale" in label_line
-    column = label_line.index("Stale")
-    assert value_line[column : column + 1] == "1"
+    kpi = render.plain_text(render.kpi_lines(data, 140, now=NOW))
+    assert "Blocked" in kpi
+    assert "Stale" not in kpi
     assert metrics.stale_ticket_count(data, NOW) == 1

@@ -318,6 +318,20 @@ def _ticket_title(text: str, ticket: str) -> str:
     return ""
 
 
+def _ticket_scope(text: str) -> str:
+    body = section(text, "Scope")
+    parts: list[str] = []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith(("- ", "* ")):
+            stripped = stripped[2:].strip()
+        if stripped:
+            parts.append(stripped)
+    return " ".join(parts)
+
+
 def _checkbox_progress(text: str) -> dict:
     body = section(text, "Acceptance Criteria")
     checked = 0
@@ -417,6 +431,7 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
         entry = {
             "id": ticket,
             "title": _ticket_title(text, ticket),
+            "scope": _ticket_scope(text),
             "feature": parent,
             "status": _ticket_status(progress),
             "blocked_by": sorted(ticket_blocked_by(text)),

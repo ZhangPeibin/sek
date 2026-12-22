@@ -182,9 +182,9 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
     assert "2 Workspaces" not in text
     assert "5 Flow" not in text
     body = [line[2:-2] for line in lines[2:-2]]
-    assert "◆" in body[0] and "sek" in body[0]
-    assert "project /tmp/project" in body[0]
-    assert "updated 2026-12-17T10:00:00Z" in body[0]
+    assert "◆ sek" in body[0]
+    assert "/tmp/project" in body[0]
+    assert "● live   updated unknown" in body[0]
     inner_w, _ = render.frame_inner_size(140, 40)
     left_w, _ = render.column_widths(inner_w)
     left_text = "\n".join(line[:left_w] for line in body)
@@ -193,15 +193,15 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
         "Progress",
         "Developing",
         "Verifying",
-        "Failed/blocked",
+        "Blocked",
         "Features",
         "Tickets",
     ):
         assert expected in text
-    assert "Workspaces  2" in left_text
-    assert "1 attention" in left_text
-    assert "Awaiting approval  1" in left_text
-    assert "Done  1" in left_text
+    assert "WORKSPACES" in left_text
+    assert "2 workspaces" in left_text
+    assert "AWAITING APPROVAL" in left_text
+    assert "DONE" in left_text
     assert "alpha" in left_text and "beta" in left_text
     assert "▌ 3 Plan" in right_text
     assert "2 Run" in right_text and "Timeline" in right_text
@@ -268,13 +268,8 @@ def test_project_header_and_active_tab_span_colors() -> None:
         sample_data(), project="/tmp/project", selected_slug="alpha", width=140, height=30
     )
     spans = [span for line in lines for span in line]
-    assert any(
-        "awaiting-approval" in span.text and span.style == "pill_yellow"
-        for span in spans
-    )
-    assert any(span.text == "s" and span.style == "grad1" for span in spans)
-    assert any(span.text == "e" and span.style == "grad2" for span in spans)
-    assert any(span.text == "k" and span.style == "grad3" for span in spans)
+    assert any(span.text == "◆ " and span.style == "accent" for span in spans)
+    assert any(span.text == "sek" and span.style == "accent" for span in spans)
     assert any(
         span.text == "1 Portfolio" and span.style == "area_workspaces"
         for span in spans
@@ -283,7 +278,6 @@ def test_project_header_and_active_tab_span_colors() -> None:
         span.text == "2 Run" and span.style == "muted" for span in spans
     )
     assert not any(span.style == "tab_active" for span in spans)
-    assert any(span.text.startswith("█") and span.style.startswith("grad") for span in spans)
 
 
 def test_kpi_strip_drops_low_priority_blocks_on_narrow_width() -> None:
@@ -298,7 +292,7 @@ def test_kpi_strip_drops_low_priority_blocks_on_narrow_width() -> None:
 
 def test_sidebar_and_workspace_detail() -> None:
     text = screen(sample_data(), width=140, height=50, active_area="plan")
-    assert "Workspaces" in text
+    assert "WORKSPACES" in text
     assert "alpha" in text
     assert "beta" in text
     assert "Alpha requirement" in text
@@ -323,12 +317,16 @@ def test_sidebar_and_workspace_detail() -> None:
 def test_sidebar_status_and_selection_use_tokens() -> None:
     lines = render.sidebar_lines(sample_data(), "beta", width=32)
     selected = [line for line in lines if any(span.style == "selected" for span in line)]
-    assert selected
-    assert all(span.style == "selected" for span in selected[0])
-    beta_header = [line for line in lines if "Awaiting approval" in "".join(s.text for s in line)]
+    assert len(selected) == 2
+    assert all(span.style == "selected" for line in selected for span in line)
+    beta_header = [
+        line
+        for line in lines
+        if "AWAITING APPROVAL" in "".join(s.text for s in line)
+    ]
     assert beta_header
     summary = "".join(span.text for line in lines for span in line)
-    assert "1 attention" in summary
+    assert "2 workspaces" in summary
 
 
 def test_feature_ticket_rows_for_second_workspace() -> None:
@@ -382,7 +380,7 @@ def test_empty_workspaces_and_empty_feature_ticket_sections() -> None:
     assert "No planning workspaces in this project." in text
     assert "Progress" in text and "Developing" in text
     assert "0" in text
-    assert "Workspaces  0" in text
+    assert "0 workspaces" in text
     assert "(none)" in text
     for title in ("Portfolio", "Run", "Plan", "Timeline"):
         assert title in text
@@ -450,7 +448,7 @@ def test_error_and_sanitization_are_inert() -> None:
     assert "\x07" not in text
     assert "\r" not in text
     assert "Status error" in text
-    assert "Workspaces" in text
+    assert "WORKSPACES" in text
     assert "Run" in text
     assert "load  [31mfailed" in text
     assert "[31mRed" in text
@@ -485,7 +483,7 @@ def test_scroll_and_detail_content_height() -> None:
         "summary": summary(),
         "workspaces": [workspace],
     }
-    assert render.main_height(14) == 9
+    assert render.main_height(14) == 8
     inner_w, _ = render.frame_inner_size(120, 20)
     left_w, right_w = render.column_widths(inner_w)
     assert left_w > 0
@@ -620,6 +618,6 @@ def test_selected_workspace_with_control_character_slug_stays_selected() -> None
     selected_lines = [
         line for line in lines if any(span.style == "selected" for span in line)
     ]
-    assert len(selected_lines) == 1
-    assert all(span.style == "selected" for span in selected_lines[0])
+    assert len(selected_lines) == 2
+    assert all(span.style == "selected" for line in selected_lines for span in line)
     assert any("be ta" in span.text for line in selected_lines for span in line)

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from .. import config
 from ..errors import SekError
 
-DEFAULT_THEME = "tokyo_night_day"
+DEFAULT_THEME = "sek_dark"
 ENV_THEME = "SEK_TUI_THEME"
 
 COLOR_TOKENS = (
@@ -60,6 +60,7 @@ class Theme:
     palette: dict[str, str]
     background: str
     foreground: str
+    selection: str
 
 
 def _theme(
@@ -85,6 +86,7 @@ def _theme(
     flow: str,
     grads: tuple[str, str, str, str, str],
     pills: tuple[str, str, str, str, str] | None = None,
+    selection: str | None = None,
 ) -> Theme:
     pill_colors = pills or (green, yellow, red, blue, gray)
     palette = {
@@ -114,7 +116,7 @@ def _theme(
         "pill_blue": pill_colors[3],
         "pill_gray": pill_colors[4],
     }
-    return Theme(name, label, palette, background, foreground)
+    return Theme(name, label, palette, background, foreground, selection or divider)
 
 
 THEMES: dict[str, Theme] = {
@@ -540,6 +542,29 @@ THEMES: dict[str, Theme] = {
         timeline="#3fb950",
         flow="#bc8cff",
         grads=("#58a6ff", "#79c0ff", "#3fb950", "#d29922", "#f0883e"),
+    ),
+    "sek_dark": _theme(
+        "sek_dark",
+        "SEK Dark",
+        "#111720",
+        "#d4deeb",
+        green="#79d7a3",
+        yellow="#e7bd70",
+        red="#f28b92",
+        blue="#70d5e9",
+        accent="#70d5e9",
+        muted="#79889d",
+        border="#344050",
+        divider="#465468",
+        gray="#79889d",
+        tab="#79889d",
+        tab_active="#70d5e9",
+        workspaces="#70d5e9",
+        board="#e7bd70",
+        timeline="#79d7a3",
+        flow="#c4a7e7",
+        grads=("#70d5e9", "#70d5e9", "#79d7a3", "#79d7a3", "#79d7a3"),
+        selection="#23374a",
     ),
 }
 
