@@ -18,13 +18,13 @@ STAGES = (
 )
 
 STAGE_LABELS = {
-    "requirement": "需求",
-    "code-plan": "方案",
-    "specs": "规格",
-    "tickets": "工单",
-    "final-check": "总检查",
-    "implement": "实现",
-    "verify": "验证",
+    "requirement": "Requirement",
+    "code-plan": "Code Plan",
+    "specs": "Specs",
+    "tickets": "Tickets",
+    "final-check": "Final Check",
+    "implement": "Implement",
+    "verify": "Verify",
 }
 
 FEATURE_RECORD = re.compile(r"(?:^|/)(F\d+)\.md$")
@@ -151,14 +151,14 @@ def _requirement_flow(stages: dict[str, dict]) -> Flow:
     source_done = source if isinstance(source, bool) else bool(artifacts)
     return Flow(
         steps=(
-            Step("收集来源", "verified" if source_done else "pending"),
+            Step("Collect source", "verified" if source_done else "pending"),
             Step(
-                "需求说明",
+                "Write brief",
                 "verified" if "requirement-brief.md" in artifacts else "pending",
             ),
-            Step("检查", _check_status(stage)),
-            Step("独立验证", _verify_status(stage)),
-            Step("审批", _approval_status(stage)),
+            Step("Checks", _check_status(stage)),
+            Step("Verify", _verify_status(stage)),
+            Step("Approve", _approval_status(stage)),
         )
     )
 
@@ -171,10 +171,10 @@ def _code_plan_flow(stages: dict[str, dict]) -> Flow:
     artifacts = _artifacts(stage)
     return Flow(
         steps=(
-            Step("读需求", "verified" if requirement_done else "pending"),
-            Step("写方案", "verified" if "code-plan.md" in artifacts else "pending"),
-            Step("检查", _check_status(stage)),
-            Step("验证", _verify_status(stage)),
+            Step("Read brief", "verified" if requirement_done else "pending"),
+            Step("Write plan", "verified" if "code-plan.md" in artifacts else "pending"),
+            Step("Checks", _check_status(stage)),
+            Step("Verify", _verify_status(stage)),
         )
     )
 
@@ -284,10 +284,10 @@ def _final_check_flow(stages: dict[str, dict]) -> Flow:
         reviewers = "pending"
     return Flow(
         steps=(
-            Step("清单检查", inventory),
-            Step("评审", reviewers),
-            Step("写报告", "verified" if report_written else "pending"),
-            Step("审批", _approval_status(stage)),
+            Step("Inventory", inventory),
+            Step("Reviewers", reviewers),
+            Step("Write report", "verified" if report_written else "pending"),
+            Step("Approve", _approval_status(stage)),
         )
     )
 
@@ -358,73 +358,73 @@ def implement_rows(workspace: dict) -> list[tuple[str, tuple[Step, ...]]]:
         if not uses_implementation:
             if phase == "done":
                 steps = (
-                    Step("待办", "verified"),
-                    Step("开发中", "verified"),
-                    Step("验证中", "verified"),
-                    Step("已验证", "verified"),
+                    Step("Pending", "verified"),
+                    Step("Developing", "verified"),
+                    Step("Verifying", "verified"),
+                    Step("Verified", "verified"),
                 )
             elif phase == "in-progress":
                 steps = (
-                    Step("待办", "verified"),
-                    Step("开发中", "in-progress"),
-                    Step("验证中", "pending"),
-                    Step("已验证", "pending"),
+                    Step("Pending", "verified"),
+                    Step("Developing", "in-progress"),
+                    Step("Verifying", "pending"),
+                    Step("Verified", "pending"),
                 )
             else:
                 steps = (
-                    Step("待办", "pending"),
-                    Step("开发中", "pending"),
-                    Step("验证中", "pending"),
-                    Step("已验证", "pending"),
+                    Step("Pending", "pending"),
+                    Step("Developing", "pending"),
+                    Step("Verifying", "pending"),
+                    Step("Verified", "pending"),
                 )
         elif phase == "in-progress":
             steps = (
-                Step("待办", "verified"),
-                Step("开发中", "in-progress"),
-                Step("验证中", "pending"),
-                Step("已验证", "pending"),
+                Step("Pending", "verified"),
+                Step("Developing", "in-progress"),
+                Step("Verifying", "pending"),
+                Step("Verified", "pending"),
             )
         elif phase == "verifying":
             steps = (
-                Step("待办", "verified"),
-                Step("开发中", "verified"),
-                Step("验证中", "in-progress"),
-                Step("已验证", "pending"),
+                Step("Pending", "verified"),
+                Step("Developing", "verified"),
+                Step("Verifying", "in-progress"),
+                Step("Verified", "pending"),
             )
         elif phase == "verified":
             steps = (
-                Step("待办", "verified"),
-                Step("开发中", "verified"),
-                Step("验证中", "verified"),
-                Step("已验证", "verified"),
+                Step("Pending", "verified"),
+                Step("Developing", "verified"),
+                Step("Verifying", "verified"),
+                Step("Verified", "verified"),
             )
         elif phase == "failed":
             steps = (
-                Step("待办", "verified"),
-                Step("开发中", "verified"),
-                Step("验证中", "verified"),
-                Step("失败", "needs-attention"),
+                Step("Pending", "verified"),
+                Step("Developing", "verified"),
+                Step("Verifying", "verified"),
+                Step("Failed", "needs-attention"),
             )
         elif phase == "blocked":
             steps = (
-                Step("待办", "verified"),
-                Step("开发中", "verified"),
-                Step("验证中", "verified"),
-                Step("阻塞", "needs-attention"),
+                Step("Pending", "verified"),
+                Step("Developing", "verified"),
+                Step("Verifying", "verified"),
+                Step("Blocked", "needs-attention"),
             )
         elif _pending_attempts(ticket) > 0:
             steps = (
-                Step("重试", "awaiting-approval"),
-                Step("开发中", "pending"),
-                Step("验证中", "pending"),
-                Step("已验证", "pending"),
+                Step("Retry", "awaiting-approval"),
+                Step("Developing", "pending"),
+                Step("Verifying", "pending"),
+                Step("Verified", "pending"),
             )
         else:
             steps = (
-                Step("待办", "pending"),
-                Step("开发中", "pending"),
-                Step("验证中", "pending"),
-                Step("已验证", "pending"),
+                Step("Pending", "pending"),
+                Step("Developing", "pending"),
+                Step("Verifying", "pending"),
+                Step("Verified", "pending"),
             )
         rows.append((ticket_id, steps))
     return rows
@@ -436,13 +436,13 @@ def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
         ticket_id = str(ticket.get("id") or "")
         phase = metrics.ticket_phase(ticket, workspace)
         if phase in ("verified", "done", "completed"):
-            results.append(Step(f"{ticket_id} 已验证", "verified"))
+            results.append(Step(f"{ticket_id} Verified", "verified"))
         elif phase == "failed":
-            results.append(Step(f"{ticket_id} 失败", "needs-attention"))
+            results.append(Step(f"{ticket_id} Failed", "needs-attention"))
         elif phase == "verifying":
-            results.append(Step(f"{ticket_id} 验证中", "in-progress"))
+            results.append(Step(f"{ticket_id} Verifying", "in-progress"))
         else:
-            results.append(Step(f"{ticket_id} 待验证", "pending"))
+            results.append(Step(f"{ticket_id} Pending", "pending"))
     implementation = workspace.get("implementation")
     has_implementation = isinstance(implementation, dict)
     counts = implementation_counts(workspace)
@@ -468,9 +468,9 @@ def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
     else:
         confirm_status = "pending"
     final = [
-        Step("最终验证", final_status),
-        Step("实现报告", report_status),
-        Step("用户确认", confirm_status),
+        Step("Final verify", final_status),
+        Step("Report", report_status),
+        Step("Confirm", confirm_status),
     ]
     return results, final
 
