@@ -973,3 +973,69 @@ def test_report_render_write_and_confirmation(tmp_path: Path) -> None:
     assert state["status"] == "in-progress"
     workflow.confirm_report(state)
     assert state["status"] == "completed"
+
+
+def test_implementation_state_records_implementer_and_verifier_agents(
+    tmp_path: Path, capsys
+) -> None:
+    workspace = tmp_path / "planning"
+    (workspace / "tickets").mkdir(parents=True)
+    (workspace / "tickets" / "T001-a.md").write_text("x", encoding="utf-8")
+    assert implementation_state.main([str(workspace), "init"]) == 0
+    capsys.readouterr()
+
+    assert implementation_state.main(
+        [
+            str(workspace),
+            "set-phase",
+            "T001",
+            "in-progress",
+            "--agent",
+            "build",
+            "--model",
+            "model-a",
+        ]
+    ) == 0
+    started = json.loads(capsys.readouterr().out)
+    assert started["tickets"]["T001"]["implemented_by"] == "build / model-a"
+    assert started["events"][-1]["agent"] == "build"
+    assert started["events"][-1]["model"] == "model-a"
+
+    assert implementation_state.main(
+        [
+            str(workspace),
+            "set-phase",
+            "T001",
+            "verifying",
+            "--agent",
+            "verify",
+            "--model",
+            "model-b",
+        ]
+    ) == 0
+    verifying = json.loads(capsys.readouterr().out)
+    assert verifying["tickets"]["T001"]["verified_by"] == "verify / model-b"
+    assert verifying["events"][-1]["agent"] == "verify"
+    assert verifying["events"][-1]["model"] == "model-b"
+
+    state, problems = implementation_state.load_state(workspace)
+    assert problems == []
+    assert state is not None
+    workflow.mark_ticket_in_progress(
+        state, "T001", agent="build-2", model="model-c"
+    )
+    assert state["tickets"]["T001"]["implemented_by"] == "build-2 / model-c"
+    workflow.mark_ticket_verifying(
+        state, "T001", agent="verify-2", model="model-d"
+    )
+    assert state["tickets"]["T001"]["verified_by"] == "verify-2 / model-d"
+    workflow.apply_ticket_verification(
+        state, "T001", True, commit="abc123", agent="verify-2", model="model-d"
+    )
+    assert state["tickets"]["T001"]["status"] == "verified"
+    assert state["tickets"]["T001"]["verified_by"] == "verify-2 / model-d"
+    assert implementation_state.validate_state(state) == []
+
+    state["tickets"]["T001"]["implemented_by"] = 42
+    problems = implementation_state.validate_state(state)
+    assert any("implemented_by" in problem for problem in problems)

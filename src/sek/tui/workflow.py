@@ -36,6 +36,15 @@ DONE_STAGE_STATUSES = ("approved", "verified")
 class Step:
     label: str
     status: str
+    by: str = ""
+
+
+@dataclass(frozen=True)
+class ImplementRow:
+    ticket_id: str
+    steps: tuple[Step, ...]
+    implemented_by: str = ""
+    verified_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -349,9 +358,13 @@ def _pending_attempts(ticket: dict) -> int:
     return 0
 
 
-def implement_rows(workspace: dict) -> list[tuple[str, tuple[Step, ...]]]:
+def _agent_text(value: object) -> str:
+    return value.strip() if isinstance(value, str) and value.strip() else ""
+
+
+def implement_rows(workspace: dict) -> list[ImplementRow]:
     uses_implementation = metrics.uses_implementation(workspace)
-    rows: list[tuple[str, tuple[Step, ...]]] = []
+    rows: list[ImplementRow] = []
     for ticket in _ticket_order(workspace):
         ticket_id = str(ticket.get("id") or "")
         phase = metrics.ticket_phase(ticket, workspace)
@@ -426,7 +439,14 @@ def implement_rows(workspace: dict) -> list[tuple[str, tuple[Step, ...]]]:
                 Step("Verifying", "pending"),
                 Step("Verified", "pending"),
             )
-        rows.append((ticket_id, steps))
+        rows.append(
+            ImplementRow(
+                ticket_id,
+                steps,
+                implemented_by=_agent_text(ticket.get("implemented_by")),
+                verified_by=_agent_text(ticket.get("verified_by")),
+            )
+        )
     return rows
 
 
@@ -435,14 +455,19 @@ def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
     for ticket in _ticket_order(workspace):
         ticket_id = str(ticket.get("id") or "")
         phase = metrics.ticket_phase(ticket, workspace)
+        verified_by = _agent_text(ticket.get("verified_by"))
         if phase in ("verified", "done", "completed"):
-            results.append(Step(f"{ticket_id} Verified", "verified"))
+            results.append(Step(f"{ticket_id} Verified", "verified", verified_by))
         elif phase == "failed":
-            results.append(Step(f"{ticket_id} Failed", "needs-attention"))
+            results.append(
+                Step(f"{ticket_id} Failed", "needs-attention", verified_by)
+            )
         elif phase == "verifying":
-            results.append(Step(f"{ticket_id} Verifying", "in-progress"))
+            results.append(
+                Step(f"{ticket_id} Verifying", "in-progress", verified_by)
+            )
         else:
-            results.append(Step(f"{ticket_id} Pending", "pending"))
+            results.append(Step(f"{ticket_id} Pending", "pending", verified_by))
     implementation = workspace.get("implementation")
     has_implementation = isinstance(implementation, dict)
     counts = implementation_counts(workspace)

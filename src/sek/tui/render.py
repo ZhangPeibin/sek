@@ -2886,9 +2886,9 @@ def _ticket_status_style(ticket: dict, workspace: dict) -> str:
     }.get(label, "muted")
 
 
-FLOW_BOX_INNER = 11
+FLOW_BOX_INNER = 12
 FLOW_BOX_WIDTH = FLOW_BOX_INNER + 4
-FLOW_ARROW = " ─▶ "
+FLOW_ARROW = " ─▶"
 FLOW_ARROW_WIDTH = len(FLOW_ARROW)
 
 
@@ -3032,47 +3032,62 @@ def _flow_connector_lines(width: int) -> list[list[Span]]:
 
 
 def _implement_chain_lines(
-    rows: list[tuple[str, tuple[workflow.Step, ...]]], width: int
+    rows: list[workflow.ImplementRow], width: int
 ) -> list[list[Span]]:
     width = max(1, int(width))
     if not rows:
         return _pack_flow_boxes([("No tickets", "pending")], width)
-    id_width = max(6, max(display_width(tid) for tid, _ in rows) + 2)
+    id_width = max(6, max(display_width(row.ticket_id) for row in rows) + 2)
     inline = width >= id_width + 4 * FLOW_BOX_WIDTH + 3 * FLOW_ARROW_WIDTH
     lines: list[list[Span]] = []
-    for ticket_id, steps in rows:
-        items = [(step.label, step.status) for step in steps]
+    for row in rows:
+        ticket_id = row.ticket_id
+        items = [(step.label, step.status) for step in row.steps]
+        indent = 0
         if not inline:
             lines.append(clip_spans([Span(ticket_id, "bold")], width))
             lines.extend(_pack_flow_boxes(items, width))
-            continue
-        boxes = [_flow_box_lines(label, status) for label, status in items]
-        max_content = max(len(box_lines) - 2 for box_lines in boxes)
-        padded: list[tuple[list[Span], list[list[Span]], list[Span]]] = []
-        for (_, status), box_lines in zip(items, boxes):
-            content = list(box_lines[1:-1])
-            while len(content) < max_content:
-                content.append(_flow_box_blank_line(status))
-            padded.append((box_lines[0], content, box_lines[-1]))
-        top = [Span(" " * id_width)]
-        for index, (top_line, _, _) in enumerate(padded):
-            if index:
-                top.append(Span(" " * FLOW_ARROW_WIDTH))
-            top.extend(top_line)
-        lines.append(clip_spans(top, width))
-        for content_index in range(max_content):
-            row_line = [_field(ticket_id, id_width, "bold")]
-            for index, (_, content, _) in enumerate(padded):
+        else:
+            indent = id_width
+            boxes = [_flow_box_lines(label, status) for label, status in items]
+            max_content = max(len(box_lines) - 2 for box_lines in boxes)
+            padded: list[tuple[list[Span], list[list[Span]], list[Span]]] = []
+            for (_, status), box_lines in zip(items, boxes):
+                content = list(box_lines[1:-1])
+                while len(content) < max_content:
+                    content.append(_flow_box_blank_line(status))
+                padded.append((box_lines[0], content, box_lines[-1]))
+            top = [Span(" " * id_width)]
+            for index, (top_line, _, _) in enumerate(padded):
                 if index:
-                    row_line.append(Span(FLOW_ARROW, "border"))
-                row_line.extend(content[content_index])
-            lines.append(clip_spans(row_line, width))
-        bottom = [Span(" " * id_width)]
-        for index, (_, _, bottom_line) in enumerate(padded):
-            if index:
-                bottom.append(Span(" " * FLOW_ARROW_WIDTH))
-            bottom.extend(bottom_line)
-        lines.append(clip_spans(bottom, width))
+                    top.append(Span(" " * FLOW_ARROW_WIDTH))
+                top.extend(top_line)
+            lines.append(clip_spans(top, width))
+            for content_index in range(max_content):
+                row_line = [_field(ticket_id, id_width, "bold")]
+                for index, (_, content, _) in enumerate(padded):
+                    if index:
+                        row_line.append(Span(FLOW_ARROW, "border"))
+                    row_line.extend(content[content_index])
+                lines.append(clip_spans(row_line, width))
+            bottom = [Span(" " * id_width)]
+            for index, (_, _, bottom_line) in enumerate(padded):
+                if index:
+                    bottom.append(Span(" " * FLOW_ARROW_WIDTH))
+                bottom.extend(bottom_line)
+            lines.append(clip_spans(bottom, width))
+        info = (
+            f"by {row.implemented_by or 'unknown'} · "
+            f"verified by {row.verified_by or 'unknown'}"
+        )
+        for info_line in wrap_display(
+            info, max(10, width - indent), max_lines=2
+        ):
+            lines.append(
+                clip_spans(
+                    [Span(" " * indent), Span(info_line, "muted")], width
+                )
+            )
     return lines
 
 
@@ -3109,6 +3124,13 @@ def _flow_stage_content(
                 [(step.label, step.status) for step in results], inner
             )
         )
+        parts = []
+        for step in results:
+            ticket_id = step.label.split(" ", 1)[0]
+            parts.append(f"{ticket_id} {step.by or 'unknown'}")
+        info = "verified by: " + " · ".join(parts)
+        for info_line in wrap_display(info, inner, max_lines=3):
+            lines.append([Span(info_line, "muted")])
     lines.extend(
         _pack_flow_boxes(
             [(step.label, step.status) for step in final], inner

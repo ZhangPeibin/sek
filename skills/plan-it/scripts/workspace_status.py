@@ -620,6 +620,10 @@ def _implementation(
         note = raw_entry.get("note")
         if isinstance(note, str) and note.strip():
             detail["note"] = _safe_text(note.strip())
+        for field in ("implemented_by", "verified_by"):
+            value = raw_entry.get(field)
+            if isinstance(value, str) and value.strip():
+                detail[field] = _safe_text(value.strip())
         for field in EXECUTION_TIMING_FIELDS:
             timestamp = _clean_timestamp(raw_entry.get(field))
             if timestamp is not None:
@@ -791,6 +795,9 @@ def workspace_status(workspace: Path) -> dict:
                 ticket["implementation_attempts"] = detail["attempts"]
             if detail.get("note"):
                 ticket["implementation_note"] = detail["note"]
+            for field in ("implemented_by", "verified_by"):
+                if detail.get(field):
+                    ticket[field] = detail[field]
             for field in EXECUTION_TIMING_FIELDS:
                 if detail.get(field):
                     ticket[f"implementation_{field}"] = detail[field]

@@ -49,6 +49,8 @@ def ticket(
     status: str = "pending",
     attempts: int = 0,
     blocked_by: list[str] | None = None,
+    implemented_by: str | None = None,
+    verified_by: str | None = None,
 ) -> dict:
     data = {
         "id": ticket_id,
@@ -63,6 +65,10 @@ def ticket(
     if phase is not None:
         data["implementation"] = phase
         data["implementation_attempts"] = attempts
+    if implemented_by is not None:
+        data["implemented_by"] = implemented_by
+    if verified_by is not None:
+        data["verified_by"] = verified_by
     return data
 
 
@@ -405,7 +411,7 @@ def test_implement_rows_expand_each_ticket_state_chain() -> None:
         "failed": 1,
         "blocked": 1,
     }
-    rows = {ticket_id: steps for ticket_id, steps in workflow.implement_rows(ws)}
+    rows = {row.ticket_id: row.steps for row in workflow.implement_rows(ws)}
     assert list(rows) == [
         "T001",
         "T002",
@@ -452,7 +458,8 @@ def test_implement_rows_expand_each_ticket_state_chain() -> None:
     assert workflow.stage_statuses(planning_only)["verify"] == "pending"
     plan_rows = workflow.implement_rows(planning_only)
     assert len(plan_rows) == 2
-    for _, steps in plan_rows:
+    for row in plan_rows:
+        steps = row.steps
         assert [step.label for step in steps] == [
             "Pending",
             "Developing",
@@ -668,3 +675,33 @@ def test_dashboard_footer_and_help() -> None:
     assert "toggle Workflow view" not in help_text
     assert ":workflow" not in help_text
     assert "move across run lanes" in help_text
+
+
+def test_workflow_shows_implementer_and_verifier_agents() -> None:
+    ws = workspace(
+        tickets=[
+            ticket(
+                "T001",
+                phase="verified",
+                status="done",
+                implemented_by="build / model-a",
+                verified_by="verify / model-b",
+            ),
+            ticket("T002", phase="pending"),
+        ]
+    )
+    rows = {row.ticket_id: row for row in workflow.implement_rows(ws)}
+    assert rows["T001"].implemented_by == "build / model-a"
+    assert rows["T001"].verified_by == "verify / model-b"
+    assert rows["T002"].implemented_by == ""
+    results, _ = workflow.verify_sections(ws)
+    assert results[0].by == "verify / model-b"
+    assert results[1].by == ""
+
+    rendered = text(
+        render.dashboard_lines(payload(ws), ws["slug"], width=120, now=NOW)
+    )
+    assert "by build / model-a" in rendered
+    assert "verified by verify / model-b" in rendered
+    assert "by unknown" in rendered
+    assert "verified by: T001 verify / model-b · T002 unknown" in rendered

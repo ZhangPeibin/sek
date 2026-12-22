@@ -44,12 +44,28 @@ def phases_from_state(state: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def mark_ticket_in_progress(state: dict[str, Any], ticket_id: str) -> dict[str, Any]:
-    return set_ticket_phase(state, ticket_id, "in-progress")
+def mark_ticket_in_progress(
+    state: dict[str, Any],
+    ticket_id: str,
+    *,
+    agent: str | None = None,
+    model: str | None = None,
+) -> dict[str, Any]:
+    return set_ticket_phase(
+        state, ticket_id, "in-progress", agent=agent, model=model
+    )
 
 
-def mark_ticket_verifying(state: dict[str, Any], ticket_id: str) -> dict[str, Any]:
-    return set_ticket_phase(state, ticket_id, "verifying")
+def mark_ticket_verifying(
+    state: dict[str, Any],
+    ticket_id: str,
+    *,
+    agent: str | None = None,
+    model: str | None = None,
+) -> dict[str, Any]:
+    return set_ticket_phase(
+        state, ticket_id, "verifying", agent=agent, model=model
+    )
 
 
 def apply_ticket_verification(
@@ -59,6 +75,8 @@ def apply_ticket_verification(
     *,
     commit: str | None = None,
     note: str | None = None,
+    agent: str | None = None,
+    model: str | None = None,
 ) -> str:
     """Apply one verification result, returning verified/retry/failed."""
     problems = validate_state(state)
@@ -68,9 +86,17 @@ def apply_ticket_verification(
         raise StateError(f"unknown ticket: {ticket_id}")
     entry = state["tickets"][ticket_id]
     if entry.get("status") != "verifying":
-        mark_ticket_verifying(state, ticket_id)
+        mark_ticket_verifying(state, ticket_id, agent=agent, model=model)
     if passed:
-        set_ticket_phase(state, ticket_id, "verified", commit=commit, note=note)
+        set_ticket_phase(
+            state,
+            ticket_id,
+            "verified",
+            commit=commit,
+            note=note,
+            agent=agent,
+            model=model,
+        )
         return "verified"
     attempts = int(entry.get("attempts", 0))
     if attempts < 1:
@@ -81,10 +107,19 @@ def apply_ticket_verification(
             note=note,
             event_type="verification_retry",
             attempts=attempts + 1,
+            agent=agent,
+            model=model,
         )
         state["status"] = "in-progress"
         return "retry"
-    set_ticket_phase(state, ticket_id, "failed", note=note)
+    set_ticket_phase(
+        state,
+        ticket_id,
+        "failed",
+        note=note,
+        agent=agent,
+        model=model,
+    )
     state["status"] = "failed"
     return "failed"
 
