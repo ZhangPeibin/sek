@@ -398,3 +398,30 @@ def test_script_json_entry(tmp_path: Path) -> None:
     )
     assert missing.returncode == 2
     assert "not a directory" in missing.stderr
+
+
+def test_implementation_agents_are_exposed_on_tickets(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(
+        workspace / "metadata/implementation.json",
+        json.dumps(
+            {
+                "schema": 1,
+                "status": "in-progress",
+                "tickets": {
+                    "T001": {
+                        "status": "verified",
+                        "attempts": 0,
+                        "commit": "abc123",
+                        "implemented_by": "build / model-a",
+                        "verified_by": "verify / model-b",
+                    }
+                },
+            }
+        ),
+    )
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    tickets = {entry["id"]: entry for entry in item["tickets"]}
+    assert tickets["T001"]["implemented_by"] == "build / model-a"
+    assert tickets["T001"]["verified_by"] == "verify / model-b"
+    assert item["implementation"]["verified"] == 1

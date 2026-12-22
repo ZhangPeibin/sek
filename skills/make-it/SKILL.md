@@ -56,11 +56,14 @@ checkboxes, approvals, or their hashes. Use the helper scripts in
 - `report.py`: confirmation-ready implementation report
 
 State records UTC workspace and ticket start times, verification start times,
-finish times, per-ticket update times, and an append-only event history. Mark a
-ticket `in-progress`, then `verifying` before applying a verification result; a
-pass marks it `verified`, a first failure returns it to `pending` with
-incremented attempts, and a later failure marks it `failed`. Confirming or
-rejecting the report records the matching event.
+finish times, per-ticket update times, the implementer and verifier agent name
+and model, and an append-only event history. Mark a ticket `in-progress`, then
+`verifying` before applying a verification result; a pass marks it `verified`,
+a first failure returns it to `pending` with incremented attempts, and a later
+failure marks it `failed`. Confirm or reject the report records the matching
+event. When marking `in-progress`, pass the implementer's agent name and model
+with `--agent <name> --model <model>`; when marking `verifying`, pass the
+verifier's. If the host does not expose the model, pass the agent name only.
 
 If no state exists, initialize it with all planning ticket ids. On resume, keep
 `verified` tickets, reset every non-verified ticket including `verifying` to
@@ -75,7 +78,8 @@ with invented history.
 1. Compute ready tickets from `Blocked by` edges and verified state. Process
    tickets one at a time; ties use ticket-id order. With a supplied ticket id,
    only that ticket may run.
-2. Set the selected ticket `in-progress`.
+2. Set the selected ticket `in-progress` and record the implementer agent name
+   and model with `set-phase TNNN in-progress --agent <name> --model <model>`.
 3. Start a **fresh implementer agent** for that ticket. Give it only
    self-contained inputs: workspace, ticket, its spec, relevant code-plan
    boundary, applicable rules, worktree/branch, current state, completed
@@ -87,7 +91,8 @@ with invented history.
    runs focused checks. It must not modify approved planning artifacts.
 5. Start an **independent fresh verifier agent** for the ticket. It checks the
    acceptance criteria, changed behavior, and actual test evidence and returns
-   pass or fail without fixing code.
+   pass or fail without fixing code. Mark the ticket `verifying` with the
+   verifier's `--agent <name> --model <model>` before applying its verdict.
 6. On pass, commit the ticket changes separately on the task branch. On fail,
    start a new fresh implementer for one retry; if verification fails again,
    mark the ticket and overall status `failed`, stop, and report.

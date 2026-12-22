@@ -8,7 +8,7 @@ Usage:
     python3 implementation_state.py <workspace> show
     python3 implementation_state.py <workspace> init
     python3 implementation_state.py <workspace> resume
-    python3 implementation_state.py <workspace> set-phase T001 in-progress
+    python3 implementation_state.py <workspace> set-phase T001 in-progress --agent build --model gpt-5
     python3 implementation_state.py <workspace> confirm
 """
 
@@ -84,6 +84,8 @@ def _append_event(
     attempt: int | None = None,
     commit: str | None = None,
     note: str | None = None,
+    agent: str | None = None,
+    model: str | None = None,
 ) -> None:
     if event_type not in EVENT_TYPES:
         raise StateError(f"invalid event type: {event_type}")
@@ -102,6 +104,10 @@ def _append_event(
         event["commit"] = commit
     if note is not None:
         event["note"] = note
+    if agent is not None:
+        event["agent"] = agent
+    if model is not None:
+        event["model"] = model
     events.append(event)
 
 
@@ -197,7 +203,7 @@ def validate_state(state: object) -> list[str]:
                     problems.append(
                         f"invalid implementation event attempt at index {index}: {attempt!r}"
                     )
-                for key in ("commit", "note"):
+                for key in ("commit", "note", "agent", "model"):
                     value = event.get(key)
                     if value is not None and not isinstance(value, str):
                         problems.append(
@@ -224,6 +230,12 @@ def validate_state(state: object) -> list[str]:
             for field in TICKET_TIMESTAMP_FIELDS:
                 value = entry.get(field)
                 if value is not None and not _valid_timestamp(value):
+                    problems.append(f"invalid {field} for {ticket_id}: {value!r}")
+            for field in ("implemented_by", "verified_by"):
+                value = entry.get(field)
+                if value is not None and (
+                    not isinstance(value, str) or not value.strip()
+                ):
                     problems.append(f"invalid {field} for {ticket_id}: {value!r}")
     return problems
 
@@ -310,6 +322,14 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
     return resumed
 
 
+def _agent_label(agent: str | None, model: str | None) -> str | None:
+    agent_text = agent.strip() if isinstance(agent, str) else ""
+    model_text = model.strip() if isinstance(model, str) else ""
+    if agent_text and model_text:
+        return f"{agent_text} / {model_text}"
+    return agent_text or model_text or None
+
+
 def set_ticket_phase(
     state: dict[str, Any],
     ticket_id: str,
@@ -319,6 +339,8 @@ def set_ticket_phase(
     note: str | None = None,
     event_type: str | None = None,
     attempts: int | None = None,
+    agent: str | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
@@ -345,6 +367,12 @@ def set_ticket_phase(
         entry["attempts"] = attempts
     elif phase == "pending":
         entry["attempts"] = 0
+    agent_label = _agent_label(agent, model)
+    if agent_label is not None:
+        if phase == "in-progress":
+            entry["implemented_by"] = agent_label
+        elif phase in ("verifying", "verified", "failed") or event_type == "verification_retry":
+            entry["verified_by"] = agent_label
     if phase == "in-progress":
         _clear_active_timing(entry, include_finished=True)
         entry["started_at"] = now
@@ -388,6 +416,8 @@ def set_ticket_phase(
         attempt=event_attempt,
         commit=commit,
         note=note,
+        agent=agent.strip() if isinstance(agent, str) and agent.strip() else None,
+        model=model.strip() if isinstance(model, str) and model.strip() else None,
     )
     state.setdefault("updated_at", now)
     return state
@@ -442,6 +472,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("ticket", nargs="?")
     parser.add_argument("phase", nargs="?")
+    parser.add_argument("--agent", help="agent name that performed the phase transition")
+    parser.add_argument("--model", help="model name that performed the phase transition")
     args = parser.parse_args(argv)
 
     try:
@@ -477,7 +509,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             if state is None:
                 state, _ = ensure_state(args.workspace)
-            set_ticket_phase(state, args.ticket, args.phase)
+            set_ticket_phase(
+                state,
+                args.ticket,
+                args.phase,
+                agent=args.agent,
+                model=args.model,
+            )
             state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))
             return 0

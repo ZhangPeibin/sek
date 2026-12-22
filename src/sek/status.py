@@ -253,6 +253,10 @@ def _validate_hierarchy(item: dict) -> None:
                 ticket.get(key) is not None and not isinstance(ticket.get(key), str)
                 for key in TICKET_TIMING_KEYS
             )
+            or any(
+                ticket.get(key) is not None and not isinstance(ticket.get(key), str)
+                for key in ("implemented_by", "verified_by")
+            )
         ):
             raise SekError(
                 3, "invalid workspace status output: malformed ticket entry"
