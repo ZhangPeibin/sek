@@ -21,6 +21,8 @@ def stage(
     source: bool | None = None,
     verification_failed: bool = False,
     stale: bool = False,
+    written_by: str | None = None,
+    checked_by: str | None = None,
 ) -> dict:
     data = {
         "id": stage_id,
@@ -39,6 +41,10 @@ def stage(
     }
     if source is not None:
         data["source"] = source
+    if written_by is not None:
+        data["written_by"] = written_by
+    if checked_by is not None:
+        data["checked_by"] = checked_by
     return data
 
 
@@ -705,3 +711,59 @@ def test_workflow_shows_implementer_and_verifier_agents() -> None:
     assert "verified by verify / model-b" in rendered
     assert "by unknown" in rendered
     assert "verified by: T001 verify / model-b · T002 unknown" in rendered
+
+
+def test_workflow_shows_actors_for_every_stage() -> None:
+    ws = workspace(
+        stages=[
+            stage(
+                "requirement",
+                "approved",
+                artifacts=["requirement-brief.md"],
+                records=[
+                    {
+                        "path": "metadata/verification/requirement.md",
+                        "verdict": "pass",
+                        "verifier": "verify / model-b",
+                    }
+                ],
+                written_by="build / model-a",
+                checked_by="verify / model-b",
+            ),
+            stage(
+                "code-plan",
+                "verified",
+                artifacts=["code-plan.md"],
+                records=[
+                    {
+                        "path": "metadata/verification/code-plan.md",
+                        "verdict": "pass",
+                        "verifier": "verify / model-b",
+                    }
+                ],
+            ),
+            stage("specs", "verified"),
+            stage("tickets", "approved"),
+            stage("final-check", "pending"),
+        ],
+        tickets=[
+            ticket(
+                "T001",
+                phase="verified",
+                status="done",
+                implemented_by="build / model-a",
+                verified_by="verify / model-b",
+            )
+        ],
+    )
+    actors = workflow.stage_actors(ws)
+    assert actors["requirement"] == ("build / model-a", "verify / model-b")
+    assert actors["code-plan"] == ("", "verify / model-b")
+    assert actors["final-check"] == ("", "")
+    assert actors["implement"] == ("build / model-a", "verify / model-b")
+    assert actors["verify"] == ("build / model-a", "verify / model-b")
+    rendered = text(
+        render.dashboard_lines(payload(ws), ws["slug"], width=120, now=NOW)
+    )
+    assert "written by build / model-a · checked by verify / model-b" in rendered
+    assert "written by unknown · checked by unknown" in rendered

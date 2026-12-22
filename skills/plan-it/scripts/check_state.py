@@ -36,7 +36,14 @@ from planning_common import (
     workspace_inventory,
 )
 
-STAGE_FIELDS = {"status", "approval_id", "approval_ids", "artifacts"}
+STAGE_FIELDS = {
+    "status",
+    "approval_id",
+    "approval_ids",
+    "artifacts",
+    "written_by",
+    "checked_by",
+}
 VERIFY_ONLY = {"code-plan", "specs"}
 APPROVAL_FIELDS = {"id", "stage", "status", "artifacts", "approved_at", "said", "invalidated_by"}
 TOP_FIELDS = {"workflow", "status", "stages", "approvals", "mode", "publish"}
@@ -97,6 +104,8 @@ def parse_state(text: str) -> tuple[dict, list[str]]:
                     "approval_id": "",
                     "approval_ids": [],
                     "artifacts": [],
+                    "written_by": "",
+                    "checked_by": "",
                     "_artifacts_written": False,
                 }
                 state["stages"][name] = stage
@@ -122,7 +131,7 @@ def parse_state(text: str) -> tuple[dict, list[str]]:
                 if key == "artifacts":
                     stage["_artifacts_written"] = True
                 value = value.strip().strip('"').strip("'")
-                if key in ("status", "approval_id"):
+                if key in ("status", "approval_id", "written_by", "checked_by"):
                     stage[key] = value
                     list_key = None
                 else:

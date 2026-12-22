@@ -3234,10 +3234,23 @@ def dashboard_lines(
     )
 
     statuses = workflow.stage_statuses(workspace)
+    actors = workflow.stage_actors(workspace)
+    inner_width = max(1, width - 4)
     for index, stage_id in enumerate(workflow.STAGES):
         status = statuses.get(stage_id, "pending")
         content = _flow_stage_content(workspace, stage_id, status, width)
-        lines.extend(_flow_card_lines(stage_id, status, content, width))
+        written, checked = actors.get(stage_id, ("", ""))
+        actor_text = (
+            f"written by {written or 'unknown'} · "
+            f"checked by {checked or 'unknown'}"
+        )
+        actor_lines = [
+            [Span(line, "muted")]
+            for line in wrap_display(actor_text, inner_width, max_lines=2)
+        ]
+        lines.extend(
+            _flow_card_lines(stage_id, status, actor_lines + content, width)
+        )
         if index < len(workflow.STAGES) - 1:
             lines.extend(_flow_connector_lines(width))
     lines.append(_divider_line(width))

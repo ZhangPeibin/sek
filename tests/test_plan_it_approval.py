@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/plan-it/scripts"))
 
 import check_state  # noqa: E402
+import record_actor  # noqa: E402
 import record_approval  # noqa: E402
 from test_plan_it_checks import STAGES, build_workspace  # noqa: E402
 
@@ -103,3 +104,39 @@ def test_record_drops_old_stage_artifacts(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert check_state.check(workspace) == []
+
+
+def test_record_actor_writes_and_preserves_stage_actors(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    assert record_actor.record(
+        workspace,
+        "requirement",
+        written_by="build / model-a",
+        checked_by="verify / model-b",
+    ) == []
+    text = (workspace / "metadata/workflow.yaml").read_text(encoding="utf-8")
+    assert 'written_by: "build / model-a"' in text
+    assert 'checked_by: "verify / model-b"' in text
+
+    state, problems = check_state.parse_state(text)
+    assert problems == []
+    assert state["stages"]["requirement"]["written_by"] == "build / model-a"
+    assert state["stages"]["requirement"]["checked_by"] == "verify / model-b"
+    rendered = record_approval.render_state(state)
+    assert 'written_by: "build / model-a"' in rendered
+    assert 'checked_by: "verify / model-b"' in rendered
+    assert check_state.check(workspace) == []
+
+    assert record_actor.record(workspace, "specs", checked_by="verify-2 / model-c") == []
+    state, problems = check_state.parse_state(
+        (workspace / "metadata/workflow.yaml").read_text(encoding="utf-8")
+    )
+    assert problems == []
+    assert state["stages"]["specs"]["written_by"] == ""
+    assert state["stages"]["specs"]["checked_by"] == "verify-2 / model-c"
+    assert record_actor.record(workspace, "requirement") == [
+        "provide --written-by and/or --checked-by"
+    ]
+    assert record_actor.record(workspace, "missing", written_by="x") == [
+        "unknown stage: missing"
+    ]
