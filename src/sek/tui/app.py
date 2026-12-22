@@ -180,8 +180,6 @@ def _map_key(key: int) -> str | None:
         return "quit"
     if key in (ord("g"), ord("G")):
         return "toggle-flow"
-    if key in (ord("w"), ord("W")):
-        return "toggle-workflow"
     if key in (ord("r"), ord("R")):
         return "refresh"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
@@ -403,19 +401,17 @@ def _loop(screen, session: Session) -> int:
                 session.refresh()
             elif action == "toggle-flow":
                 session.toggle_flow()
-            elif action == "toggle-workflow":
-                session.toggle_workflow()
             elif action and action.startswith("area-"):
                 session.set_area(action[len("area-") :])
             elif action == "next-area":
                 if session.active_area == "dashboard":
                     session.toggle_focus()
-                elif session.active_area != "workflow":
+                else:
                     session.cycle_area(1)
             elif action == "prev-area":
                 if session.active_area == "dashboard":
                     session.toggle_focus()
-                elif session.active_area != "workflow":
+                else:
                     session.cycle_area(-1)
             elif action == "down":
                 session.move_vertical(1)
@@ -436,10 +432,7 @@ def _loop(screen, session: Session) -> int:
             elif action == "help":
                 session.show_help()
             elif action == "escape":
-                if session.active_area == "workflow":
-                    session.set_area("dashboard")
-                else:
-                    session.clear_filter()
+                session.clear_filter()
             elif action == "open":
                 session.open_selection()
             elif key == curses.KEY_RESIZE:

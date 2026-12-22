@@ -175,14 +175,15 @@ def test_stage_statuses_cover_all_seven_nodes() -> None:
         "implement": "in-progress",
         "verify": "in-progress",
     }
-    lines = render.workflow_lines(
-        payload(ws), "alpha", selected_stage="specs", width=110
+    assert workflow.current_stage(ws) == "final-check"
+    lines = render.dashboard_lines(
+        payload(ws), "alpha", selected_stage="specs", width=110, now=NOW
     )
     rendered = text(lines)
     for label in workflow.STAGE_LABELS.values():
         assert label in rendered
-    assert "WORKFLOW" in rendered
     assert "SPECS" in rendered
+    assert "╭" in rendered and "╰" in rendered
     selected = [
         span for line in lines for span in line if span.style == "selected"
     ]
@@ -476,33 +477,33 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
     assert workflow.stage_statuses(failed)["verify"] == "needs-attention"
 
 
-def test_workflow_lines_render_and_stay_bounded_at_narrow_widths() -> None:
+def test_dashboard_workflow_flow_stays_bounded_at_narrow_widths() -> None:
     data = payload(workspace())
     for stage_id in workflow.STAGES:
         rendered = text(
-            render.workflow_lines(
-                data, "alpha", selected_stage=stage_id, width=90
+            render.dashboard_lines(
+                data, "alpha", selected_stage=stage_id, width=90, now=NOW
             )
         )
         assert workflow.STAGE_LABELS[stage_id].upper() in rendered
-        assert "[" in rendered and "]" in rendered
+        assert "╭" in rendered and "╰" in rendered
         assert "─▶" in rendered or "├─" in rendered or "└─" in rendered
     for width in range(1, 70):
         for stage_id in workflow.STAGES:
-            lines = render.workflow_lines(
-                data, "alpha", selected_stage=stage_id, width=width
+            lines = render.dashboard_lines(
+                data, "alpha", selected_stage=stage_id, width=width, now=NOW
             )
             for line in lines:
                 assert render.display_width(render.plain_text([line])) <= width
 
-    empty = render.plain_text(render.workflow_lines(payload(), None, width=80))
+    empty = render.plain_text(render.dashboard_lines(payload(), None, width=80))
     assert "No planning workspaces in this project." in empty
     missing = render.plain_text(
-        render.workflow_lines(payload(workspace()), None, width=80)
+        render.dashboard_lines(payload(workspace()), None, width=80)
     )
     assert "Select a workspace." in missing
     errored = render.plain_text(
-        render.workflow_lines(
+        render.dashboard_lines(
             data, "alpha", error="load \x1b[31mfailed\x07", width=80
         )
     )
@@ -510,13 +511,13 @@ def test_workflow_lines_render_and_stay_bounded_at_narrow_widths() -> None:
     assert "Status error" in errored
 
 
-def test_workflow_view_renders_inside_screen_and_survives_tiny_sizes() -> None:
+def test_dashboard_renders_stage_flow_inside_screen_and_survives_tiny_sizes() -> None:
     data = payload(workspace())
     lines = render.render_screen(
         data,
         project="/tmp/project",
         selected_slug="alpha",
-        active_area="workflow",
+        active_area="dashboard",
         selected_stage="implement",
         width=140,
         height=40,
@@ -524,12 +525,12 @@ def test_workflow_view_renders_inside_screen_and_survives_tiny_sizes() -> None:
         now=NOW,
     )
     rendered = text(lines)
-    assert "WORKFLOW" in rendered
     assert "IMPLEMENT" in rendered
     assert "fail/retry" in rendered
     assert "h/l stage" in rendered
     assert "1 Portfolio" not in rendered
     assert "● live   updated 0s ago" in rendered
+    assert "TICKETS" in rendered
 
     for width in (1, 2, 3, 4, 10, 20, 40, 70, 100):
         for height in (1, 2, 3, 4, 6, 10, 24):
@@ -538,7 +539,7 @@ def test_workflow_view_renders_inside_screen_and_survives_tiny_sizes() -> None:
                     data,
                     project="/tmp/project",
                     selected_slug="alpha",
-                    active_area="workflow",
+                    active_area="dashboard",
                     selected_stage=stage_id,
                     width=width,
                     height=height,
@@ -553,21 +554,31 @@ def test_workflow_view_renders_inside_screen_and_survives_tiny_sizes() -> None:
                 )
 
 
-def test_session_workflow_toggle_stage_navigation_and_commands(tmp_path: Path) -> None:
+def test_session_dashboard_stage_navigation_and_commands(tmp_path: Path) -> None:
     alpha = workspace("alpha", updated_at="2026-12-22T11:00:00Z")
-    beta = workspace("beta", updated_at="2026-12-22T10:00:00Z")
+    beta = workspace(
+        "beta",
+        updated_at="2026-12-22T10:00:00Z",
+        stages=[
+            stage("requirement", "pending"),
+            stage("code-plan", "pending"),
+            stage("specs", "pending"),
+            stage("tickets", "pending"),
+            stage("final-check", "pending"),
+        ],
+        implementation=None,
+        tickets=[],
+    )
     data = payload(alpha, beta)
     session = Session(tmp_path / "project", lambda project: data)
     assert session.active_area == "dashboard"
-    assert session.selected_stage == "requirement"
-    assert app._map_key(ord("w")) == "toggle-workflow"
-    assert state.action_for_key("w") == "toggle-workflow"
+    assert session.selected_stage == workflow.current_stage(alpha)
+    assert session.selected_stage == "final-check"
+    assert app._map_key(ord("w")) is None
+    assert state.action_for_key("w") is None
 
-    session.toggle_workflow()
-    assert session.active_area == "workflow"
-    assert session.selected_stage == "requirement"
     session.move_horizontal(1)
-    assert session.selected_stage == "code-plan"
+    assert session.selected_stage == "implement"
     session.move_horizontal(10)
     assert session.selected_stage == "verify"
     session.move_horizontal(-10)
@@ -575,21 +586,31 @@ def test_session_workflow_toggle_stage_navigation_and_commands(tmp_path: Path) -
     session.move_vertical(1)
     assert session.selected_slug == "beta"
     assert session.selected_stage == "requirement"
-    session.toggle_workflow()
-    assert session.active_area == "dashboard"
+    session.move_horizontal(1)
+    assert session.selected_stage == "code-plan"
+    session.move_vertical(-1)
+    assert session.selected_slug == "alpha"
+    assert session.selected_stage == "final-check"
 
-    assert session.run_command("workflow") is True
-    assert session.active_area == "workflow"
+    session.toggle_focus()
+    assert session.focus == "tickets"
+    session.move_vertical(1)
+    assert session.selected_slug == "alpha"
+    assert session.selected_stage == "final-check"
+    session.toggle_focus()
+    assert session.focus == "workspace"
+
+    assert session.run_command("workflow") is False
+    assert "unknown command" in session.notice
     session.scroll = 5
     assert session.run_command("dashboard") is True
     assert session.active_area == "dashboard"
     assert session.scroll == 0
 
-    session.set_area("workflow")
     session.toggle_flow()
     assert session.active_area == "flow"
     session.toggle_flow()
-    assert session.active_area == "workflow"
+    assert session.active_area == "dashboard"
 
     session.set_area("run")
     assert session.active_area == "run"
@@ -597,18 +618,19 @@ def test_session_workflow_toggle_stage_navigation_and_commands(tmp_path: Path) -
     assert session.board_selection()[0] == 1
 
 
-def test_workflow_footer_and_help() -> None:
-    footer = render.plain_text([render.footer_line("workflow")])
+def test_dashboard_footer_and_help() -> None:
+    footer = render.plain_text([render.footer_line("dashboard")])
     for expected in (
+        "↑↓ workspace",
+        "Tab focus",
         "h/l stage",
-        "j/k workspace",
-        "PgUp/PgDn",
-        "w/Esc dashboard",
+        "j/k ticket",
         "? help",
         "q quit",
     ):
         assert expected in footer
     help_text = render.plain_text(render.help_lines())
-    assert "toggle Workflow view" in help_text
-    assert ":workflow" in help_text
-    assert "move across run lanes or workflow stages" in help_text
+    assert "select dashboard stage" in help_text
+    assert "toggle Workflow view" not in help_text
+    assert ":workflow" not in help_text
+    assert "move across run lanes or select dashboard stage" in help_text

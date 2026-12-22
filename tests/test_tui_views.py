@@ -1552,7 +1552,7 @@ def test_area_switch_resets_scroll_and_named_commands(tmp_path: Path) -> None:
     top_text = text(top)
     assert "↑↓ workspace" in top_text
     assert "Tab focus" in top_text
-    assert "TICKETS" in top_text
+    assert "Requirement" in top_text
 
     assert session.run_command("workspaces") is True
     assert session.active_area == "plan"

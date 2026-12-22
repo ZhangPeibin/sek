@@ -35,10 +35,14 @@ def _become_session_leader() -> None:
 
 
 def spawn(
-    project: Path, extra_env: dict[str, str] | None = None
+    project: Path,
+    extra_env: dict[str, str] | None = None,
+    *,
+    rows: int = 30,
+    cols: int = 100,
 ) -> tuple[subprocess.Popen[bytes], int]:
     master, slave = pty.openpty()
-    set_size(master, 30, 100)
+    set_size(master, rows, cols)
     env = dict(os.environ)
     env["TERM"] = "xterm-256color"
     home = project / ".ptytest-home"
@@ -200,7 +204,7 @@ def drain(master: int, timeout: float = 0.3) -> bytes:
 
 def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
-    proc, master = spawn(tmp_path)
+    proc, master = spawn(tmp_path, rows=45, cols=140)
     try:
         dashboard_footer = "↑↓ workspace".encode("utf-8")
         initial = read_until(master, b"q quit")
@@ -370,7 +374,7 @@ def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) ->
         '{"schema": 1, "status": "in-progress", "tickets": {"T001": {"status": "verified", "attempts": 0}}}',
         encoding="utf-8",
     )
-    proc, master = spawn(tmp_path)
+    proc, master = spawn(tmp_path, rows=45, cols=140)
     try:
         output = read_until(master, b"1 / 1 verified")
         assert b"1 / 1 verified" in output
@@ -561,7 +565,7 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
         "Email and password sign-in.", "Second ticket scope.", 1
     )
     (workspace_path / "tickets/T002-second.md").write_text(second, encoding="utf-8")
-    proc, master = spawn(tmp_path)
+    proc, master = spawn(tmp_path, rows=45, cols=140)
     try:
         initial = read_until(master, b"Password login")
         assert b"TICKETS" in initial
@@ -580,23 +584,19 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
             proc.kill()
 
 
-def test_pty_workflow_view_stage_navigation_and_escape(tmp_path: Path) -> None:
+def test_pty_dashboard_stage_navigation_with_h_and_l(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        assert b"TICKETS" in read_until(master, b"TICKETS")
-        os.write(master, b"w")
-        workflow_output = read_until(master, b"h/l stage")
-        assert b"WORKFLOW" in workflow_output
-        assert b"REQUIREMENT" in workflow_output
-        assert b"h/l stage" in workflow_output
-        drain(master, timeout=0.2)
+        initial = read_until(master, b"h/l stage")
+        assert b"h/l stage" in initial
+        assert b"IMPLEMENT" in initial
         os.write(master, b"l")
-        code_plan = read_until(master, b"CODE PLAN")
-        assert b"CODE PLAN" in code_plan
-        os.write(master, b"\x1b")
-        dashboard = read_until(master, b"Tab focus")
-        assert b"Tab focus" in dashboard
+        verify = read_until(master, b"VERIFY")
+        assert b"VERIFY" in verify
+        os.write(master, b"h")
+        implement = read_until(master, b"IMPLEMENT")
+        assert b"IMPLEMENT" in implement
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
