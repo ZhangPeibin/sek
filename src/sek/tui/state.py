@@ -9,7 +9,7 @@ from typing import Callable
 
 from .. import config, status
 from ..errors import SekError
-from . import metrics, theme, workflow
+from . import metrics, theme
 
 LOGGER = logging.getLogger(__name__)
 
@@ -129,7 +129,6 @@ class Session:
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
         self.selected_ticket_id: str | None = None
-        self.selected_stage = workflow.STAGES[0]
         self.focus = "workspace"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
@@ -199,7 +198,6 @@ class Session:
         if self.selected_slug != previous:
             self.reset_board()
             self.reset_ticket()
-            self.reset_stage()
             self.scroll = 0
         self.clamp_board()
         self.clamp_ticket()
@@ -252,8 +250,6 @@ class Session:
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
 
-    def reset_stage(self) -> None:
-        self.selected_stage = workflow.current_stage(self.selected_workspace())
 
     def clamp_ticket(self) -> None:
         tickets = self.workspace_tickets()
@@ -281,15 +277,6 @@ class Session:
             return
         self.focus = "tickets" if self.focus == "workspace" else "workspace"
 
-    def move_stage(self, delta: int) -> None:
-        if self.selected_stage in workflow.STAGES:
-            index = workflow.STAGES.index(self.selected_stage)
-        else:
-            index = 0
-        self.selected_stage = workflow.STAGES[
-            max(0, min(len(workflow.STAGES) - 1, index + delta))
-        ]
-
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
@@ -297,7 +284,6 @@ class Session:
             self.selected_slug = selected
             self.reset_board()
             self.reset_ticket()
-            self.reset_stage()
             self.scroll = 0
 
     def _board_columns(self) -> list[tuple[str, str, list[dict]]]:
@@ -350,8 +336,6 @@ class Session:
     def move_horizontal(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(delta, 0)
-        elif self.active_area == "dashboard":
-            self.move_stage(delta)
 
     def set_area(self, area: str) -> None:
         if area not in AREAS and area not in ("dashboard", "flow"):
@@ -403,7 +387,6 @@ class Session:
         if self.selected_slug != previous:
             self.reset_board()
             self.reset_ticket()
-            self.reset_stage()
             self.scroll = 0
 
     def start_filter(self) -> None:
@@ -489,7 +472,6 @@ class Session:
             if self.selected_slug != previous:
                 self.reset_board()
                 self.reset_ticket()
-                self.reset_stage()
                 self.scroll = 0
         elif mode == "command":
             self.run_command(text)

@@ -130,14 +130,15 @@ def test_dashboard_lines_render_workspace_progress_stages_tickets_and_detail() -
     assert rows[0].endswith("● in-progress")
     assert "Progress" in rendered and "67%" in rendered
     assert "████" in rendered
-    assert "✓ Requirement" in rendered
-    assert "✓ Code Plan" in rendered
-    assert "✓ Specs" in rendered
-    assert "✓ Tickets" in rendered
-    assert "○ Final Check" in rendered
-    assert "◐ Implement" in rendered
-    assert "◐ Verify" in rendered
+    assert "✓ REQUIREMENT" in rendered
+    assert "✓ CODE PLAN" in rendered
+    assert "✓ SPECS" in rendered
+    assert "✓ TICKETS" in rendered
+    assert "○ FINAL CHECK" in rendered
+    assert "◐ IMPLEMENT" in rendered
+    assert "◐ VERIFY" in rendered
     assert "╭" in rendered and "╰" in rendered
+    assert rendered.count("▼") == 6
     assert "抓取来源" in rendered
     assert "TICKETS" in rendered and "6 / 9 verified" in rendered
     assert "ID" in rendered and "Title" in rendered and "Status" in rendered
@@ -162,13 +163,12 @@ def test_dashboard_selected_workspace_and_ticket_use_selection_styles() -> None:
         selected_ticket="T-021",
         active_area="dashboard",
         width=140,
-        height=45,
+        height=70,
         loaded_at=NOW,
         now=NOW,
     )
     spans = [span for line in lines for span in line]
     assert any(span.style == "selected" and "payment-retries" in span.text for span in spans)
-    assert any(span.style == "selected" and "Requirement" in span.text for span in spans)
     assert any(span.style == "selected_strong" and "Implement retry policy" in span.text for span in spans)
     rendered = text(lines)
     assert "1 Portfolio" not in rendered
@@ -248,9 +248,9 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     rendered = text(
         render.dashboard_lines(payload(awaiting), "awaiting", width=90, now=NOW)
     )
-    assert "✓ Requirement" in rendered
-    assert "✓ Implement" in rendered
-    assert "◐ Verify" in rendered
+    assert "✓ REQUIREMENT" in rendered
+    assert "✓ IMPLEMENT" in rendered
+    assert "◐ VERIFY" in rendered
     assert "2 / 2 verified" in rendered
 
     failed = workspace(
@@ -266,8 +266,8 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     failed_text = text(
         render.dashboard_lines(payload(failed), "failed", width=90, now=NOW)
     )
-    assert "! Implement" in failed_text
-    assert "! Verify" in failed_text
+    assert "! IMPLEMENT" in failed_text
+    assert "! VERIFY" in failed_text
 
 
 def test_session_dashboard_focus_ticket_selection_and_refresh_clamping(
