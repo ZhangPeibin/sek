@@ -179,8 +179,7 @@ def test_stage_statuses_cover_all_seven_nodes() -> None:
     rendered = text(lines)
     for label in workflow.STAGE_LABELS.values():
         assert label.upper() in rendered
-    assert rendered.count("▼") == 6
-    assert "╭" in rendered and "╰" in rendered
+    assert "[" in rendered and "]" in rendered
     assert "verify 2/2" in rendered
     assert "写 specs (2)" in rendered
 
@@ -475,8 +474,7 @@ def test_dashboard_workflow_flow_stays_bounded_at_narrow_widths() -> None:
     rendered = text(render.dashboard_lines(data, "alpha", width=90, now=NOW))
     for stage_id in workflow.STAGES:
         assert workflow.STAGE_LABELS[stage_id].upper() in rendered
-    assert rendered.count("▼") == 6
-    assert "╭" in rendered and "╰" in rendered
+    assert "[" in rendered and "]" in rendered
     assert "─▶" in rendered or "├─" in rendered or "└─" in rendered
     for width in range(1, 70):
         lines = render.dashboard_lines(data, "alpha", width=width, now=NOW)

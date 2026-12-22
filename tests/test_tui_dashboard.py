@@ -137,8 +137,9 @@ def test_dashboard_lines_render_workspace_progress_stages_tickets_and_detail() -
     assert "○ FINAL CHECK" in rendered
     assert "◐ IMPLEMENT" in rendered
     assert "◐ VERIFY" in rendered
-    assert "╭" in rendered and "╰" in rendered
-    assert rendered.count("▼") == 6
+    assert "[" in rendered and "]" in rendered
+    assert "─▶" in rendered
+    assert "✓ done  ◐ active  ○ pending  ! failed" in rendered
     assert "抓取来源" in rendered
     assert "TICKETS" in rendered and "6 / 9 verified" in rendered
     assert "ID" in rendered and "Title" in rendered and "Status" in rendered
