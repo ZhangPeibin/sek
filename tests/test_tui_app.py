@@ -585,18 +585,23 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
             proc.kill()
 
 
-def test_pty_dashboard_chained_stages_and_scroll(tmp_path: Path) -> None:
+def test_pty_dashboard_chained_stages_fit_compact_view(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path, rows=45, cols=140)
     try:
         initial = read_until(master, b"q quit")
         assert b"q quit" in initial
-        assert b"REQUIREMENT" in initial
-        assert b"CODE PLAN" in initial
+        for heading in (
+            b"REQUIREMENT",
+            b"CODE PLAN",
+            b"SPECS",
+            b"TICKETS",
+            b"FINAL CHECK",
+            b"IMPLEMENT",
+            b"VERIFY",
+        ):
+            assert heading in initial
         assert b"PgUp/PgDn scroll" in initial
-        os.write(master, b"\x1b[6~")
-        scrolled = read_until(master, b"VERIFY")
-        assert b"VERIFY" in scrolled
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
