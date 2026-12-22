@@ -506,16 +506,6 @@ def stage_statuses(workspace: dict) -> dict[str, str]:
     return result
 
 
-def current_stage(workspace: dict | None) -> str:
-    """Return the first unfinished workflow stage for the workspace."""
-    if not isinstance(workspace, dict):
-        return STAGES[0]
-    statuses = stage_statuses(workspace)
-    for stage_id in STAGES:
-        if statuses.get(stage_id) not in DONE_STAGE_STATUSES:
-            return stage_id
-    return STAGES[-1]
-
 
 def flow_for(workspace: dict, stage_id: str) -> Flow:
     stages = _stage_map(workspace)

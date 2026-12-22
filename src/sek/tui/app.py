@@ -316,7 +316,6 @@ def _loop(screen, session: Session) -> int:
                 error=session.error,
                 now=now,
                 selected_ticket=session.selected_ticket_id,
-                selected_stage=session.selected_stage,
             )
             session.clamp_scroll(
                 render.view_rows(main_rows, session.active_area), len(body)
@@ -343,7 +342,6 @@ def _loop(screen, session: Session) -> int:
                 now=now,
                 selected_ticket=session.selected_ticket_id,
                 focus=session.focus,
-                selected_stage=session.selected_stage,
             )
             modal: list[list[render.Span]] | None = None
             if session.mode == "help":

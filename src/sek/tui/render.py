@@ -861,8 +861,8 @@ FOOTER_HINTS = {
 DASHBOARD_HINTS = (
     ("↑↓ workspace", "workspace"),
     ("Tab focus", None),
-    ("h/l stage", None),
     ("j/k ticket", "tickets"),
+    ("PgUp/PgDn scroll", None),
     ("? help", None),
     ("q quit", None),
 )
@@ -2734,7 +2734,6 @@ HELP_SECTIONS = (
         (
             ("↑/↓ or j/k", "move workspace or ticket"),
             ("Tab", "switch focus between workspaces and tickets"),
-            ("h/l", "select dashboard stage"),
             ("/", "filter workspaces"),
             (":", "command palette"),
             ("r", "refresh"),
@@ -2754,7 +2753,7 @@ HELP_SECTIONS = (
         "Navigate",
         (
             ("j/k", "move workspace or run card"),
-            ("h/l", "move across run lanes or select dashboard stage"),
+            ("h/l", "move across run lanes"),
             ("PgUp/PgDn", "scroll the view"),
         ),
     ),
@@ -3033,7 +3032,6 @@ def dashboard_lines(
     selected_slug: str | None,
     *,
     selected_ticket: str | None = None,
-    selected_stage: str = "requirement",
     error: str | None = None,
     width: int = 100,
     now: object = None,
@@ -3080,39 +3078,37 @@ def dashboard_lines(
         ]
     )
 
-    stage_id = (
-        selected_stage if selected_stage in workflow.STAGES else workflow.STAGES[0]
-    )
     statuses = workflow.stage_statuses(workspace)
-    chain_nodes = [
-        (
-            workflow.STAGE_LABELS[item],
-            statuses.get(item, "pending"),
-            item == stage_id,
-        )
-        for item in workflow.STAGES
-    ]
-    for row in _flow_box_rows(chain_nodes, width):
-        lines.extend(clip_spans(line, width) for line in row)
-    lines.append(_divider_line(width))
-    lines.append(
-        clip_spans([Span(workflow.STAGE_LABELS[stage_id].upper(), "accent")], width)
-    )
-    flow = workflow.flow_for(workspace, stage_id)
-    main_nodes = [
-        (step.label, step.status, False) for step in flow.steps
-    ]
-    for row in _flow_box_rows(main_nodes, width):
-        lines.extend(clip_spans(line, width) for line in row)
-    for index, branch in enumerate(flow.branches):
-        lines.extend(
-            _flow_branch_rows(
-                branch.label,
-                branch.steps,
+    for stage_index, stage_id in enumerate(workflow.STAGES):
+        glyph, glyph_style = stage_glyph(statuses.get(stage_id, "pending"))
+        lines.append(
+            clip_spans(
+                [
+                    Span(
+                        f"{glyph} {workflow.STAGE_LABELS[stage_id].upper()}",
+                        glyph_style,
+                    )
+                ],
                 width,
-                index == len(flow.branches) - 1,
             )
         )
+        flow = workflow.flow_for(workspace, stage_id)
+        main_nodes = [
+            (step.label, step.status, False) for step in flow.steps
+        ]
+        for row in _flow_box_rows(main_nodes, width):
+            lines.extend(clip_spans(line, width) for line in row)
+        for index, branch in enumerate(flow.branches):
+            lines.extend(
+                _flow_branch_rows(
+                    branch.label,
+                    branch.steps,
+                    width,
+                    index == len(flow.branches) - 1,
+                )
+            )
+        if stage_index < len(workflow.STAGES) - 1:
+            lines.append(clip_spans([Span("  ▼", "divider")], width))
     lines.append(_divider_line(width))
 
     tickets = metrics.workspace_tickets(workspace)
@@ -3361,7 +3357,6 @@ def view_body_lines(
     error: str | None = None,
     now: object = None,
     selected_ticket: str | None = None,
-    selected_stage: str = "requirement",
 ) -> list[list[Span]]:
     payload = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
@@ -3373,7 +3368,6 @@ def view_body_lines(
                 payload,
                 selected_slug,
                 selected_ticket=selected_ticket,
-                selected_stage=selected_stage,
                 error=None,
                 width=width,
                 now=now,
@@ -3449,7 +3443,6 @@ def _pane_lines(
     error: str | None,
     now: object = None,
     selected_ticket: str | None = None,
-    selected_stage: str = "requirement",
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(0, int(height))
@@ -3465,7 +3458,6 @@ def _pane_lines(
             error=error,
             now=now,
             selected_ticket=selected_ticket,
-            selected_stage=selected_stage,
         )
         offset = max(0, min(int(scroll), max(0, len(body) - height)))
         lines = [clip_spans(row, width) for row in body[offset : offset + height]]
@@ -3486,7 +3478,6 @@ def _pane_lines(
         error=error,
         now=now,
         selected_ticket=selected_ticket,
-        selected_stage=selected_stage,
     )
     lines = [clip_spans(row, width) for row in prefix[:height]]
     rows_left = height - len(lines)
@@ -3598,7 +3589,6 @@ def _screen_lines(
     now: object = None,
     selected_ticket: str | None = None,
     focus: str = "workspace",
-    selected_stage: str = "requirement",
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
@@ -3648,7 +3638,6 @@ def _screen_lines(
                 error=error,
                 now=now,
                 selected_ticket=selected_ticket,
-                selected_stage=selected_stage,
             )
             for row in range(main_rows):
                 left_row = (
@@ -3692,7 +3681,6 @@ def _screen_lines(
                     error=error,
                     now=now,
                     selected_ticket=selected_ticket,
-                    selected_stage=selected_stage,
                 )
                 if pane_height > 0
                 else []
@@ -3734,7 +3722,6 @@ def render_screen(
     now: object = None,
     selected_ticket: str | None = None,
     focus: str = "workspace",
-    selected_stage: str = "requirement",
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
@@ -3758,7 +3745,6 @@ def render_screen(
         now=moment,
         selected_ticket=selected_ticket,
         focus=focus,
-        selected_stage=selected_stage,
     )
     if not framed:
         return lines
