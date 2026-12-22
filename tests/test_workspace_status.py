@@ -87,6 +87,7 @@ def test_done_workspace_status(tmp_path: Path) -> None:
 
     stages = {stage["id"]: stage for stage in item["stages"]}
     assert list(stages) == list(STAGES)
+    assert stages["requirement"]["source"] is True
     assert stages["requirement"]["status"] == "approved"
     assert stages["requirement"]["gate"] == "approval"
     assert stages["requirement"]["approval"]["ids"] == ["A001"]
@@ -106,6 +107,7 @@ def test_fresh_workspace_is_pending_at_requirement(tmp_path: Path) -> None:
     assert item["attention"] is None
     [requirement] = item["stages"][:1]
     assert requirement["status"] == "pending"
+    assert requirement["source"] is False
     assert requirement["checks"]
 
 

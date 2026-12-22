@@ -9,7 +9,7 @@ from typing import Callable
 
 from .. import config, status
 from ..errors import SekError
-from . import metrics, theme
+from . import metrics, theme, workflow
 
 LOGGER = logging.getLogger(__name__)
 
@@ -24,6 +24,7 @@ AREA_KEYS = {
 AREA_COMMANDS = {
     "dashboard": "dashboard",
     "home": "dashboard",
+    "workflow": "workflow",
     "portfolio": "portfolio",
     "overview": "portfolio",
     "run": "run",
@@ -46,6 +47,7 @@ KEY_ACTIONS = {
     "pgup": "page-up",
     "pgdn": "page-down",
     "g": "toggle-flow",
+    "w": "toggle-workflow",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
@@ -129,6 +131,7 @@ class Session:
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
         self.selected_ticket_id: str | None = None
+        self.selected_stage = workflow.STAGES[0]
         self.focus = "workspace"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
@@ -276,6 +279,21 @@ class Session:
             return
         self.focus = "tickets" if self.focus == "workspace" else "workspace"
 
+    def move_stage(self, delta: int) -> None:
+        if self.selected_stage in workflow.STAGES:
+            index = workflow.STAGES.index(self.selected_stage)
+        else:
+            index = 0
+        self.selected_stage = workflow.STAGES[
+            max(0, min(len(workflow.STAGES) - 1, index + delta))
+        ]
+
+    def toggle_workflow(self) -> None:
+        if self.active_area == "workflow":
+            self.set_area("dashboard")
+        else:
+            self.set_area("workflow")
+
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
@@ -335,9 +353,11 @@ class Session:
     def move_horizontal(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(delta, 0)
+        elif self.active_area == "workflow":
+            self.move_stage(delta)
 
     def set_area(self, area: str) -> None:
-        if area not in AREAS and area not in ("dashboard", "flow"):
+        if area not in AREAS and area not in ("dashboard", "workflow", "flow"):
             return
         if area == "flow" and self.active_area != "flow":
             self.previous_area = self.active_area
@@ -349,6 +369,8 @@ class Session:
             self.clamp_board()
         if area == "dashboard":
             self.clamp_ticket()
+        if area == "workflow" and self.selected_stage not in workflow.STAGES:
+            self.selected_stage = workflow.STAGES[0]
 
     def cycle_area(self, delta: int) -> None:
         if self.active_area in AREAS:
@@ -360,7 +382,7 @@ class Session:
     def toggle_flow(self) -> None:
         if self.active_area == "flow":
             target = self.previous_area
-            if target not in AREAS and target != "dashboard":
+            if target not in AREAS and target not in ("dashboard", "workflow"):
                 target = "plan"
             self.scroll = 0
             self.active_area = target
