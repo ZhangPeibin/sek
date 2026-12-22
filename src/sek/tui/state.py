@@ -24,7 +24,6 @@ AREA_KEYS = {
 AREA_COMMANDS = {
     "dashboard": "dashboard",
     "home": "dashboard",
-    "workflow": "workflow",
     "portfolio": "portfolio",
     "overview": "portfolio",
     "run": "run",
@@ -47,7 +46,6 @@ KEY_ACTIONS = {
     "pgup": "page-up",
     "pgdn": "page-down",
     "g": "toggle-flow",
-    "w": "toggle-workflow",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
@@ -201,6 +199,7 @@ class Session:
         if self.selected_slug != previous:
             self.reset_board()
             self.reset_ticket()
+            self.reset_stage()
             self.scroll = 0
         self.clamp_board()
         self.clamp_ticket()
@@ -253,6 +252,9 @@ class Session:
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
 
+    def reset_stage(self) -> None:
+        self.selected_stage = workflow.current_stage(self.selected_workspace())
+
     def clamp_ticket(self) -> None:
         tickets = self.workspace_tickets()
         ids = [str(ticket.get("id")) for ticket in tickets]
@@ -288,12 +290,6 @@ class Session:
             max(0, min(len(workflow.STAGES) - 1, index + delta))
         ]
 
-    def toggle_workflow(self) -> None:
-        if self.active_area == "workflow":
-            self.set_area("dashboard")
-        else:
-            self.set_area("workflow")
-
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
@@ -301,6 +297,7 @@ class Session:
             self.selected_slug = selected
             self.reset_board()
             self.reset_ticket()
+            self.reset_stage()
             self.scroll = 0
 
     def _board_columns(self) -> list[tuple[str, str, list[dict]]]:
@@ -353,11 +350,11 @@ class Session:
     def move_horizontal(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(delta, 0)
-        elif self.active_area == "workflow":
+        elif self.active_area == "dashboard":
             self.move_stage(delta)
 
     def set_area(self, area: str) -> None:
-        if area not in AREAS and area not in ("dashboard", "workflow", "flow"):
+        if area not in AREAS and area not in ("dashboard", "flow"):
             return
         if area == "flow" and self.active_area != "flow":
             self.previous_area = self.active_area
@@ -369,8 +366,6 @@ class Session:
             self.clamp_board()
         if area == "dashboard":
             self.clamp_ticket()
-        if area == "workflow" and self.selected_stage not in workflow.STAGES:
-            self.selected_stage = workflow.STAGES[0]
 
     def cycle_area(self, delta: int) -> None:
         if self.active_area in AREAS:
@@ -382,7 +377,7 @@ class Session:
     def toggle_flow(self) -> None:
         if self.active_area == "flow":
             target = self.previous_area
-            if target not in AREAS and target not in ("dashboard", "workflow"):
+            if target not in AREAS and target != "dashboard":
                 target = "plan"
             self.scroll = 0
             self.active_area = target
@@ -408,6 +403,7 @@ class Session:
         if self.selected_slug != previous:
             self.reset_board()
             self.reset_ticket()
+            self.reset_stage()
             self.scroll = 0
 
     def start_filter(self) -> None:
@@ -493,6 +489,7 @@ class Session:
             if self.selected_slug != previous:
                 self.reset_board()
                 self.reset_ticket()
+                self.reset_stage()
                 self.scroll = 0
         elif mode == "command":
             self.run_command(text)

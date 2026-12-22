@@ -855,13 +855,13 @@ FOOTER_HINTS = {
     "plan": "Plan · j/k workspace · g flow · Tab/1-4 view · ? help · q quit",
     "timeline": "Timeline · j/k workspace · Enter plan · g flow · Tab/1-4 · ? help · q quit",
     "flow": "Flow · j/k workspace · g back · Tab/1-4 · ? help · q quit",
-    "workflow": "Workflow · h/l stage · j/k workspace · PgUp/PgDn scroll · w/Esc dashboard · ? help · q quit",
 }
 
 
 DASHBOARD_HINTS = (
     ("↑↓ workspace", "workspace"),
     ("Tab focus", None),
+    ("h/l stage", None),
     ("j/k ticket", "tickets"),
     ("? help", None),
     ("q quit", None),
@@ -2734,6 +2734,7 @@ HELP_SECTIONS = (
         (
             ("↑/↓ or j/k", "move workspace or ticket"),
             ("Tab", "switch focus between workspaces and tickets"),
+            ("h/l", "select dashboard stage"),
             ("/", "filter workspaces"),
             (":", "command palette"),
             ("r", "refresh"),
@@ -2743,7 +2744,6 @@ HELP_SECTIONS = (
     (
         "Areas",
         (
-            ("w", "toggle Workflow view"),
             ("Tab / Shift-Tab", "next / previous view"),
             ("1-4", "show Portfolio, Run, Plan, Timeline"),
             ("Enter", "open Plan from Run or Timeline"),
@@ -2754,7 +2754,7 @@ HELP_SECTIONS = (
         "Navigate",
         (
             ("j/k", "move workspace or run card"),
-            ("h/l", "move across run lanes or workflow stages"),
+            ("h/l", "move across run lanes or select dashboard stage"),
             ("PgUp/PgDn", "scroll the view"),
         ),
     ),
@@ -2772,7 +2772,6 @@ HELP_SECTIONS = (
         "Commands",
         (
             (":dashboard", "switch to Dashboard"),
-            (":workflow", "switch to Workflow"),
             (":portfolio", "switch to Portfolio"),
             (":run / :plan", "switch to Run or Plan"),
             (":timeline", "switch to Timeline"),
@@ -2888,58 +2887,106 @@ def _ticket_status_style(ticket: dict, workspace: dict) -> str:
     }.get(label, "muted")
 
 
-def _combined_stage_status(statuses: list[str]) -> str:
-    if not statuses:
-        return "pending"
-    if any(
-        status in ("invalid", "invalid-done", "needs-attention")
-        for status in statuses
-    ):
-        return "needs-attention"
-    if all(status in ("approved", "verified") for status in statuses):
-        return "verified"
-    if any(status in ("in-progress", "awaiting-approval") for status in statuses):
-        return "in-progress"
-    return "pending"
-
-
-def _dashboard_stage_items(workspace: dict) -> list[tuple[str, str]]:
-    raw_stages = workspace.get("stages")
-    stages = {
-        str(stage.get("id")): str(stage.get("status") or "pending")
-        for stage in (raw_stages if isinstance(raw_stages, list) else [])
-        if isinstance(stage, dict)
-    }
-    spec = _combined_stage_status(
-        [stages.get("code-plan", "pending"), stages.get("specs", "pending")]
-    )
-    implementation = workspace.get("implementation")
-    if isinstance(implementation, dict):
-        impl_status = str(implementation.get("status") or "pending")
-        implement = {
-            "completed": "approved",
-            "in-progress": "in-progress",
-            "failed": "needs-attention",
-            "blocked": "needs-attention",
-        }.get(impl_status, "pending")
-        if impl_status == "completed":
-            verify = (
-                "awaiting-approval"
-                if implementation.get("awaiting_confirmation") is True
-                else "approved"
-            )
-        else:
-            verify = "pending"
+def _flow_box(
+    label: str, status: str, *, selected: bool = False, padding: int = 1
+) -> dict:
+    glyph, style = stage_glyph(status)
+    content = f"{glyph} {label}"
+    inner = display_width(content) + padding * 2
+    pad = " " * padding
+    if selected:
+        border_style = "selected"
+        content_style = "selected"
+        pad_style = "selected"
     else:
-        implement = "pending"
-        verify = stages.get("final-check", "pending")
-    return [
-        ("Req", stages.get("requirement", "pending")),
-        ("Spec", spec),
-        ("Tickets", stages.get("tickets", "pending")),
-        ("Implement", implement),
-        ("Verify", verify),
+        border_style = "divider"
+        content_style = style
+        pad_style = "plain"
+    return {
+        "width": inner + 2,
+        "lines": [
+            [Span("╭" + "─" * inner + "╮", border_style)],
+            [
+                Span("│", border_style),
+                Span(pad, pad_style),
+                Span(content, content_style),
+                Span(pad, pad_style),
+                Span("│", border_style),
+            ],
+            [Span("╰" + "─" * inner + "╯", border_style)],
+        ],
+    }
+
+
+def _compose_box_row(boxes: list[dict], gap: int = 2) -> list[list[Span]]:
+    top: list[Span] = []
+    middle: list[Span] = []
+    bottom: list[Span] = []
+    for index, box in enumerate(boxes):
+        if index:
+            top.append(Span(" " * gap))
+            middle.append(Span("─▶", "divider"))
+            bottom.append(Span(" " * gap))
+        top.extend(box["lines"][0])
+        middle.extend(box["lines"][1])
+        bottom.extend(box["lines"][2])
+    return [top, middle, bottom]
+
+
+def _flow_box_rows(
+    nodes: list[tuple[str, str, bool]], width: int
+) -> list[list[list[Span]]]:
+    width = max(1, int(width))
+    gap = 2
+    for padding in (1, 0):
+        boxes = [
+            _flow_box(label, status, selected=selected, padding=padding)
+            for label, status, selected in nodes
+        ]
+        total = sum(box["width"] for box in boxes) + gap * max(0, len(boxes) - 1)
+        if total <= width:
+            return [_compose_box_row(boxes, gap)]
+    boxes = [
+        _flow_box(label, status, selected=selected, padding=1)
+        for label, status, selected in nodes
     ]
+    rows: list[list[list[Span]]] = []
+    current: list[dict] = []
+    current_width = 0
+    for box in boxes:
+        addition = box["width"] + (gap if current else 0)
+        if current and current_width + addition > width:
+            rows.append(_compose_box_row(current, gap))
+            current = [box]
+            current_width = box["width"]
+        else:
+            current.append(box)
+            current_width += addition
+    if current:
+        rows.append(_compose_box_row(current, gap))
+    return rows
+
+
+def _flow_branch_rows(
+    label: str, steps: tuple[workflow.Step, ...], width: int, last: bool
+) -> list[list[Span]]:
+    prefix = [
+        Span("└─ " if last else "├─ ", "divider"),
+        Span(f"{label} ", "muted"),
+        Span("─▶ ", "divider"),
+    ]
+    prefix_width = sum(display_width(span.text) for span in prefix)
+    nodes = [(step.label, step.status, False) for step in steps]
+    rows = _flow_box_rows(nodes, max(1, width - prefix_width))
+    lines: list[list[Span]] = []
+    for row_index, row in enumerate(rows):
+        for line_index, line in enumerate(row):
+            if line_index == 1 and row_index == 0:
+                head = prefix
+            else:
+                head = [Span(" " * prefix_width)]
+            lines.append(clip_spans([*head, *line], width))
+    return lines
 
 
 def _ticket_blocker_spans(
@@ -2986,6 +3033,7 @@ def dashboard_lines(
     selected_slug: str | None,
     *,
     selected_ticket: str | None = None,
+    selected_stage: str = "requirement",
     error: str | None = None,
     width: int = 100,
     now: object = None,
@@ -3019,7 +3067,6 @@ def dashboard_lines(
             width,
         )
     )
-    lines.append([])
 
     percent = metrics.display_percent(workspace)
     lines.append(
@@ -3032,17 +3079,41 @@ def dashboard_lines(
             Span(f"{percent}%", "accent"),
         ]
     )
-    lines.append([])
 
-    stage_spans: list[Span] = [Span(f"{'Stages':<8}", "muted")]
-    for index, (label, stage_status) in enumerate(_dashboard_stage_items(workspace)):
-        if index:
-            stage_spans.append(Span("  "))
-        glyph, glyph_style = stage_glyph(stage_status)
-        stage_spans.append(Span(f"{glyph} {label}", glyph_style))
-    lines.append(stage_spans)
+    stage_id = (
+        selected_stage if selected_stage in workflow.STAGES else workflow.STAGES[0]
+    )
+    statuses = workflow.stage_statuses(workspace)
+    chain_nodes = [
+        (
+            workflow.STAGE_LABELS[item],
+            statuses.get(item, "pending"),
+            item == stage_id,
+        )
+        for item in workflow.STAGES
+    ]
+    for row in _flow_box_rows(chain_nodes, width):
+        lines.extend(clip_spans(line, width) for line in row)
     lines.append(_divider_line(width))
-    lines.append([])
+    lines.append(
+        clip_spans([Span(workflow.STAGE_LABELS[stage_id].upper(), "accent")], width)
+    )
+    flow = workflow.flow_for(workspace, stage_id)
+    main_nodes = [
+        (step.label, step.status, False) for step in flow.steps
+    ]
+    for row in _flow_box_rows(main_nodes, width):
+        lines.extend(clip_spans(line, width) for line in row)
+    for index, branch in enumerate(flow.branches):
+        lines.extend(
+            _flow_branch_rows(
+                branch.label,
+                branch.steps,
+                width,
+                index == len(flow.branches) - 1,
+            )
+        )
+    lines.append(_divider_line(width))
 
     tickets = metrics.workspace_tickets(workspace)
     progress = metrics.implementation_progress(workspace)
@@ -3060,7 +3131,6 @@ def dashboard_lines(
             width,
         )
     )
-    lines.append([])
 
     if not tickets:
         lines.append(clip_spans([Span("(no tickets)", "muted")], width))
@@ -3133,14 +3203,12 @@ def dashboard_lines(
                 )
             )
     lines.append(_divider_line(width))
-    lines.append([])
 
     selected = next(
         ticket for ticket in tickets if str(ticket.get("id") or "") == selected_id
     )
     selected_title = sanitize(selected.get("title") or "")
     lines.append([Span(f"{sanitize(selected_id)}  ·  {selected_title}", "bold")])
-    lines.append([])
 
     label_w = 12
     phase = metrics.ticket_phase_title(selected, workspace)
@@ -3158,7 +3226,6 @@ def dashboard_lines(
             *_ticket_blocker_spans(selected, workspace, tickets_by_id),
         ]
     )
-    lines.append([])
     raw_scope = selected.get("scope")
     scope = raw_scope.strip() if isinstance(raw_scope, str) else ""
     if scope:
@@ -3173,156 +3240,6 @@ def dashboard_lines(
     )
     for extra in wrapped[1:]:
         lines.append([Span(" " * label_w), Span(sanitize(extra), "plain")])
-    lines.append(_divider_line(width))
-    return [clip_spans(line, width) for line in lines]
-
-
-# ---------------------------------------------------------------------------
-# Workflow view (stage chain and nested sub-flows)
-# ---------------------------------------------------------------------------
-
-
-def _flow_node_spans(
-    label: str, status: str, *, selected: bool = False
-) -> list[Span]:
-    glyph, style = stage_glyph(status)
-    if selected:
-        return [Span(f"[{glyph} {label}]", "selected")]
-    return [
-        Span("[", "divider"),
-        Span(f"{glyph} {label}", style),
-        Span("]", "divider"),
-    ]
-
-
-def _pack_flow_nodes(
-    nodes: list[list[Span]], width: int
-) -> list[list[Span]]:
-    width = max(1, int(width))
-    arrow = " ─▶ "
-    arrow_width = display_width(arrow)
-    lines: list[list[Span]] = []
-    current: list[Span] = []
-    current_width = 0
-    for node in nodes:
-        node_width = sum(display_width(span.text) for span in node)
-        prefix_width = arrow_width if current else 0
-        if current and current_width + prefix_width + node_width > width:
-            lines.append(clip_spans(current, width))
-            current = [Span(arrow, "divider"), *node]
-            current_width = arrow_width + node_width
-            continue
-        if current:
-            current.append(Span(arrow, "divider"))
-            current_width += arrow_width
-        current.extend(node)
-        current_width += node_width
-    if current:
-        lines.append(clip_spans(current, width))
-    return lines
-
-
-def _flow_branch_lines(
-    label: str,
-    steps: tuple[workflow.Step, ...],
-    width: int,
-    last: bool,
-) -> list[list[Span]]:
-    prefix = [
-        Span("  └─ " if last else "  ├─ ", "divider"),
-        Span(f"{label} ", "muted"),
-        Span("─▶ ", "divider"),
-    ]
-    prefix_width = sum(display_width(span.text) for span in prefix)
-    nodes = [_flow_node_spans(step.label, step.status) for step in steps]
-    packed = _pack_flow_nodes(nodes, max(1, width - prefix_width))
-    lines: list[list[Span]] = []
-    for index, line in enumerate(packed):
-        if index == 0:
-            lines.append(clip_spans([*prefix, *line], width))
-        else:
-            lines.append(
-                clip_spans([Span(" " * prefix_width), *line], width)
-            )
-    return lines
-
-
-def workflow_lines(
-    data: dict | None,
-    selected_slug: str | None,
-    *,
-    selected_stage: str = "requirement",
-    error: str | None = None,
-    width: int = 100,
-) -> list[list[Span]]:
-    data = data if isinstance(data, dict) else {}
-    width = max(1, int(width))
-    lines: list[list[Span]] = []
-    if error:
-        lines.extend(_error_lines(error))
-    workspaces = (
-        data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
-    )
-    if not workspaces:
-        if not error:
-            lines.append(
-                clip_spans(
-                    [Span("No planning workspaces in this project.", "muted")],
-                    width,
-                )
-            )
-        return lines
-    workspace = _workspace(data, selected_slug)
-    if workspace is None:
-        lines.append(clip_spans([Span("Select a workspace.", "muted")], width))
-        return lines
-
-    slug = sanitize(workspace.get("slug") or "")
-    status = str(workspace.get("status") or "unknown")
-    lines.append(
-        _dashboard_heading(
-            [
-                Span("WORKFLOW", "accent"),
-                Span("  ·  ", "divider"),
-                Span(slug, "bold"),
-            ],
-            [Span(f"● {status}", status_style(status))],
-            width,
-        )
-    )
-    lines.append(_divider_line(width))
-
-    stage_id = (
-        selected_stage if selected_stage in workflow.STAGES else workflow.STAGES[0]
-    )
-    statuses = workflow.stage_statuses(workspace)
-    chain_nodes = [
-        _flow_node_spans(
-            workflow.STAGE_LABELS[item],
-            statuses.get(item, "pending"),
-            selected=item == stage_id,
-        )
-        for item in workflow.STAGES
-    ]
-    lines.extend(_pack_flow_nodes(chain_nodes, width))
-    lines.append(_divider_line(width))
-    lines.append(
-        clip_spans([Span(workflow.STAGE_LABELS[stage_id].upper(), "accent")], width)
-    )
-    flow = workflow.flow_for(workspace, stage_id)
-    step_nodes = [
-        _flow_node_spans(step.label, step.status) for step in flow.steps
-    ]
-    lines.extend(_pack_flow_nodes(step_nodes, width))
-    for index, branch in enumerate(flow.branches):
-        lines.extend(
-            _flow_branch_lines(
-                branch.label,
-                branch.steps,
-                width,
-                index == len(flow.branches) - 1,
-            )
-        )
     lines.append(_divider_line(width))
     return [clip_spans(line, width) for line in lines]
 
@@ -3365,7 +3282,7 @@ def main_height(height: int, width: int = 100) -> int:
 
 
 def view_rows(main_rows: int, area: str = "portfolio") -> int:
-    if area in ("dashboard", "workflow"):
+    if area == "dashboard":
         return max(0, int(main_rows))
     return max(0, int(main_rows) - VIEW_HEADER_ROWS)
 
@@ -3456,19 +3373,10 @@ def view_body_lines(
                 payload,
                 selected_slug,
                 selected_ticket=selected_ticket,
-                error=None,
-                width=width,
-                now=now,
-            )
-        )
-    elif area == "workflow":
-        lines.extend(
-            workflow_lines(
-                payload,
-                selected_slug,
                 selected_stage=selected_stage,
                 error=None,
                 width=width,
+                now=now,
             )
         )
     elif area == "run":
@@ -3547,7 +3455,7 @@ def _pane_lines(
     height = max(0, int(height))
     if height <= 0:
         return []
-    if area in ("dashboard", "workflow"):
+    if area == "dashboard":
         body = view_body_lines(
             data,
             selected_slug,

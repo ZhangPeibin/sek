@@ -216,7 +216,7 @@ def test_two_column_layout_has_header_sidebar_and_active_view() -> None:
 
 
 def test_outer_border_uses_border_style_and_wraps_page() -> None:
-    for area in ("dashboard", "workflow", "portfolio", "run", "plan", "timeline", "flow"):
+    for area in ("dashboard", "portfolio", "run", "plan", "timeline", "flow"):
         lines = render.render_screen(
             sample_data(),
             project="/tmp/project",
