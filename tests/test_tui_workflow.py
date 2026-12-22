@@ -199,11 +199,11 @@ def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
     }
     requirement = workflow.flow_for(workspace(), "requirement")
     assert [step.label for step in requirement.steps] == [
-        "收集来源",
-        "需求说明",
-        "检查",
-        "独立验证",
-        "审批",
+        "Collect source",
+        "Write brief",
+        "Checks",
+        "Verify",
+        "Approve",
     ]
     assert [step.status for step in requirement.steps] == [
         "verified",
@@ -214,10 +214,10 @@ def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
     ]
     plan = workflow.flow_for(workspace(), "code-plan")
     assert [step.label for step in plan.steps] == [
-        "读需求",
-        "写方案",
-        "检查",
-        "验证",
+        "Read brief",
+        "Write plan",
+        "Checks",
+        "Verify",
     ]
     assert all(step.status == "verified" for step in plan.steps)
 
@@ -355,10 +355,10 @@ def test_feature_ticket_and_final_check_nodes_reflect_workspace_data() -> None:
     )
     final_flow = workflow.flow_for(done, "final-check")
     assert [step.label for step in final_flow.steps] == [
-        "清单检查",
-        "评审",
-        "写报告",
-        "审批",
+        "Inventory",
+        "Reviewers",
+        "Write report",
+        "Approve",
     ]
     assert all(step.status in ("verified", "approved") for step in final_flow.steps)
     pending_flow = workflow.flow_for(workspace(), "final-check")
@@ -416,12 +416,12 @@ def test_implement_rows_expand_each_ticket_state_chain() -> None:
         "T007",
     ]
     assert [(step.label, step.status) for step in rows["T001"]] == [
-        ("待办", "pending"),
-        ("开发中", "pending"),
-        ("验证中", "pending"),
-        ("已验证", "pending"),
+        ("Pending", "pending"),
+        ("Developing", "pending"),
+        ("Verifying", "pending"),
+        ("Verified", "pending"),
     ]
-    assert rows["T002"][0].label == "重试"
+    assert rows["T002"][0].label == "Retry"
     assert rows["T002"][0].status == "awaiting-approval"
     assert [step.status for step in rows["T003"]] == [
         "verified",
@@ -436,9 +436,9 @@ def test_implement_rows_expand_each_ticket_state_chain() -> None:
         "pending",
     ]
     assert all(step.status == "verified" for step in rows["T005"])
-    assert rows["T006"][-1].label == "失败"
+    assert rows["T006"][-1].label == "Failed"
     assert rows["T006"][-1].status == "needs-attention"
-    assert rows["T007"][-1].label == "阻塞"
+    assert rows["T007"][-1].label == "Blocked"
     assert rows["T007"][-1].status == "needs-attention"
     assert workflow.stage_statuses(ws)["implement"] == "needs-attention"
 
@@ -454,10 +454,10 @@ def test_implement_rows_expand_each_ticket_state_chain() -> None:
     assert len(plan_rows) == 2
     for _, steps in plan_rows:
         assert [step.label for step in steps] == [
-            "待办",
-            "开发中",
-            "验证中",
-            "已验证",
+            "Pending",
+            "Developing",
+            "Verifying",
+            "Verified",
         ]
         assert all(step.status == "pending" for step in steps)
 
@@ -481,14 +481,14 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
     )
     awaiting_results, awaiting_final = workflow.verify_sections(awaiting)
     assert [step.label for step in awaiting_results] == [
-        "T001 已验证",
-        "T002 已验证",
+        "T001 Verified",
+        "T002 Verified",
     ]
     assert all(step.status == "verified" for step in awaiting_results)
     assert [step.label for step in awaiting_final] == [
-        "最终验证",
-        "实现报告",
-        "用户确认",
+        "Final verify",
+        "Report",
+        "Confirm",
     ]
     assert [step.status for step in awaiting_final] == [
         "verified",
@@ -530,8 +530,8 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
     )
     failed_results, _ = workflow.verify_sections(failed)
     assert [step.label for step in failed_results] == [
-        "T001 已验证",
-        "T002 失败",
+        "T001 Verified",
+        "T002 Failed",
     ]
     assert failed_results[1].status == "needs-attention"
     assert workflow.stage_statuses(failed)["verify"] == "needs-attention"
@@ -579,7 +579,7 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
     rendered = text(lines)
     for label in workflow.STAGE_LABELS.values():
         assert label in rendered
-    assert "待办" in rendered and "开发中" in rendered
+    assert "Pending" in rendered and "Developing" in rendered
     assert "PgUp/PgDn scroll" in rendered
     assert "1 Portfolio" not in rendered
     assert "● live   updated 0s ago" in rendered

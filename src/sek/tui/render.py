@@ -2967,7 +2967,7 @@ def _pack_flow_boxes(
             middle: list[Span] = []
             for index, (_, content, _) in enumerate(padded):
                 if index:
-                    middle.append(Span(FLOW_ARROW, "divider"))
+                    middle.append(Span(FLOW_ARROW, "border"))
                 middle.extend(content[content_index])
             lines.append(clip_spans(middle, width))
         bottom: list[Span] = []
@@ -3026,8 +3026,8 @@ def _flow_connector_lines(width: int) -> list[list[Span]]:
     width = max(1, int(width))
     center = max(0, (width - 1) // 2)
     return [
-        clip_spans([Span(" " * center + "│", "divider")], width),
-        clip_spans([Span(" " * max(0, center - 1) + "▼", "divider")], width),
+        clip_spans([Span(" " * center + "│", "border")], width),
+        clip_spans([Span(" " * max(0, center - 1) + "▼", "border")], width),
     ]
 
 
@@ -3036,7 +3036,7 @@ def _implement_chain_lines(
 ) -> list[list[Span]]:
     width = max(1, int(width))
     if not rows:
-        return _pack_flow_boxes([("暂无工单", "pending")], width)
+        return _pack_flow_boxes([("No tickets", "pending")], width)
     id_width = max(6, max(display_width(tid) for tid, _ in rows) + 2)
     inline = width >= id_width + 4 * FLOW_BOX_WIDTH + 3 * FLOW_ARROW_WIDTH
     lines: list[list[Span]] = []
@@ -3064,7 +3064,7 @@ def _implement_chain_lines(
             row_line = [_field(ticket_id, id_width, "bold")]
             for index, (_, content, _) in enumerate(padded):
                 if index:
-                    row_line.append(Span(FLOW_ARROW, "divider"))
+                    row_line.append(Span(FLOW_ARROW, "border"))
                 row_line.extend(content[content_index])
             lines.append(clip_spans(row_line, width))
         bottom = [Span(" " * id_width)]
@@ -3088,14 +3088,14 @@ def _flow_stage_content(
     if stage_id == "specs":
         steps = workflow.feature_nodes(workspace)
         if not steps:
-            steps = [workflow.Step("写规格", status)]
+            steps = [workflow.Step("Write specs", status)]
         return _pack_flow_boxes(
             [(step.label, step.status) for step in steps], inner
         )
     if stage_id == "tickets":
         steps = workflow.ticket_nodes(workspace)
         if not steps:
-            steps = [workflow.Step("写工单", status)]
+            steps = [workflow.Step("Write tickets", status)]
         return _pack_flow_boxes(
             [(step.label, step.status) for step in steps], inner
         )
@@ -3206,7 +3206,7 @@ def dashboard_lines(
                 Span(" "),
                 Span(f"{percent}%", "accent"),
             ],
-            [Span("✓ 完成  ◐ 进行中  ○ 待办  ! 失败", "muted")],
+            [Span("✓ done  ◐ active  ○ pending  ! failed", "muted")],
             width,
         )
     )

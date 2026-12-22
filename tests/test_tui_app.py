@@ -591,8 +591,16 @@ def test_pty_dashboard_expanded_flow_view(tmp_path: Path) -> None:
     try:
         initial = read_until(master, b"q quit")
         assert b"q quit" in initial
-        for heading in ("需求", "方案", "规格", "工单", "总检查", "实现", "验证"):
-            assert heading.encode("utf-8") in initial
+        for heading in (
+            b"Requirement",
+            b"Code Plan",
+            b"Specs",
+            b"Tickets",
+            b"Final Check",
+            b"Implement",
+            b"Verify",
+        ):
+            assert heading in initial
         assert b"TICKETS" in initial
         assert b"PgUp/PgDn scroll" in initial
         os.write(master, b"q")

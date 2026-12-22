@@ -130,18 +130,18 @@ def test_dashboard_lines_render_workspace_progress_stages_tickets_and_detail() -
     assert rows[0].endswith("● in-progress")
     assert "Progress" in rendered and "67%" in rendered
     assert "████" in rendered
-    assert "╭─ ✓ 需求 " in rendered
-    assert "╭─ ✓ 方案 " in rendered
-    assert "╭─ ✓ 规格 " in rendered
-    assert "╭─ ✓ 工单 " in rendered
-    assert "╭─ ○ 总检查 " in rendered
-    assert "╭─ ◐ 实现 " in rendered
-    assert "╭─ ◐ 验证 " in rendered
+    assert "╭─ ✓ Requirement " in rendered
+    assert "╭─ ✓ Code Plan " in rendered
+    assert "╭─ ✓ Specs " in rendered
+    assert "╭─ ✓ Tickets " in rendered
+    assert "╭─ ○ Final Check " in rendered
+    assert "╭─ ◐ Implement " in rendered
+    assert "╭─ ◐ Verify " in rendered
     assert "╭" in rendered and "╰" in rendered
     assert "─▶" in rendered
     assert rendered.count("▼") == 6
-    assert "✓ 完成  ◐ 进行中  ○ 待办  ! 失败" in rendered
-    assert "收集来源" in rendered
+    assert "✓ done  ◐ active  ○ pending  ! failed" in rendered
+    assert "Collect" in rendered
     assert "F001" in rendered and "Retries" in rendered
     assert "T-021" in rendered and "Implement" in rendered
     assert "TICKETS" in rendered and "6 / 9 verified" in rendered
@@ -252,9 +252,9 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     rendered = text(
         render.dashboard_lines(payload(awaiting), "awaiting", width=90, now=NOW)
     )
-    assert "╭─ ✓ 需求 " in rendered
-    assert "╭─ ✓ 实现 " in rendered
-    assert "╭─ ◐ 验证 " in rendered
+    assert "╭─ ✓ Requirement " in rendered
+    assert "╭─ ✓ Implement " in rendered
+    assert "╭─ ◐ Verify " in rendered
     assert "2 / 2 verified" in rendered
 
     failed = workspace(
@@ -270,8 +270,8 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     failed_text = text(
         render.dashboard_lines(payload(failed), "failed", width=90, now=NOW)
     )
-    assert "╭─ ! 实现 " in failed_text
-    assert "╭─ ! 验证 " in failed_text
+    assert "╭─ ! Implement " in failed_text
+    assert "╭─ ! Verify " in failed_text
 
 
 def test_session_dashboard_focus_ticket_selection_and_refresh_clamping(
