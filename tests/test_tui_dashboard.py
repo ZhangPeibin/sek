@@ -370,3 +370,16 @@ def test_dashboard_ticket_status_labels_and_percent_helpers() -> None:
     planning = workspace("planning", implementation=None)
     assert metrics.display_percent(planning) == 80
     assert metrics.ticket_status_label(planning["tickets"][0], planning) == "Done"
+
+
+def test_dashboard_flow_chips_align_in_one_column() -> None:
+    lines = render.dashboard_lines(
+        payload(workspace()), "payment-retries", width=120, now=NOW
+    )
+    columns = set()
+    for line in lines:
+        rendered = render.plain_text([line])
+        if "[" not in rendered:
+            continue
+        columns.add(render.display_width(rendered.split("[", 1)[0]))
+    assert columns == {17}
