@@ -130,17 +130,20 @@ def test_dashboard_lines_render_workspace_progress_stages_tickets_and_detail() -
     assert rows[0].endswith("● in-progress")
     assert "Progress" in rendered and "67%" in rendered
     assert "████" in rendered
-    assert "✓ REQUIREMENT" in rendered
-    assert "✓ CODE PLAN" in rendered
-    assert "✓ SPECS" in rendered
-    assert "✓ TICKETS" in rendered
-    assert "○ FINAL CHECK" in rendered
-    assert "◐ IMPLEMENT" in rendered
-    assert "◐ VERIFY" in rendered
-    assert "[" in rendered and "]" in rendered
+    assert "╭─ ✓ 需求 " in rendered
+    assert "╭─ ✓ 方案 " in rendered
+    assert "╭─ ✓ 规格 " in rendered
+    assert "╭─ ✓ 工单 " in rendered
+    assert "╭─ ○ 总检查 " in rendered
+    assert "╭─ ◐ 实现 " in rendered
+    assert "╭─ ◐ 验证 " in rendered
+    assert "╭" in rendered and "╰" in rendered
     assert "─▶" in rendered
-    assert "✓ done  ◐ active  ○ pending  ! failed" in rendered
-    assert "抓取来源" in rendered
+    assert rendered.count("▼") == 6
+    assert "✓ 完成  ◐ 进行中  ○ 待办  ! 失败" in rendered
+    assert "收集来源" in rendered
+    assert "F001" in rendered and "Retries" in rendered
+    assert "T-021" in rendered and "Implement" in rendered
     assert "TICKETS" in rendered and "6 / 9 verified" in rendered
     assert "ID" in rendered and "Title" in rendered and "Status" in rendered
     assert "Developing" in rendered
@@ -164,7 +167,7 @@ def test_dashboard_selected_workspace_and_ticket_use_selection_styles() -> None:
         selected_ticket="T-021",
         active_area="dashboard",
         width=140,
-        height=70,
+        height=200,
         loaded_at=NOW,
         now=NOW,
     )
@@ -249,9 +252,9 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     rendered = text(
         render.dashboard_lines(payload(awaiting), "awaiting", width=90, now=NOW)
     )
-    assert "✓ REQUIREMENT" in rendered
-    assert "✓ IMPLEMENT" in rendered
-    assert "◐ VERIFY" in rendered
+    assert "╭─ ✓ 需求 " in rendered
+    assert "╭─ ✓ 实现 " in rendered
+    assert "╭─ ◐ 验证 " in rendered
     assert "2 / 2 verified" in rendered
 
     failed = workspace(
@@ -267,8 +270,8 @@ def test_dashboard_stage_rail_reflects_implementation_and_approval() -> None:
     failed_text = text(
         render.dashboard_lines(payload(failed), "failed", width=90, now=NOW)
     )
-    assert "! IMPLEMENT" in failed_text
-    assert "! VERIFY" in failed_text
+    assert "╭─ ! 实现 " in failed_text
+    assert "╭─ ! 验证 " in failed_text
 
 
 def test_session_dashboard_focus_ticket_selection_and_refresh_clamping(
@@ -372,14 +375,14 @@ def test_dashboard_ticket_status_labels_and_percent_helpers() -> None:
     assert metrics.ticket_status_label(planning["tickets"][0], planning) == "Done"
 
 
-def test_dashboard_flow_chips_align_in_one_column() -> None:
+def test_dashboard_flow_boxes_start_in_one_column() -> None:
     lines = render.dashboard_lines(
         payload(workspace()), "payment-retries", width=120, now=NOW
     )
     columns = set()
     for line in lines:
         rendered = render.plain_text([line])
-        if "[" not in rendered:
+        if "╭" not in rendered or "╭─ " in rendered:
             continue
-        columns.add(render.display_width(rendered.split("[", 1)[0]))
-    assert columns == {17}
+        columns.add(render.display_width(rendered.split("╭", 1)[0]))
+    assert columns == {2, 9}

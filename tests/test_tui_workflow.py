@@ -110,7 +110,14 @@ def workspace(slug: str = "alpha", **overrides) -> dict:
             ),
             stage("final-check", "pending"),
         ],
-        "features": [],
+        "features": [
+            {
+                "id": "F001",
+                "title": "Retries",
+                "spec_ready": True,
+                "tickets": ["T001", "T002", "T003", "T004"],
+            }
+        ],
         "tickets": [
             ticket("T001", phase="in-progress", status="in-progress"),
             ticket("T002", phase="verifying", status="in-progress"),
@@ -178,10 +185,11 @@ def test_stage_statuses_cover_all_seven_nodes() -> None:
     lines = render.dashboard_lines(payload(ws), "alpha", width=110, now=NOW)
     rendered = text(lines)
     for label in workflow.STAGE_LABELS.values():
-        assert label.upper() in rendered
-    assert "[" in rendered and "]" in rendered
-    assert "verify 2/2" in rendered
-    assert "写 specs (2)" in rendered
+        assert label in rendered
+    assert "╭─" in rendered and "╰" in rendered
+    assert rendered.count("▼") == 6
+    assert "F001" in rendered and "Retries" in rendered
+    assert "T001" in rendered and "Ticket T001" in rendered
 
 
 def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
@@ -191,10 +199,10 @@ def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
     }
     requirement = workflow.flow_for(workspace(), "requirement")
     assert [step.label for step in requirement.steps] == [
-        "抓取来源",
-        "写 brief",
-        "checks",
-        "独立 verify",
+        "收集来源",
+        "需求说明",
+        "检查",
+        "独立验证",
         "审批",
     ]
     assert [step.status for step in requirement.steps] == [
@@ -206,10 +214,10 @@ def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
     ]
     plan = workflow.flow_for(workspace(), "code-plan")
     assert [step.label for step in plan.steps] == [
-        "读 brief",
-        "写 plan",
-        "checks",
-        "verify",
+        "读需求",
+        "写方案",
+        "检查",
+        "验证",
     ]
     assert all(step.status == "verified" for step in plan.steps)
 
@@ -268,38 +276,68 @@ def test_requirement_and_code_plan_subflows_reflect_stage_data() -> None:
     assert stages["requirement"]["source"] is True
 
 
-def test_specs_tickets_and_final_check_subflows_show_counts_and_approvals() -> None:
-    specs = workflow.flow_for(workspace(), "specs")
-    assert specs.steps[1].label == "写 specs (2)"
-    assert specs.steps[3].label == "verify 2/2"
-    assert all(step.status == "verified" for step in specs.steps)
+def test_feature_ticket_and_final_check_nodes_reflect_workspace_data() -> None:
+    ws = workspace()
+    features = workflow.feature_nodes(ws)
+    assert [step.label for step in features] == ["F001 Retries"]
+    assert features[0].status == "verified"
 
-    tickets = workflow.flow_for(workspace(), "tickets")
-    assert tickets.steps[1].label == "写 tickets (2)"
-    assert tickets.steps[3].label == "verify 2/2"
-    assert tickets.steps[4].label == "Plan 审批"
-    assert tickets.steps[4].status == "approved"
+    tickets = workflow.ticket_nodes(ws)
+    assert [step.label for step in tickets] == [
+        "T001 Ticket T001",
+        "T002 Ticket T002",
+        "T003 Ticket T003",
+        "T004 Ticket T004",
+    ]
+    statuses = {step.label: step.status for step in tickets}
+    assert statuses["T001 Ticket T001"] == "in-progress"
+    assert statuses["T002 Ticket T002"] == "in-progress"
+    assert statuses["T003 Ticket T003"] == "verified"
+    assert statuses["T004 Ticket T004"] == "pending"
 
     partial = workspace(
+        features=[
+            {"id": "F001", "title": "Passing", "spec_ready": True, "tickets": []},
+            {"id": "F002", "title": "Failing", "spec_ready": True, "tickets": []},
+            {"id": "F003", "title": "Missing", "spec_ready": False, "tickets": []},
+        ],
         stages=[
-            stage("code-plan", "verified"),
-            stage("specs", "verified"),
             stage(
-                "tickets",
+                "specs",
                 "needs-attention",
-                artifacts=["tickets/T001-a.md"],
+                artifacts=["specs/F001-a.md", "specs/F002-b.md"],
                 records=[
-                    {"path": "a.md", "verdict": "pass"},
-                    {"path": "b.md", "verdict": "fail"},
+                    {"path": "metadata/verification/specs/F001.md", "verdict": "pass"},
+                    {"path": "metadata/verification/specs/F002.md", "verdict": "fail"},
                 ],
                 verification_failed=True,
-            ),
-        ]
+            )
+        ],
     )
-    partial_flow = workflow.flow_for(partial, "tickets")
-    assert partial_flow.steps[3].label == "verify 1/2"
-    assert partial_flow.steps[3].status == "needs-attention"
-    assert partial_flow.steps[4].status == "needs-attention"
+    feature_statuses = {
+        step.label: step.status for step in workflow.feature_nodes(partial)
+    }
+    assert feature_statuses == {
+        "F001 Passing": "verified",
+        "F002 Failing": "needs-attention",
+        "F003 Missing": "pending",
+    }
+
+    stale = workspace(
+        features=[{"id": "F001", "title": "Retries", "spec_ready": True, "tickets": []}],
+        stages=[
+            stage(
+                "specs",
+                "needs-attention",
+                artifacts=["specs/F001-a.md"],
+                records=[
+                    {"path": "metadata/verification/specs/F001.md", "verdict": "pass"}
+                ],
+                stale=True,
+            )
+        ],
+    )
+    assert workflow.feature_nodes(stale)[0].status == "needs-attention"
 
     done = workspace(
         stages=[
@@ -317,17 +355,17 @@ def test_specs_tickets_and_final_check_subflows_show_counts_and_approvals() -> N
     )
     final_flow = workflow.flow_for(done, "final-check")
     assert [step.label for step in final_flow.steps] == [
-        "清单/新鲜度",
-        "reviewers",
-        "写 report",
-        "Report 审批",
+        "清单检查",
+        "评审",
+        "写报告",
+        "审批",
     ]
     assert all(step.status in ("verified", "approved") for step in final_flow.steps)
     pending_flow = workflow.flow_for(workspace(), "final-check")
     assert all(step.status == "pending" for step in pending_flow.steps)
 
 
-def test_implement_subflow_counts_and_branches() -> None:
+def test_implement_rows_expand_each_ticket_state_chain() -> None:
     ws = workspace(
         tickets=[
             ticket("T001", phase="pending"),
@@ -367,34 +405,61 @@ def test_implement_subflow_counts_and_branches() -> None:
         "failed": 1,
         "blocked": 1,
     }
-    flow = workflow.flow_for(ws, "implement")
-    assert [step.label for step in flow.steps] == [
-        "Pending 1",
-        "Developing 1",
-        "Verifying 1",
-        "Verified 1",
+    rows = {ticket_id: steps for ticket_id, steps in workflow.implement_rows(ws)}
+    assert list(rows) == [
+        "T001",
+        "T002",
+        "T003",
+        "T004",
+        "T005",
+        "T006",
+        "T007",
     ]
-    assert flow.steps[1].status == "in-progress"
-    assert flow.steps[2].status == "in-progress"
-    assert flow.steps[3].status == "in-progress"
-    assert [branch.label for branch in flow.branches] == ["blocked", "fail/retry"]
-    assert flow.branches[0].steps[0].label == "Blocked 1"
-    assert flow.branches[0].steps[0].status == "needs-attention"
-    assert [step.label for step in flow.branches[1].steps] == ["Retry 1", "Failed 1"]
-    assert flow.branches[1].steps[0].status == "awaiting-approval"
-    assert flow.branches[1].steps[1].status == "needs-attention"
+    assert [(step.label, step.status) for step in rows["T001"]] == [
+        ("待办", "pending"),
+        ("开发中", "pending"),
+        ("验证中", "pending"),
+        ("已验证", "pending"),
+    ]
+    assert rows["T002"][0].label == "重试"
+    assert rows["T002"][0].status == "awaiting-approval"
+    assert [step.status for step in rows["T003"]] == [
+        "verified",
+        "in-progress",
+        "pending",
+        "pending",
+    ]
+    assert [step.status for step in rows["T004"]] == [
+        "verified",
+        "verified",
+        "in-progress",
+        "pending",
+    ]
+    assert all(step.status == "verified" for step in rows["T005"])
+    assert rows["T006"][-1].label == "失败"
+    assert rows["T006"][-1].status == "needs-attention"
+    assert rows["T007"][-1].label == "阻塞"
+    assert rows["T007"][-1].status == "needs-attention"
     assert workflow.stage_statuses(ws)["implement"] == "needs-attention"
 
-    planning_only = workspace(implementation=None, tickets=[ticket("T001"), ticket("T002")])
+    planning_only = workspace(
+        implementation=None, tickets=[ticket("T001"), ticket("T002")]
+    )
     plan_counts = workflow.implementation_counts(planning_only)
     assert plan_counts["pending"] == 2
     assert sum(plan_counts.values()) == 2
     assert workflow.stage_statuses(planning_only)["implement"] == "pending"
     assert workflow.stage_statuses(planning_only)["verify"] == "pending"
-    plan_flow = workflow.flow_for(planning_only, "implement")
-    assert plan_flow.steps[0].label == "Pending 2"
-    assert plan_flow.steps[0].status == "pending"
-    assert all(step.status == "pending" for step in plan_flow.branches[0].steps)
+    plan_rows = workflow.implement_rows(planning_only)
+    assert len(plan_rows) == 2
+    for _, steps in plan_rows:
+        assert [step.label for step in steps] == [
+            "待办",
+            "开发中",
+            "验证中",
+            "已验证",
+        ]
+        assert all(step.status == "pending" for step in steps)
 
 
 def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
@@ -414,17 +479,18 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
         },
         execution={"awaiting_confirmation": True},
     )
-    awaiting_flow = workflow.flow_for(awaiting, "verify")
-    assert [step.label for step in awaiting_flow.steps] == [
-        "Ticket verifying 0",
-        "Ticket verified 2",
-        "Final integration verify",
-        "Implementation report",
-        "User confirmation (awaiting)",
+    awaiting_results, awaiting_final = workflow.verify_sections(awaiting)
+    assert [step.label for step in awaiting_results] == [
+        "T001 已验证",
+        "T002 已验证",
     ]
-    assert [step.status for step in awaiting_flow.steps] == [
-        "verified",
-        "verified",
+    assert all(step.status == "verified" for step in awaiting_results)
+    assert [step.label for step in awaiting_final] == [
+        "最终验证",
+        "实现报告",
+        "用户确认",
+    ]
+    assert [step.status for step in awaiting_final] == [
         "verified",
         "verified",
         "awaiting-approval",
@@ -443,9 +509,9 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
             "awaiting_confirmation": False,
         },
     )
-    completed_flow = workflow.flow_for(completed, "verify")
-    assert completed_flow.steps[-1].label == "User confirmation (confirmed)"
-    assert all(step.status == "verified" for step in completed_flow.steps)
+    completed_results, completed_final = workflow.verify_sections(completed)
+    assert all(step.status == "verified" for step in completed_results)
+    assert all(step.status == "verified" for step in completed_final)
     assert workflow.stage_statuses(completed)["verify"] == "approved"
     assert workflow.stage_statuses(completed)["implement"] == "approved"
 
@@ -462,10 +528,12 @@ def test_verify_subflow_states_for_awaiting_completed_and_failed() -> None:
             "awaiting_confirmation": False,
         },
     )
-    failed_flow = workflow.flow_for(failed, "verify")
-    assert failed_flow.branches[0].label == "fail"
-    assert failed_flow.branches[0].steps[0].label == "Ticket failed 1"
-    assert failed_flow.branches[0].steps[0].status == "needs-attention"
+    failed_results, _ = workflow.verify_sections(failed)
+    assert [step.label for step in failed_results] == [
+        "T001 已验证",
+        "T002 失败",
+    ]
+    assert failed_results[1].status == "needs-attention"
     assert workflow.stage_statuses(failed)["verify"] == "needs-attention"
 
 
@@ -473,9 +541,9 @@ def test_dashboard_workflow_flow_stays_bounded_at_narrow_widths() -> None:
     data = payload(workspace())
     rendered = text(render.dashboard_lines(data, "alpha", width=90, now=NOW))
     for stage_id in workflow.STAGES:
-        assert workflow.STAGE_LABELS[stage_id].upper() in rendered
-    assert "[" in rendered and "]" in rendered
-    assert "─▶" in rendered or "├─" in rendered or "└─" in rendered
+        assert workflow.STAGE_LABELS[stage_id] in rendered
+    assert "╭─" in rendered and "╰" in rendered
+    assert "─▶" in rendered
     for width in range(1, 70):
         lines = render.dashboard_lines(data, "alpha", width=width, now=NOW)
         for line in lines:
@@ -504,14 +572,14 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
         selected_slug="alpha",
         active_area="dashboard",
         width=140,
-        height=60,
+        height=180,
         loaded_at=NOW,
         now=NOW,
     )
     rendered = text(lines)
     for label in workflow.STAGE_LABELS.values():
-        assert label.upper() in rendered
-    assert "fail/retry" in rendered
+        assert label in rendered
+    assert "待办" in rendered and "开发中" in rendered
     assert "PgUp/PgDn scroll" in rendered
     assert "1 Portfolio" not in rendered
     assert "● live   updated 0s ago" in rendered

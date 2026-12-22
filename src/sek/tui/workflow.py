@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
-from . import metrics
+from . import graph, metrics
 
 STAGES = (
     "requirement",
@@ -17,14 +18,16 @@ STAGES = (
 )
 
 STAGE_LABELS = {
-    "requirement": "Requirement",
-    "code-plan": "Code Plan",
-    "specs": "Specs",
-    "tickets": "Tickets",
-    "final-check": "Final Check",
-    "implement": "Implement",
-    "verify": "Verify",
+    "requirement": "需求",
+    "code-plan": "方案",
+    "specs": "规格",
+    "tickets": "工单",
+    "final-check": "总检查",
+    "implement": "实现",
+    "verify": "验证",
 }
+
+FEATURE_RECORD = re.compile(r"(?:^|/)(F\d+)\.md$")
 
 DONE_STAGE_STATUSES = ("approved", "verified")
 
@@ -36,15 +39,8 @@ class Step:
 
 
 @dataclass(frozen=True)
-class Branch:
-    label: str
-    steps: tuple[Step, ...]
-
-
-@dataclass(frozen=True)
 class Flow:
     steps: tuple[Step, ...]
-    branches: tuple[Branch, ...] = ()
 
 
 def _stage_map(workspace: dict) -> dict[str, dict]:
@@ -132,16 +128,6 @@ def _verify_status(stage: dict) -> str:
     return "pending"
 
 
-def _verify_counts(stage: dict) -> tuple[int, int]:
-    records, _ = _verification(stage)
-    if not records:
-        return 0, 0
-    passed = sum(
-        1 for record in records if str(record.get("verdict") or "") == "pass"
-    )
-    return passed, len(records)
-
-
 def _approval_status(stage: dict) -> str:
     status = _stage_status(stage)
     approval = stage.get("approval")
@@ -165,13 +151,13 @@ def _requirement_flow(stages: dict[str, dict]) -> Flow:
     source_done = source if isinstance(source, bool) else bool(artifacts)
     return Flow(
         steps=(
-            Step("抓取来源", "verified" if source_done else "pending"),
+            Step("收集来源", "verified" if source_done else "pending"),
             Step(
-                "写 brief",
+                "需求说明",
                 "verified" if "requirement-brief.md" in artifacts else "pending",
             ),
-            Step("checks", _check_status(stage)),
-            Step("独立 verify", _verify_status(stage)),
+            Step("检查", _check_status(stage)),
+            Step("独立验证", _verify_status(stage)),
             Step("审批", _approval_status(stage)),
         )
     )
@@ -185,57 +171,91 @@ def _code_plan_flow(stages: dict[str, dict]) -> Flow:
     artifacts = _artifacts(stage)
     return Flow(
         steps=(
-            Step("读 brief", "verified" if requirement_done else "pending"),
-            Step("写 plan", "verified" if "code-plan.md" in artifacts else "pending"),
-            Step("checks", _check_status(stage)),
-            Step("verify", _verify_status(stage)),
+            Step("读需求", "verified" if requirement_done else "pending"),
+            Step("写方案", "verified" if "code-plan.md" in artifacts else "pending"),
+            Step("检查", _check_status(stage)),
+            Step("验证", _verify_status(stage)),
         )
     )
 
 
-def _specs_flow(stages: dict[str, dict]) -> Flow:
+def _ticket_order(workspace: dict) -> list[dict]:
+    tickets = metrics.workspace_tickets(workspace)
+    by_id = {
+        str(ticket.get("id")): ticket
+        for ticket in tickets
+        if isinstance(ticket.get("id"), str) and ticket.get("id")
+    }
+    ordered: list[str] = []
+    layout = graph.build_graph(workspace)
+    for level in layout.levels:
+        for ticket in level:
+            ticket_id = str(ticket.get("id") or "")
+            if ticket_id in by_id and ticket_id not in ordered:
+                ordered.append(ticket_id)
+    for ticket_id in by_id:
+        if ticket_id not in ordered:
+            ordered.append(ticket_id)
+    return [by_id[ticket_id] for ticket_id in ordered]
+
+
+def _ticket_phase_status(phase: str) -> str:
+    if phase in ("verified", "done", "completed"):
+        return "verified"
+    if phase in ("in-progress", "verifying"):
+        return "in-progress"
+    if phase in ("failed", "blocked"):
+        return "needs-attention"
+    return "pending"
+
+
+def feature_nodes(workspace: dict) -> list[Step]:
+    raw_features = workspace.get("features")
+    features = raw_features if isinstance(raw_features, list) else []
+    stages = _stage_map(workspace)
     stage = stages.get("specs") or {}
-    plan_done = _stage_status(stages.get("code-plan")) in DONE_STAGE_STATUSES
-    specs = [item for item in _artifacts(stage) if item.startswith("specs/")]
-    passed, total = _verify_counts(stage)
-    return Flow(
-        steps=(
-            Step("读 plan", "verified" if plan_done else "pending"),
-            Step(
-                f"写 specs ({len(specs)})" if specs else "写 specs",
-                "verified" if specs else "pending",
-            ),
-            Step("checks", _check_status(stage)),
-            Step(
-                f"verify {passed}/{total}" if total else "verify",
-                _verify_status(stage),
-            ),
+    records, _ = _verification(stage)
+    verdicts: dict[str, str] = {}
+    for record in records:
+        match = FEATURE_RECORD.search(str(record.get("path") or ""))
+        if match is not None:
+            verdicts[match.group(1)] = str(record.get("verdict") or "")
+    artifacts = _artifacts(stage)
+    stale = bool(stage.get("stale"))
+    steps: list[Step] = []
+    for feature in features:
+        if not isinstance(feature, dict) or not isinstance(feature.get("id"), str):
+            continue
+        feature_id = feature["id"]
+        title = str(feature.get("title") or "").strip()
+        verdict = verdicts.get(feature_id)
+        has_artifact = any(
+            item == f"specs/{feature_id}.md"
+            or item.startswith(f"specs/{feature_id}-")
+            for item in artifacts
         )
-    )
+        if (verdict and verdict != "pass") or (stale and (verdict or has_artifact)):
+            status = "needs-attention"
+        elif verdict == "pass":
+            status = "verified"
+        elif feature.get("spec_ready") is True or has_artifact:
+            status = "in-progress"
+        else:
+            status = "pending"
+        steps.append(Step(f"{feature_id} {title}".strip(), status))
+    return steps
 
 
-def _tickets_flow(stages: dict[str, dict]) -> Flow:
-    stage = stages.get("tickets") or {}
-    specs_done = _stage_status(stages.get("specs")) in DONE_STAGE_STATUSES
-    tickets = [
-        item for item in _artifacts(stage) if item.startswith("tickets/")
-    ]
-    passed, total = _verify_counts(stage)
-    return Flow(
-        steps=(
-            Step("读 specs", "verified" if specs_done else "pending"),
-            Step(
-                f"写 tickets ({len(tickets)})" if tickets else "写 tickets",
-                "verified" if tickets else "pending",
-            ),
-            Step("checks", _check_status(stage)),
-            Step(
-                f"verify {passed}/{total}" if total else "verify",
-                _verify_status(stage),
-            ),
-            Step("Plan 审批", _approval_status(stage)),
+def ticket_nodes(workspace: dict) -> list[Step]:
+    steps: list[Step] = []
+    for ticket in _ticket_order(workspace):
+        ticket_id = str(ticket.get("id") or "")
+        title = str(ticket.get("title") or "").strip()
+        phase = metrics.ticket_phase(ticket, workspace)
+        steps.append(
+            Step(f"{ticket_id} {title}".strip(), _ticket_phase_status(phase))
         )
-    )
+    return steps
 
 
 def _final_check_flow(stages: dict[str, dict]) -> Flow:
@@ -264,10 +284,10 @@ def _final_check_flow(stages: dict[str, dict]) -> Flow:
         reviewers = "pending"
     return Flow(
         steps=(
-            Step("清单/新鲜度", inventory),
-            Step("reviewers", reviewers),
-            Step("写 report", "verified" if report_written else "pending"),
-            Step("Report 审批", _approval_status(stage)),
+            Step("清单检查", inventory),
+            Step("评审", reviewers),
+            Step("写报告", "verified" if report_written else "pending"),
+            Step("审批", _approval_status(stage)),
         )
     )
 
@@ -322,97 +342,120 @@ def implementation_counts(workspace: dict) -> dict[str, int]:
     return counts
 
 
-def _implement_flow(workspace: dict, counts: dict[str, int]) -> Flow:
-    total = sum(counts.values())
-    pending = counts["pending"]
-    developing = counts["developing"]
-    verifying = counts["verifying"]
-    verified = counts["verified"]
-    retrying = counts["retrying"]
-    failed = counts["failed"]
-    blocked = counts["blocked"]
-    if total == 0:
-        pending_status = "pending"
-    elif pending == 0:
-        pending_status = "verified"
-    elif pending == total:
-        pending_status = "pending"
-    else:
-        pending_status = "in-progress"
-    if developing > 0:
-        developing_status = "in-progress"
-    elif total > 0 and (verifying + verified + failed + blocked) > 0:
-        developing_status = "verified"
-    else:
-        developing_status = "pending"
-    if verifying > 0:
-        verifying_status = "in-progress"
-    elif total > 0 and (verified + failed) > 0:
-        verifying_status = "verified"
-    else:
-        verifying_status = "pending"
-    if total > 0 and verified == total:
-        verified_status = "verified"
-    elif verified > 0:
-        verified_status = "in-progress"
-    else:
-        verified_status = "pending"
-    retry_status = "awaiting-approval" if retrying > 0 else "pending"
-    failed_status = "needs-attention" if failed > 0 else "pending"
-    blocked_status = "needs-attention" if blocked > 0 else "pending"
-    return Flow(
-        steps=(
-            Step(f"Pending {pending}", pending_status),
-            Step(f"Developing {developing}", developing_status),
-            Step(f"Verifying {verifying}", verifying_status),
-            Step(f"Verified {verified}", verified_status),
-        ),
-        branches=(
-            Branch("blocked", (Step(f"Blocked {blocked}", blocked_status),)),
-            Branch(
-                "fail/retry",
-                (
-                    Step(f"Retry {retrying}", retry_status),
-                    Step(f"Failed {failed}", failed_status),
-                ),
-            ),
-        ),
-    )
+def _pending_attempts(ticket: dict) -> int:
+    attempts = ticket.get("implementation_attempts")
+    if isinstance(attempts, int) and not isinstance(attempts, bool) and attempts > 0:
+        return attempts
+    return 0
 
 
-def _verify_flow(workspace: dict, counts: dict[str, int]) -> Flow:
+def implement_rows(workspace: dict) -> list[tuple[str, tuple[Step, ...]]]:
+    uses_implementation = metrics.uses_implementation(workspace)
+    rows: list[tuple[str, tuple[Step, ...]]] = []
+    for ticket in _ticket_order(workspace):
+        ticket_id = str(ticket.get("id") or "")
+        phase = metrics.ticket_phase(ticket, workspace)
+        if not uses_implementation:
+            if phase == "done":
+                steps = (
+                    Step("待办", "verified"),
+                    Step("开发中", "verified"),
+                    Step("验证中", "verified"),
+                    Step("已验证", "verified"),
+                )
+            elif phase == "in-progress":
+                steps = (
+                    Step("待办", "verified"),
+                    Step("开发中", "in-progress"),
+                    Step("验证中", "pending"),
+                    Step("已验证", "pending"),
+                )
+            else:
+                steps = (
+                    Step("待办", "pending"),
+                    Step("开发中", "pending"),
+                    Step("验证中", "pending"),
+                    Step("已验证", "pending"),
+                )
+        elif phase == "in-progress":
+            steps = (
+                Step("待办", "verified"),
+                Step("开发中", "in-progress"),
+                Step("验证中", "pending"),
+                Step("已验证", "pending"),
+            )
+        elif phase == "verifying":
+            steps = (
+                Step("待办", "verified"),
+                Step("开发中", "verified"),
+                Step("验证中", "in-progress"),
+                Step("已验证", "pending"),
+            )
+        elif phase == "verified":
+            steps = (
+                Step("待办", "verified"),
+                Step("开发中", "verified"),
+                Step("验证中", "verified"),
+                Step("已验证", "verified"),
+            )
+        elif phase == "failed":
+            steps = (
+                Step("待办", "verified"),
+                Step("开发中", "verified"),
+                Step("验证中", "verified"),
+                Step("失败", "needs-attention"),
+            )
+        elif phase == "blocked":
+            steps = (
+                Step("待办", "verified"),
+                Step("开发中", "verified"),
+                Step("验证中", "verified"),
+                Step("阻塞", "needs-attention"),
+            )
+        elif _pending_attempts(ticket) > 0:
+            steps = (
+                Step("重试", "awaiting-approval"),
+                Step("开发中", "pending"),
+                Step("验证中", "pending"),
+                Step("已验证", "pending"),
+            )
+        else:
+            steps = (
+                Step("待办", "pending"),
+                Step("开发中", "pending"),
+                Step("验证中", "pending"),
+                Step("已验证", "pending"),
+            )
+        rows.append((ticket_id, steps))
+    return rows
+
+
+def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
+    results: list[Step] = []
+    for ticket in _ticket_order(workspace):
+        ticket_id = str(ticket.get("id") or "")
+        phase = metrics.ticket_phase(ticket, workspace)
+        if phase in ("verified", "done", "completed"):
+            results.append(Step(f"{ticket_id} 已验证", "verified"))
+        elif phase == "failed":
+            results.append(Step(f"{ticket_id} 失败", "needs-attention"))
+        elif phase == "verifying":
+            results.append(Step(f"{ticket_id} 验证中", "in-progress"))
+        else:
+            results.append(Step(f"{ticket_id} 待验证", "pending"))
     implementation = workspace.get("implementation")
     has_implementation = isinstance(implementation, dict)
+    counts = implementation_counts(workspace)
     total = sum(counts.values())
-    verifying = counts["verifying"]
-    verified = counts["verified"]
-    failed = counts["failed"]
     completed = (
         has_implementation
         and str(implementation.get("status") or "") == "completed"
     )
     awaiting = has_implementation and metrics.awaiting_confirmation(workspace)
-    if total == 0:
-        ticket_verifying = "pending"
-    elif verifying > 0:
-        ticket_verifying = "in-progress"
-    elif verified == total:
-        ticket_verifying = "verified"
-    elif verified > 0 or failed > 0:
-        ticket_verifying = "in-progress"
-    else:
-        ticket_verifying = "pending"
-    if total > 0 and verified == total:
-        ticket_verified = "verified"
-    elif verified > 0:
-        ticket_verified = "in-progress"
-    else:
-        ticket_verified = "pending"
-    failed_status = "needs-attention" if failed > 0 else "pending"
     if completed or awaiting:
         final_status = "verified"
         report_status = "verified"
-    elif total > 0 and verified == total:
+    elif total > 0 and counts["verified"] == total:
         final_status = "in-progress"
         report_status = "pending"
     else:
@@ -420,25 +463,16 @@ def _verify_flow(workspace: dict, counts: dict[str, int]) -> Flow:
         report_status = "pending"
     if completed:
         confirm_status = "verified"
-        confirm_label = "User confirmation (confirmed)"
     elif awaiting:
         confirm_status = "awaiting-approval"
-        confirm_label = "User confirmation (awaiting)"
     else:
         confirm_status = "pending"
-        confirm_label = "User confirmation"
-    return Flow(
-        steps=(
-            Step(f"Ticket verifying {verifying}", ticket_verifying),
-            Step(f"Ticket verified {verified}", ticket_verified),
-            Step("Final integration verify", final_status),
-            Step("Implementation report", report_status),
-            Step(confirm_label, confirm_status),
-        ),
-        branches=(
-            Branch("fail", (Step(f"Ticket failed {failed}", failed_status),)),
-        ),
-    )
+    final = [
+        Step("最终验证", final_status),
+        Step("实现报告", report_status),
+        Step("用户确认", confirm_status),
+    ]
+    return results, final
 
 
 def _implement_status(workspace: dict, counts: dict[str, int]) -> str:
@@ -509,17 +543,10 @@ def stage_statuses(workspace: dict) -> dict[str, str]:
 
 def flow_for(workspace: dict, stage_id: str) -> Flow:
     stages = _stage_map(workspace)
-    counts = implementation_counts(workspace)
     if stage_id == "requirement":
         return _requirement_flow(stages)
     if stage_id == "code-plan":
         return _code_plan_flow(stages)
-    if stage_id == "specs":
-        return _specs_flow(stages)
-    if stage_id == "tickets":
-        return _tickets_flow(stages)
     if stage_id == "final-check":
         return _final_check_flow(stages)
-    if stage_id == "implement":
-        return _implement_flow(workspace, counts)
-    return _verify_flow(workspace, counts)
+    raise ValueError(f"no fixed flow for stage {stage_id!r}")
