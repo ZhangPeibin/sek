@@ -240,7 +240,7 @@ def _stage_status(workspace: Path, state: dict, stage: str) -> dict:
     else:
         computed = "needs-attention"
 
-    return {
+    result = {
         "id": stage,
         "gate": gate,
         "approval_name": GATES.get(stage, ""),
@@ -253,6 +253,9 @@ def _stage_status(workspace: Path, state: dict, stage: str) -> dict:
         "verification_failed": verification_failed,
         "stale": stale,
     }
+    if stage == "requirement":
+        result["source"] = (workspace / "metadata" / "requirement-source.md").is_file()
+    return result
 
 
 def _published(workspace: Path) -> dict | None:

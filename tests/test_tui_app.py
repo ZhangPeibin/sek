@@ -578,3 +578,29 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
         close_pty(master)
         if proc.poll() is None:
             proc.kill()
+
+
+def test_pty_workflow_view_stage_navigation_and_escape(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    proc, master = spawn(tmp_path)
+    try:
+        assert b"TICKETS" in read_until(master, b"TICKETS")
+        os.write(master, b"w")
+        workflow_output = read_until(master, b"h/l stage")
+        assert b"WORKFLOW" in workflow_output
+        assert b"REQUIREMENT" in workflow_output
+        assert b"h/l stage" in workflow_output
+        drain(master, timeout=0.2)
+        os.write(master, b"l")
+        code_plan = read_until(master, b"CODE PLAN")
+        assert b"CODE PLAN" in code_plan
+        os.write(master, b"\x1b")
+        dashboard = read_until(master, b"Tab focus")
+        assert b"Tab focus" in dashboard
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()

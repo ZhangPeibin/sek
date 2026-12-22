@@ -957,7 +957,7 @@ def test_render_screen_header_uses_loaded_age_and_survives_tiny_sizes() -> None:
 
     for width in (1, 2, 3, 4, 10, 20, 40, 70):
         for height in (1, 2, 3, 4, 6, 10, 24):
-            for area in ("dashboard", "portfolio", "run", "plan", "timeline", "flow"):
+            for area in ("dashboard", "workflow", "portfolio", "run", "plan", "timeline", "flow"):
                 lines = render.render_screen(
                     data,
                     project="/tmp/project",
