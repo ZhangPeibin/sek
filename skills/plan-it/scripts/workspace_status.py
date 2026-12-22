@@ -143,6 +143,7 @@ def _verification(workspace: Path, stage: str) -> dict:
             {
                 "path": path.relative_to(workspace).as_posix(),
                 "verdict": parsed["verdict"],
+                "verifier": parsed["verifier"],
             }
         )
     return {
@@ -252,6 +253,8 @@ def _stage_status(workspace: Path, state: dict, stage: str) -> dict:
         "verification": verification,
         "verification_failed": verification_failed,
         "stale": stale,
+        "written_by": str(raw_stage.get("written_by", "") or ""),
+        "checked_by": str(raw_stage.get("checked_by", "") or ""),
     }
     if stage == "requirement":
         result["source"] = (workspace / "metadata" / "requirement-source.md").is_file()

@@ -33,16 +33,18 @@ For each producing stage:
 
 1. When the stage has upstream stages, confirm every upstream gate is complete: run `python3 scripts/check_verify.py --stage <upstream> <workspace>` for each, and check its approval per `references/approval-record.md`.
 2. Do the stage work from its reference and the templates in `assets/`.
-3. Run `python3 scripts/check_plan.py --stage <stage> <workspace>` until it exits 0.
-4. Start a fresh-context subagent for each verifier the stage reference specifies. Give it only the workspace path, the files in `verify.guide` and `verify.input`, and the `verify.record` path. It writes the record and returns its verdict.
-5. Act on the verdict per `references/verify/protocol.md`. Repeat steps 3-5 until the verdict is `pass`.
-6. Run `python3 scripts/check_verify.py --stage <stage> <workspace>` and continue only when it exits 0.
-7. If `approval: required`, ask the user, then record the approval with `scripts/record_approval.py` per `references/approval-record.md`.
-8. Start the next stage only when this stage's gate is complete: an approval for an approval gate, a passing verify gate otherwise.
+3. Record the producing agent and model with `python3 scripts/record_actor.py <workspace> --stage <stage> --written-by "<agent> / <model>"`.
+4. Run `python3 scripts/check_plan.py --stage <stage> <workspace>` until it exits 0.
+5. Start a fresh-context subagent for each verifier the stage reference specifies. Give it only the workspace path, the files in `verify.guide` and `verify.input`, and the `verify.record` path. It writes the record and returns its verdict.
+6. Act on the verdict per `references/verify/protocol.md`. Repeat steps 4-6 until the verdict is `pass`.
+7. Run `python3 scripts/check_verify.py --stage <stage> <workspace>` and continue only when it exits 0. Record the verifier agent and model with `python3 scripts/record_actor.py <workspace> --stage <stage> --checked-by "<agent> / <model>"`.
+8. If `approval: required`, ask the user, then record the approval with `scripts/record_approval.py` per `references/approval-record.md`.
+9. Start the next stage only when this stage's gate is complete: an approval for an approval gate, a passing verify gate otherwise.
 
 ### Final Check
 
-Run `references/to-check.md`. The workflow ends only when the report is approved and `python3 scripts/check_state.py <workspace>` exits 0.
+Run `references/to-check.md`. Record the report writer with
+`scripts/record_actor.py <workspace> --stage final-check --written-by "<agent> / <model>"` and the reviewer or approver with `--checked-by "<agent> / <model>"`. The workflow ends only when the report is approved and `python3 scripts/check_state.py <workspace>` exits 0.
 
 ## Rules
 

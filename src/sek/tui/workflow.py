@@ -552,6 +552,42 @@ def _verify_stage_status(workspace: dict, counts: dict[str, int]) -> str:
     return "pending"
 
 
+def _unique_join(values: list[str]) -> str:
+    seen: list[str] = []
+    for value in values:
+        text = value.strip()
+        if text and text not in seen:
+            seen.append(text)
+    return " · ".join(seen)
+
+
+def stage_actors(workspace: dict) -> dict[str, tuple[str, str]]:
+    """Return per-stage (written_by, checked_by) labels for the flowchart."""
+    stages = _stage_map(workspace)
+    tickets = metrics.workspace_tickets(workspace)
+    implemented = _unique_join(
+        [str(ticket.get("implemented_by") or "") for ticket in tickets]
+    )
+    verified = _unique_join(
+        [str(ticket.get("verified_by") or "") for ticket in tickets]
+    )
+    actors: dict[str, tuple[str, str]] = {}
+    for stage_id in STAGES:
+        if stage_id in ("implement", "verify"):
+            actors[stage_id] = (implemented, verified)
+            continue
+        stage = stages.get(stage_id) or {}
+        written = str(stage.get("written_by") or "").strip()
+        checked = str(stage.get("checked_by") or "").strip()
+        if not checked:
+            records, _ = _verification(stage)
+            checked = _unique_join(
+                [str(record.get("verifier") or "") for record in records]
+            )
+        actors[stage_id] = (written, checked)
+    return actors
+
+
 def stage_statuses(workspace: dict) -> dict[str, str]:
     stages = _stage_map(workspace)
     counts = implementation_counts(workspace)

@@ -425,3 +425,24 @@ def test_implementation_agents_are_exposed_on_tickets(tmp_path: Path) -> None:
     assert tickets["T001"]["implemented_by"] == "build / model-a"
     assert tickets["T001"]["verified_by"] == "verify / model-b"
     assert item["implementation"]["verified"] == 1
+
+
+def test_stage_actors_and_verifiers_are_exposed(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    path = workspace / "metadata/workflow.yaml"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace(
+        "  requirement:\n    status: approved\n",
+        "  requirement:\n    status: approved\n"
+        '    written_by: "build / model-a"\n'
+        '    checked_by: "verify / model-b"\n',
+        1,
+    )
+    path.write_text(text, encoding="utf-8")
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    stages = {stage["id"]: stage for stage in item["stages"]}
+    assert stages["requirement"]["written_by"] == "build / model-a"
+    assert stages["requirement"]["checked_by"] == "verify / model-b"
+    assert stages["requirement"]["verification"]["records"][0]["verifier"] == (
+        "subagent (fresh)"
+    )
