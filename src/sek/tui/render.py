@@ -2886,88 +2886,234 @@ def _ticket_status_style(ticket: dict, workspace: dict) -> str:
     }.get(label, "muted")
 
 
-def _flow_chip(label: str, status: str) -> list[Span]:
-    glyph, style = stage_glyph(status)
-    text = f"{glyph} {label}"
+FLOW_BOX_INNER = 11
+FLOW_BOX_WIDTH = FLOW_BOX_INNER + 4
+FLOW_ARROW = " ─▶ "
+FLOW_ARROW_WIDTH = len(FLOW_ARROW)
+
+
+def _flow_box_style(status: str) -> tuple[str, str]:
+    _, style = stage_glyph(status)
     if status == "in-progress":
-        return [Span(f"[{text}]", "selected")]
-    return [Span("[", "divider"), Span(text, style), Span("]", "divider")]
+        return "selected", "selected"
+    if status == "pending":
+        return "divider", "muted"
+    return style, style
 
 
-def _pack_flow_chips(chips: list[list[Span]], width: int) -> list[list[Span]]:
-    width = max(1, int(width))
-    arrow = " ─▶ "
-    arrow_width = display_width(arrow)
-    lines: list[list[Span]] = []
-    current: list[Span] = []
-    current_width = 0
-    for chip in chips:
-        chip_width = sum(display_width(span.text) for span in chip)
-        prefix_width = arrow_width if current else 0
-        if current and current_width + prefix_width + chip_width > width:
-            lines.append(clip_spans(current, width))
-            current = list(chip)
-            current_width = chip_width
-            continue
-        if current:
-            current.append(Span(arrow, "divider"))
-            current_width += arrow_width
-        current.extend(chip)
-        current_width += chip_width
-    if current:
-        lines.append(clip_spans(current, width))
+def _flow_box_lines(label: str, status: str) -> list[list[Span]]:
+    glyph, _ = stage_glyph(status)
+    border_style, content_style = _flow_box_style(status)
+    wrapped = wrap_display(f"{glyph} {label}", FLOW_BOX_INNER, max_lines=4)
+    lines: list[list[Span]] = [
+        [Span("╭" + "─" * (FLOW_BOX_INNER + 2) + "╮", border_style)]
+    ]
+    for text_line in wrapped:
+        pad = max(0, FLOW_BOX_INNER - display_width(text_line))
+        lines.append(
+            [
+                Span("│", border_style),
+                Span(" ", border_style),
+                Span(text_line, content_style),
+                Span(" " * pad, border_style),
+                Span(" ", border_style),
+                Span("│", border_style),
+            ]
+        )
+    lines.append([Span("╰" + "─" * (FLOW_BOX_INNER + 2) + "╯", border_style)])
     return lines
 
 
-def _flow_stage_lines(
-    title: str, status: str, flow: workflow.Flow, width: int
+def _flow_box_blank_line(status: str) -> list[Span]:
+    border_style, _ = _flow_box_style(status)
+    return [
+        Span("│", border_style),
+        Span(" " * (FLOW_BOX_INNER + 2), border_style),
+        Span("│", border_style),
+    ]
+
+
+def _pack_flow_boxes(
+    items: list[tuple[str, str]], width: int
+) -> list[list[Span]]:
+    width = max(1, int(width))
+    if not items:
+        return []
+    per_row = max(
+        1,
+        (width + FLOW_ARROW_WIDTH) // (FLOW_BOX_WIDTH + FLOW_ARROW_WIDTH),
+    )
+    lines: list[list[Span]] = []
+    for start in range(0, len(items), per_row):
+        row = items[start : start + per_row]
+        boxes = [
+            (status, _flow_box_lines(label, status)) for label, status in row
+        ]
+        max_content = max(len(box_lines) - 2 for _, box_lines in boxes)
+        padded: list[tuple[list[Span], list[list[Span]], list[Span]]] = []
+        for status, box_lines in boxes:
+            content = list(box_lines[1:-1])
+            while len(content) < max_content:
+                content.append(_flow_box_blank_line(status))
+            padded.append((box_lines[0], content, box_lines[-1]))
+        gap = " " * FLOW_ARROW_WIDTH
+        top: list[Span] = []
+        for index, (top_line, _, _) in enumerate(padded):
+            if index:
+                top.append(Span(gap))
+            top.extend(top_line)
+        lines.append(clip_spans(top, width))
+        for content_index in range(max_content):
+            middle: list[Span] = []
+            for index, (_, content, _) in enumerate(padded):
+                if index:
+                    middle.append(Span(FLOW_ARROW, "divider"))
+                middle.extend(content[content_index])
+            lines.append(clip_spans(middle, width))
+        bottom: list[Span] = []
+        for index, (_, _, bottom_line) in enumerate(padded):
+            if index:
+                bottom.append(Span(gap))
+            bottom.extend(bottom_line)
+        lines.append(clip_spans(bottom, width))
+    return lines
+
+
+def _flow_card_lines(
+    stage_id: str,
+    status: str,
+    content_lines: list[list[Span]],
+    width: int,
 ) -> list[list[Span]]:
     width = max(1, int(width))
     glyph, style = stage_glyph(status)
-    label = f"{glyph} {title.upper()}"
-    label_width = 17
-    lines: list[list[Span]] = []
-    chips = [_flow_chip(step.label, step.status) for step in flow.steps]
-    if width >= 40:
-        head = [Span("▌ ", style), Span(label, style)]
-        used = 2 + display_width(label)
-        if used < label_width:
-            head.append(Span(" " * (label_width - used)))
-        packed = _pack_flow_chips(chips, max(1, width - label_width))
-        for index, line in enumerate(packed):
-            if index == 0:
-                lines.append(clip_spans([*head, *line], width))
-            else:
-                lines.append(
-                    clip_spans([Span(" " * label_width), *line], width)
-                )
-    else:
-        lines.append(clip_spans([Span("▌ ", style), Span(label, style)], width))
-        lines.extend(_pack_flow_chips(chips, width))
-    for branch_index, branch in enumerate(flow.branches):
-        last = branch_index == len(flow.branches) - 1
-        prefix = [
-            Span("└─ " if last else "├─ ", "divider"),
-            Span(f"{branch.label} ", "muted"),
-            Span("─▶ ", "divider"),
-        ]
-        prefix_width = sum(display_width(span.text) for span in prefix)
-        chip_column = max(label_width, prefix_width)
-        if prefix_width < chip_column:
-            prefix.append(Span(" " * (chip_column - prefix_width)))
-        branch_chips = [
-            _flow_chip(step.label, step.status) for step in branch.steps
-        ]
-        packed = _pack_flow_chips(
-            branch_chips, max(1, width - chip_column)
+    border_style = "divider" if status == "pending" else style
+    title = f"{glyph} {workflow.STAGE_LABELS[stage_id]}"
+    title_width = display_width(title)
+    remaining = max(0, width - 3 - title_width - 2)
+    top = [
+        Span("╭─ ", border_style),
+        Span(title, style),
+        Span(" ", border_style),
+        Span("─" * remaining + "╮", border_style),
+    ]
+    lines = [clip_spans(top, width)]
+    inner_width = max(1, width - 4)
+    if not content_lines:
+        content_lines = [[]]
+    for row in content_lines:
+        lines.append(
+            clip_spans(
+                [
+                    Span("│", border_style),
+                    Span(" "),
+                    *clip_spans(row, inner_width),
+                    Span(" "),
+                    Span("│", border_style),
+                ],
+                width,
+            )
         )
-        for index, line in enumerate(packed):
-            if index == 0:
-                lines.append(clip_spans([*prefix, *line], width))
-            else:
-                lines.append(
-                    clip_spans([Span(" " * chip_column), *line], width)
-                )
+    lines.append(
+        clip_spans(
+            [Span("╰" + "─" * max(0, width - 2) + "╯", border_style)], width
+        )
+    )
+    return lines
+
+
+def _flow_connector_lines(width: int) -> list[list[Span]]:
+    width = max(1, int(width))
+    center = max(0, (width - 1) // 2)
+    return [
+        clip_spans([Span(" " * center + "│", "divider")], width),
+        clip_spans([Span(" " * max(0, center - 1) + "▼", "divider")], width),
+    ]
+
+
+def _implement_chain_lines(
+    rows: list[tuple[str, tuple[workflow.Step, ...]]], width: int
+) -> list[list[Span]]:
+    width = max(1, int(width))
+    if not rows:
+        return _pack_flow_boxes([("暂无工单", "pending")], width)
+    id_width = max(6, max(display_width(tid) for tid, _ in rows) + 2)
+    inline = width >= id_width + 4 * FLOW_BOX_WIDTH + 3 * FLOW_ARROW_WIDTH
+    lines: list[list[Span]] = []
+    for ticket_id, steps in rows:
+        items = [(step.label, step.status) for step in steps]
+        if not inline:
+            lines.append(clip_spans([Span(ticket_id, "bold")], width))
+            lines.extend(_pack_flow_boxes(items, width))
+            continue
+        boxes = [_flow_box_lines(label, status) for label, status in items]
+        max_content = max(len(box_lines) - 2 for box_lines in boxes)
+        padded: list[tuple[list[Span], list[list[Span]], list[Span]]] = []
+        for (_, status), box_lines in zip(items, boxes):
+            content = list(box_lines[1:-1])
+            while len(content) < max_content:
+                content.append(_flow_box_blank_line(status))
+            padded.append((box_lines[0], content, box_lines[-1]))
+        top = [Span(" " * id_width)]
+        for index, (top_line, _, _) in enumerate(padded):
+            if index:
+                top.append(Span(" " * FLOW_ARROW_WIDTH))
+            top.extend(top_line)
+        lines.append(clip_spans(top, width))
+        for content_index in range(max_content):
+            row_line = [_field(ticket_id, id_width, "bold")]
+            for index, (_, content, _) in enumerate(padded):
+                if index:
+                    row_line.append(Span(FLOW_ARROW, "divider"))
+                row_line.extend(content[content_index])
+            lines.append(clip_spans(row_line, width))
+        bottom = [Span(" " * id_width)]
+        for index, (_, _, bottom_line) in enumerate(padded):
+            if index:
+                bottom.append(Span(" " * FLOW_ARROW_WIDTH))
+            bottom.extend(bottom_line)
+        lines.append(clip_spans(bottom, width))
+    return lines
+
+
+def _flow_stage_content(
+    workspace: dict, stage_id: str, status: str, width: int
+) -> list[list[Span]]:
+    inner = max(1, int(width) - 4)
+    if stage_id in ("requirement", "code-plan", "final-check"):
+        flow = workflow.flow_for(workspace, stage_id)
+        return _pack_flow_boxes(
+            [(step.label, step.status) for step in flow.steps], inner
+        )
+    if stage_id == "specs":
+        steps = workflow.feature_nodes(workspace)
+        if not steps:
+            steps = [workflow.Step("写规格", status)]
+        return _pack_flow_boxes(
+            [(step.label, step.status) for step in steps], inner
+        )
+    if stage_id == "tickets":
+        steps = workflow.ticket_nodes(workspace)
+        if not steps:
+            steps = [workflow.Step("写工单", status)]
+        return _pack_flow_boxes(
+            [(step.label, step.status) for step in steps], inner
+        )
+    if stage_id == "implement":
+        return _implement_chain_lines(workflow.implement_rows(workspace), inner)
+    results, final = workflow.verify_sections(workspace)
+    lines: list[list[Span]] = []
+    if results:
+        lines.extend(
+            _pack_flow_boxes(
+                [(step.label, step.status) for step in results], inner
+            )
+        )
+    lines.extend(
+        _pack_flow_boxes(
+            [(step.label, step.status) for step in final], inner
+        )
+    )
     return lines
 
 
@@ -3060,21 +3206,18 @@ def dashboard_lines(
                 Span(" "),
                 Span(f"{percent}%", "accent"),
             ],
-            [Span("✓ done  ◐ active  ○ pending  ! failed", "muted")],
+            [Span("✓ 完成  ◐ 进行中  ○ 待办  ! 失败", "muted")],
             width,
         )
     )
 
     statuses = workflow.stage_statuses(workspace)
-    for stage_id in workflow.STAGES:
-        lines.extend(
-            _flow_stage_lines(
-                workflow.STAGE_LABELS[stage_id],
-                statuses.get(stage_id, "pending"),
-                workflow.flow_for(workspace, stage_id),
-                width,
-            )
-        )
+    for index, stage_id in enumerate(workflow.STAGES):
+        status = statuses.get(stage_id, "pending")
+        content = _flow_stage_content(workspace, stage_id, status, width)
+        lines.extend(_flow_card_lines(stage_id, status, content, width))
+        if index < len(workflow.STAGES) - 1:
+            lines.extend(_flow_connector_lines(width))
     lines.append(_divider_line(width))
 
     tickets = metrics.workspace_tickets(workspace)

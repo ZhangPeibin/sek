@@ -204,7 +204,7 @@ def drain(master: int, timeout: float = 0.3) -> bytes:
 
 def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
-    proc, master = spawn(tmp_path, rows=70, cols=140)
+    proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
         dashboard_footer = "↑↓ workspace".encode("utf-8")
         initial = read_until(master, b"q quit")
@@ -374,7 +374,7 @@ def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) ->
         '{"schema": 1, "status": "in-progress", "tickets": {"T001": {"status": "verified", "attempts": 0}}}',
         encoding="utf-8",
     )
-    proc, master = spawn(tmp_path, rows=70, cols=140)
+    proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
         output = read_until(master, b"1 / 1 verified")
         assert b"1 / 1 verified" in output
@@ -418,7 +418,7 @@ def test_pty_auto_refreshes_active_work_and_manual_refresh_when_idle(
         )
 
     write_state("in-progress", "in-progress")
-    proc, master = spawn(tmp_path, rows=70, cols=140)
+    proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
         initial = read_until(master, b"q quit")
         assert b"q quit" in initial
@@ -566,7 +566,7 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
         "Email and password sign-in.", "Second ticket scope.", 1
     )
     (workspace_path / "tickets/T002-second.md").write_text(second, encoding="utf-8")
-    proc, master = spawn(tmp_path, rows=70, cols=140)
+    proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
         initial = read_until(master, b"Password login")
         assert b"TICKETS" in initial
@@ -585,22 +585,15 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
             proc.kill()
 
 
-def test_pty_dashboard_chained_stages_fit_compact_view(tmp_path: Path) -> None:
+def test_pty_dashboard_expanded_flow_view(tmp_path: Path) -> None:
     build_workspace(tmp_path)
-    proc, master = spawn(tmp_path, rows=45, cols=140)
+    proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
         initial = read_until(master, b"q quit")
         assert b"q quit" in initial
-        for heading in (
-            b"REQUIREMENT",
-            b"CODE PLAN",
-            b"SPECS",
-            b"TICKETS",
-            b"FINAL CHECK",
-            b"IMPLEMENT",
-            b"VERIFY",
-        ):
-            assert heading in initial
+        for heading in ("需求", "方案", "规格", "工单", "总检查", "实现", "验证"):
+            assert heading.encode("utf-8") in initial
+        assert b"TICKETS" in initial
         assert b"PgUp/PgDn scroll" in initial
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
