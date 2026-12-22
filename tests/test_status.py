@@ -215,7 +215,7 @@ def test_status_accepts_execution_summary(
             ],
         },
     }
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", _script_with_workspace(tmp_path, workspace))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", _script_with_workspace(tmp_path, workspace))
     assert cli.run("status", "--json") == 0
     data = json.loads(capsys.readouterr().out)
     assert data["workspaces"][0]["execution"]["next"] == "T002"
@@ -250,7 +250,7 @@ def test_status_rejects_malformed_execution_summary(
             "events": "not a list",
         },
     }
-    monkeypatch.setenv("SEK_TASK_DEFINITION_SCRIPTS", _script_with_workspace(tmp_path, workspace))
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", _script_with_workspace(tmp_path, workspace))
     assert cli.run("status", "--json") == 3
     err = capsys.readouterr().err
     assert "invalid workspace status output" in err
