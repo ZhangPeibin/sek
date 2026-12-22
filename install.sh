@@ -7,6 +7,9 @@
 set -eu
 
 spec="${SEK_INSTALL_SPEC:-git+https://github.com/ZhangPeibin/sek}"
+if [ -z "${SEK_INSTALL_SPEC:-}" ] && [ -n "${SEK_VERSION:-}" ]; then
+    spec="${spec}@${SEK_VERSION}"
+fi
 
 if ! command -v uv >/dev/null 2>&1; then
     echo "Installing uv (https://docs.astral.sh/uv/), which manages SEK's Python environment..."

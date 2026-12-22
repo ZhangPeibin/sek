@@ -143,3 +143,17 @@ uv run pytest
 ```
 
 Tests drive the CLI entry point with a temporary home, a temporary project, and a local bare Git repository. Do not add a test that reaches the public network.
+
+## Releasing the CLI
+
+1. Update the version in `pyproject.toml` and `src/sek/__init__.py`, and move the `CHANGELOG.md` entries under the new version.
+2. Merge the version bump to `main` through a pull request.
+3. Tag the merge commit and push the tag:
+
+   ```sh
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+4. The `release` workflow checks that the tag matches the package version, runs the test suite, builds the wheel and sdist with `uv build`, and creates a GitHub Release with those files.
+5. Users upgrade with `uv tool upgrade sek-cli`, rerun `install.sh`, or pin a release with `SEK_VERSION=vX.Y.Z`.

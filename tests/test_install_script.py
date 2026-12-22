@@ -18,6 +18,7 @@ def run_install(tmp_path: Path, *, extra: dict[str, str] | None = None) -> str:
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}:/usr/bin:/bin:/usr/sbin:/sbin"
     env.pop("SEK_INSTALL_SPEC", None)
+    env.pop("SEK_VERSION", None)
     if extra:
         env.update(extra)
     completed = subprocess.run(
@@ -42,6 +43,23 @@ def test_installs_plain_cli_without_gui_toolkit(tmp_path: Path) -> None:
 
 def test_uses_custom_install_spec(tmp_path: Path) -> None:
     output = run_install(tmp_path, extra={"SEK_INSTALL_SPEC": "/local/sek"})
+    assert (
+        "UV:tool install --upgrade --force --python 3.12 /local/sek"
+    ) in output
+
+
+def test_pins_version_with_sek_version(tmp_path: Path) -> None:
+    output = run_install(tmp_path, extra={"SEK_VERSION": "v0.2.0"})
+    assert (
+        f"UV:tool install --upgrade --force --python 3.12 {DEFAULT_SPEC}@v0.2.0"
+    ) in output
+
+
+def test_explicit_install_spec_wins_over_sek_version(tmp_path: Path) -> None:
+    output = run_install(
+        tmp_path,
+        extra={"SEK_INSTALL_SPEC": "/local/sek", "SEK_VERSION": "v0.2.0"},
+    )
     assert (
         "UV:tool install --upgrade --force --python 3.12 /local/sek"
     ) in output

@@ -177,8 +177,17 @@ pip install --user sek-cli
 ```
 
 To upgrade after an earlier install, rerun the installer or run
-`uv tool upgrade sek-cli`. If an earlier install used the `sek` distribution
-name, the installer replaces it automatically. To do it by hand:
+`uv tool upgrade sek-cli`. Releases are tagged `vX.Y.Z` and published as GitHub
+Releases with the wheel and sdist. To install or pin a specific release, set
+`SEK_VERSION` when running the installer:
+
+```sh
+SEK_VERSION=v0.2.0 sh /tmp/sek-install.sh
+```
+
+Check the installed version with `sek version`. If an earlier install used the
+`sek` distribution name, the installer replaces it automatically. To do it by
+hand:
 
 ```sh
 uv tool uninstall sek
