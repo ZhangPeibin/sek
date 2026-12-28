@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from implementation_state import (
@@ -150,3 +151,7 @@ def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
 
 def reject_report(state: dict[str, Any]) -> dict[str, Any]:
     return reject_report_state(state)
+
+
+def clone_state(state: dict[str, Any]) -> dict[str, Any]:
+    return copy.deepcopy(state)

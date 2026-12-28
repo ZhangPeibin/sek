@@ -635,7 +635,7 @@ def test_resume_resets_non_verified_tickets_and_preserves_events(
             "T006": {"status": "pending", "attempts": 0},
         },
     }
-    before = json.loads(json.dumps(state))
+    before = workflow.clone_state(state)
     monkeypatch.setattr(
         implementation_state, "_now", lambda: "2026-12-22T14:00:00Z"
     )
