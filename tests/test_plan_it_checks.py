@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/plan-it/scripts"))
 
+import check_plan  # noqa: E402
 import check_state  # noqa: E402
 from planning_common import check_stage, check_verifications  # noqa: E402
 
@@ -432,6 +433,14 @@ def build_workspace(tmp_path: Path) -> Path:
         )
     write(workspace / "metadata/workflow.yaml", state_text(workspace))
     return workspace
+
+
+def test_counts_criteria_per_spec_and_ignores_mentions_outside_acceptance(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    second = SPEC.replace("F001", "F002") + "\n## Notes\nSee AC-99 in another spec.\n"
+    write(workspace / "specs/F002-session.md", second)
+
+    assert check_plan.counts(workspace).endswith("criteria: 4")
 
 
 def test_clean_workspace_passes_every_gate(tmp_path: Path) -> None:

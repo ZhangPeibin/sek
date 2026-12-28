@@ -20,12 +20,12 @@ import sys
 from pathlib import Path
 
 from planning_common import (
-    AC,
     REQ,
     check_stage,
     feature_rows,
     plan_sections,
     read,
+    spec_criteria,
     specs,
     tickets,
 )
@@ -35,15 +35,14 @@ STAGES = ("requirement", "code-plan", "specs", "tickets", "all")
 
 def counts(workspace: Path) -> str:
     brief, plan = plan_sections(workspace)
-    criteria = set()
-    for path in specs(workspace):
-        criteria |= set(AC.findall(read(path)))
+    spec_files = specs(workspace)
+    criteria = sum(len(spec_criteria(read(path))) for path in spec_files)
     return (
         f"requirements: {len(REQ.findall(brief))}  "
         f"features: {len(feature_rows(plan))}  "
-        f"specs: {len(specs(workspace))}  "
+        f"specs: {len(spec_files)}  "
         f"tickets: {len(tickets(workspace))}  "
-        f"criteria: {len(criteria)}"
+        f"criteria: {criteria}"
     )
 
 
