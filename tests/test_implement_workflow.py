@@ -229,7 +229,7 @@ def test_preflight_reports_unresolved_open_question(tmp_path: Path) -> None:
     assert any("unresolved open question" in problem for problem in problems)
 
 
-def test_ready_ticket_order_and_retry_stop_transitions() -> None:
+def test_ready_ticket_order_and_retry_stop_transitions(tmp_path) -> None:
     tickets = [
         {"id": "T003", "blocked_by": ["T002"]},
         {"id": "T001", "blocked_by": []},
@@ -255,18 +255,18 @@ def test_ready_ticket_order_and_retry_stop_transitions() -> None:
     assert workflow.apply_ticket_verification(state2, "T001", True, commit="abc") == "verified"
     assert state2["tickets"]["T001"]["status"] == "verified"
     assert state2["tickets"]["T001"]["commit"] == "abc"
-    assert workflow.apply_final_verification(state2, True) == "awaiting-confirmation"
+    _present(tmp_path, state2)
     assert state2["status"] == "in-progress"
     assert state2["awaiting_confirmation"] is True
-    workflow.confirm_report(state2)
+    workflow.confirm_report(state2, tmp_path)
     assert state2["status"] == "completed"
 
     blocked = implementation_state.new_state(["T001"])
     workflow.mark_ticket_blocked(blocked, "T001", note="spec conflict")
     assert blocked["status"] == "blocked" and blocked["tickets"]["T001"]["status"] == "blocked"
 
-    failed = implementation_state.new_state(["T001"])
-    assert workflow.apply_final_verification(failed, False) == "failed"
+    failed = _verified_state()
+    assert _integrate(tmp_path, failed, review="regression") == "failed"
     assert failed["status"] == "failed"
 
 
@@ -541,7 +541,7 @@ def test_failed_integration_never_completes_from_state_cli(
     approved = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
     state = implementation_state.new_state(["T001"])
     workflow.apply_ticket_verification(state, "T001", True, commit="abc123")
-    workflow.apply_final_verification(state, False)
+    _integrate(workspace, state, review="regression")
     before = implementation_state.save_state(workspace, state)
     path = implementation_state.state_path(workspace)
     original = path.read_bytes()
@@ -596,9 +596,9 @@ def test_confirmation_rejects_invalid_awaiting_state(confirm, invalid: str) -> N
     assert state == before
 
 
-def test_ticket_changes_invalidate_pending_confirmation() -> None:
+def test_ticket_changes_invalidate_pending_confirmation(tmp_path) -> None:
     state = _verified_state()
-    workflow.apply_final_verification(state, True)
+    _present(tmp_path, state)
     workflow.apply_ticket_verification(state, "T001", True, commit="def")
     with pytest.raises(implementation_state.StateError, match="not awaiting confirmation"):
         workflow.confirm_report(state)
@@ -607,7 +607,7 @@ def test_ticket_changes_invalidate_pending_confirmation() -> None:
 def test_resume_preserves_awaiting_and_confirmed_evidence(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
     state = _verified_state()
-    workflow.apply_final_verification(state, True)
+    _present(workspace, state)
     resumed = implementation_state.resume_state(state)
     assert resumed["status"] == "in-progress"
     assert resumed["awaiting_confirmation"] is True
@@ -621,21 +621,22 @@ def test_resume_preserves_awaiting_and_confirmed_evidence(tmp_path: Path) -> Non
 
 
 def test_confirmation_and_rejection_append_events_and_clear_flag(
-    monkeypatch,
+    monkeypatch, tmp_path,
 ) -> None:
     state = _verified_state()
+    _integrate(tmp_path, state)
     _clock(
         monkeypatch,
         "2026-12-22T13:00:00Z",
         "2026-12-22T13:01:00Z",
     )
-    workflow.apply_final_verification(state, True)
+    implementation_state.mark_awaiting_confirmation(state, tmp_path, state["report_sha256"])
     assert state["awaiting_confirmation"] is True
     assert state["status"] == "in-progress"
     assert state["events"] == [
         {"type": "awaiting_confirmation", "timestamp": "2026-12-22T13:00:00Z"}
     ]
-    workflow.confirm_report(state)
+    workflow.confirm_report(state, tmp_path)
     assert state["status"] == "completed"
     assert state["awaiting_confirmation"] is False
     assert state["events"][-1] == {
@@ -644,18 +645,15 @@ def test_confirmation_and_rejection_append_events_and_clear_flag(
     }
 
     rejected = _verified_state()
-    rejected["awaiting_confirmation"] = True
-    rejected["events"] = [
-        {"type": "verification_pass", "timestamp": "2026-12-22T12:59:00Z", "ticket": "T001"}
-    ]
     monkeypatch.setattr(
         implementation_state, "_now", lambda: "2026-12-22T13:02:00Z"
     )
+    _present(tmp_path, rejected)
     workflow.reject_report(rejected)
     assert rejected["awaiting_confirmation"] is False
     assert rejected["status"] == "in-progress"
     assert rejected["events"] == [
-        {"type": "verification_pass", "timestamp": "2026-12-22T12:59:00Z", "ticket": "T001"},
+        {"type": "awaiting_confirmation", "timestamp": "2026-12-22T13:02:00Z"},
         {"type": "report_rejected", "timestamp": "2026-12-22T13:02:00Z"},
     ]
 
@@ -1028,7 +1026,7 @@ def test_report_render_write_and_confirmation(tmp_path: Path) -> None:
     state = implementation_state.new_state(["T001", "T002"])
     implementation_state.set_ticket_phase(state, "T001", "verified", commit="abc123")
     implementation_state.set_ticket_phase(state, "T002", "verified", commit="def456")
-    workflow.apply_final_verification(state, True)
+    _present(tmp_path, state)
     text = report.render_report(
         "login",
         state,
@@ -1062,7 +1060,7 @@ def test_report_render_write_and_confirmation(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == text
     assert state["awaiting_confirmation"] is True
     assert state["status"] == "in-progress"
-    workflow.confirm_report(state)
+    workflow.confirm_report(state, tmp_path)
     assert state["status"] == "completed"
 
 
@@ -1130,3 +1128,113 @@ def test_implementation_state_records_implementer_and_verifier_agents(
     state["tickets"]["T001"]["implemented_by"] = 42
     problems = implementation_state.validate_state(state)
     assert any("implemented_by" in problem for problem in problems)
+
+
+def _integrate(workspace, state, **overrides):
+    evidence = {
+        "required_checks": ["pytest"],
+        "verification": {"passed": ["pytest"], "failed": [], "not_run": []},
+        "review": "passed",
+        "changed_files": ["app/login.py"],
+        "limitations": ["local only"],
+    }
+    return workflow.apply_final_verification(state, workspace=workspace, **(evidence | overrides))
+
+
+def _present(workspace, state):
+    assert _integrate(workspace, state) == "present-report"
+    implementation_state.mark_awaiting_confirmation(
+        state, workspace, state["report_sha256"]
+    )
+
+
+@pytest.mark.parametrize("failure", ["failed", "missing", "skipped", "review", "partial"])
+def test_retry_replaces_success_with_failed_report(tmp_path, failure):
+    workspace = build_workspace(tmp_path)
+    state = _verified_state()
+    state["status"] = "failed"
+    path = report.write_report(workspace, "previous success")
+    evidence = {
+        "failed": {"verification": {"failed": ["pytest: failed at test_login"]}},
+        "missing": {"verification": {}},
+        "skipped": {"verification": {"passed": ["lint"], "not_run": ["pytest: skipped"]}},
+        "review": {"review": None},
+        "partial": {"verification": {"passed": ["lint"]}},
+    }[failure]
+    assert _integrate(workspace, state, **evidence) == "failed"
+    text = path.read_text()
+    assert "previous success" not in text
+    assert "Confirm this report" not in text
+    for field in ("Overall status: `failed`", "| T001 | verified | abc |",
+                  "## Commits", "- abc", "app/login.py", "### Passed", "### Failed",
+                  "### Not Run", "aggregate diff review", "## Blockers and Conflicts",
+                  "local only"):
+        assert field in text
+    assert implementation_state.main([str(workspace), "confirm"]) == 1
+    assert implementation_state.main([str(workspace), "presented", "old"]) == 1
+
+
+@pytest.mark.parametrize("problem", ["unshown", "removed", "stale", "legacy", "write", "linked-directory"])
+def test_unavailable_report_cannot_be_confirmed(tmp_path, problem):
+    workspace = build_workspace(tmp_path)
+    path = workspace / report.REPORT_PATH
+    state = _verified_state()
+    state["status"] = "failed"
+    if problem == "write":
+        path.mkdir()
+        with pytest.raises(OSError):
+            _integrate(workspace, state)
+    elif problem == "legacy":
+        state.update(status="in-progress", awaiting_confirmation=True)
+        implementation_state.save_state(workspace, state)
+    elif problem == "unshown":
+        assert _integrate(workspace, state) == "present-report"
+        assert path.is_file() and not state["awaiting_confirmation"]
+        assert implementation_state.main([str(workspace), "presented", "old"]) == 1
+    else:
+        _present(workspace, state)
+        implementation_state.save_state(workspace, state)
+        if problem == "linked-directory":
+            target = workspace / "elsewhere"
+            path.parent.rename(target)
+            path.parent.symlink_to(target, target_is_directory=True)
+        elif problem == "removed":
+            path.unlink()
+        else:
+            path.write_text("previous success")
+    assert implementation_state.main([str(workspace), "confirm"]) == 1
+    assert implementation_state.main([str(workspace), "resume"]) == 0
+    resumed, problems = implementation_state.load_state(workspace)
+    assert not problems and resumed["status"] != "completed"
+    assert not resumed["awaiting_confirmation"]
+    assert implementation_state.main([str(workspace), "confirm"]) == 1
+
+
+@pytest.mark.parametrize("link", ["file", "directory", "hard"])
+def test_report_save_preserves_linked_approved_files(tmp_path, link):
+    workspace = build_workspace(tmp_path)
+    path = workspace / report.REPORT_PATH
+    approved = workspace / "code-plan.md"
+    original = approved.read_bytes()
+    state = _verified_state()
+    state["status"] = "failed"
+    if link == "hard":
+        path.hardlink_to(approved)
+        _present(workspace, state)
+        assert not path.samefile(approved)
+    else:
+        if link == "directory":
+            target = workspace / "approved"
+            path.parent.rename(target)
+            path.parent.symlink_to(target, target_is_directory=True)
+        else:
+            path.symlink_to(approved)
+        with pytest.raises(OSError, match="symlink"):
+            _integrate(workspace, state)
+        if link == "directory":
+            assert not (target / path.name).exists()
+        saved, problems = implementation_state.load_state(workspace)
+        assert not problems and saved["status"] == "failed"
+        assert not saved["awaiting_confirmation"] and "report_sha256" not in saved
+        assert implementation_state.main([str(workspace), "confirm"]) == 1
+    assert approved.read_bytes() == original
