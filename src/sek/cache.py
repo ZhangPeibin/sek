@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import tempfile
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,13 +42,33 @@ def _validate_layout(root: Path) -> None:
             raise SekError(1, f"rules repository is missing rules/{name}/ at its root")
 
 
+def _clone_release(repo: str, tag: str, checkout: Path) -> str:
+    try:
+        commit = git.clone_ref(repo, f"refs/tags/{tag}", checkout)
+    except SekError as exc:
+        raise SekError(1, f"cannot fetch pinned release {tag}: {exc.message}") from exc
+    package = checkout / "pyproject.toml"
+    if package.is_symlink() or not package.is_file():
+        raise SekError(1, f"release {tag} requires a regular pyproject.toml")
+    try:
+        project = tomllib.loads(package.read_text(encoding="utf-8")).get("project")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise SekError(1, f"invalid pyproject.toml for release {tag}") from exc
+    if not isinstance(project, dict) or project.get("version") != tag.removeprefix("v"):
+        raise SekError(1, f"pyproject.toml project.version conflicts with release {tag}")
+    return commit
+
+
 def update(config: Config, place: Paths) -> str:
     place.sek_dir.mkdir(parents=True, exist_ok=True)
     workspace = Path(tempfile.mkdtemp(dir=place.sek_dir, prefix=".update-"))
     checkout = workspace / "repo"
     backup = workspace / "previous"
     try:
-        commit = git.clone_ref(config.rules_repo, config.rules_ref, checkout)
+        if config.release:
+            commit = _clone_release(config.rules_repo, config.release, checkout)
+        else:
+            commit = git.clone_ref(config.rules_repo, config.rules_ref, checkout)
         _validate_layout(checkout)
         metadata = {
             "source": config.rules_repo,

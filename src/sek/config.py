@@ -5,6 +5,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import __version__
 from .errors import SekError
 
 DEFAULT_RULES_REPO = "https://github.com/ZhangPeibin/sek.git"
@@ -17,6 +18,7 @@ class Config:
     rules_repo: str
     rules_ref: str
     theme: str | None = None
+    release: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,19 @@ def paths() -> Paths:
         metadata=sek_dir / "metadata.json",
         skills_state=sek_dir / "skills.json",
     )
+
+
+def pinned_release(place: Paths) -> str | None:
+    pin = place.sek_dir / "release"
+    try:
+        release = pin.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SekError(1, f"cannot read release pin {pin}") from exc
+    if release != f"v{__version__}":
+        raise SekError(1, f"release pin conflicts with CLI v{__version__}. Rerun the installer.")
+    return release
 
 
 def load(create: bool = False) -> Config:
@@ -72,7 +87,8 @@ def load(create: bool = False) -> Config:
         if isinstance(raw_theme, str) and raw_theme.strip()
         else None
     )
-    return Config(repo.strip(), ref.strip(), saved_theme)
+    release = pinned_release(place)
+    return Config(repo.strip(), release or ref.strip(), saved_theme, release)
 
 
 def _toml_string(value: str) -> str:

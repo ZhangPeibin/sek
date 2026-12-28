@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
+
+from conftest import Runner, git, write
+from sek import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "install.sh"
@@ -11,11 +18,12 @@ DEFAULT_SPEC = "git+https://github.com/ZhangPeibin/sek"
 
 def run_install(tmp_path: Path, *, extra: dict[str, str] | None = None) -> str:
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(exist_ok=True)
     uv = bin_dir / "uv"
     uv.write_text("#!/bin/sh\nprintf 'UV:%s\\n' \"$*\"\n", encoding="utf-8")
     uv.chmod(0o755)
     env = dict(os.environ)
+    env["HOME"] = str(tmp_path / "home")
     env["PATH"] = f"{bin_dir}:/usr/bin:/bin:/usr/sbin:/sbin"
     env.pop("SEK_INSTALL_SPEC", None)
     env.pop("SEK_VERSION", None)
@@ -63,3 +71,108 @@ def test_explicit_install_spec_wins_over_sek_version(tmp_path: Path) -> None:
     assert (
         "UV:tool install --upgrade --force --python 3.12 /local/sek"
     ) in output
+
+
+def _new_shell(cli: Runner, *args: str) -> str:
+    env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
+    env.pop("SEK_VERSION", None)
+    env.pop("SEK_INSTALL_SPEC", None)
+    result = subprocess.run(
+        [sys.executable, "-m", "sek", *args], cwd=cli.project, env=env,
+        text=True, capture_output=True,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_release_survives_new_shell_and_unpinned_reinstall_restores_config(
+    tmp_path: Path, cli: Runner, remote: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tag = f"v{__version__}"
+    source = remote.parent / "source"
+    write(source, "pyproject.toml", f'[project]\nversion = "{__version__}"\n')
+    git(["add", "."], source)
+    git(["commit", "-m", "custom release"], source)
+    released = git(["rev-parse", "HEAD"], source)
+    git(["tag", "-a", tag, "-m", "release"], source)
+    write(source, "rules/team/security.md", "next\n")
+    git(["commit", "-am", "next"], source)
+    cli.config(source)
+    place = cli.home / ".sek"
+    original = (place / "config.toml").read_bytes()
+
+    run_install(tmp_path, extra={"SEK_VERSION": tag})
+    assert _new_shell(cli, "version") == __version__
+    _new_shell(cli, "update")
+    metadata = json.loads((place / "metadata.json").read_text())
+    assert metadata["source"] == str(source)
+    assert metadata["ref"] == tag
+    assert metadata["commit"] == released
+    _new_shell(cli, "setup", "--team-only")
+    _new_shell(cli, "rules", "install", "--team-only")
+    _new_shell(cli, "skills", "install")
+    for record in (place / "skills.json", cli.project / ".sek/manifest.json"):
+        assert json.loads(record.read_text())["commit"] == released
+
+    run_install(tmp_path)
+    original_head = git(["rev-parse", "HEAD"], remote)
+    git(["fetch", str(source), "main:main"], remote)
+    with monkeypatch.context() as override:
+        override.setenv("SEK_RULES_REPO", str(remote))
+        override.setenv("SEK_RULES_REF", original_head)
+        _new_shell(cli, "update")
+        assert git(["rev-parse", "HEAD"], place / "cache") == original_head
+        assert json.loads((place / "metadata.json").read_text())["source"] == str(remote)
+    _new_shell(cli, "update")
+    assert git(["rev-parse", "HEAD"], place / "cache") == git(["rev-parse", "HEAD"], source)
+    assert (place / "config.toml").read_bytes() == original
+
+
+@pytest.mark.parametrize("version", [None, "99.99.99", __version__])
+def test_release_conflict_preserves_custom_source_and_install(
+    tmp_path: Path, cli: Runner, remote: Path, version: str | None, capsys
+) -> None:
+    source = remote.parent / "source"
+    cli.config(source)
+    assert cli.run("update") == 0
+    assert cli.run("setup", "--team-only") == 0
+    place = cli.home / ".sek"
+    paths = [
+        place / "config.toml", place / "metadata.json", place / "cache/rules/team/security.md",
+        cli.project / ".sek/manifest.json", cli.project / ".sek/rules/team/security.md",
+    ]
+    before = [path.read_bytes() for path in paths]
+    tag = f"v{__version__}"
+    write(source, "rules/team/security.md", "conflict\n")
+    if version:
+        write(source, "pyproject.toml", f'[project]\nversion = "{version}"\n')
+    git(["add", "."], source)
+    git(["commit", "-m", "conflicting release"], source)
+    git(["branch" if version == __version__ else "tag", tag], source)
+    run_install(tmp_path, extra={"SEK_VERSION": tag})
+    assert cli.run("update") == 1
+    assert tag in capsys.readouterr().err
+    assert [path.read_bytes() for path in paths] == before
+
+
+def test_update_rejects_pin_incompatible_with_running_cli(
+    tmp_path: Path, cli: Runner, remote: Path, capsys
+) -> None:
+    cli.config(remote)
+    run_install(tmp_path, extra={"SEK_VERSION": "v999.0.0"})
+    assert cli.run("update") == 1
+    assert "CLI" in capsys.readouterr().err
+    assert not (cli.home / ".sek/cache").exists()
+
+
+@pytest.mark.parametrize("value", ["main", "v1.0.0\nmain"])
+def test_invalid_release_does_not_replace_existing_pin(tmp_path: Path, value: str) -> None:
+    tag = f"v{__version__}"
+    run_install(tmp_path, extra={"SEK_VERSION": tag})
+    env = dict(os.environ, HOME=str(tmp_path / "home"), SEK_VERSION=value,
+               PATH=f"{tmp_path / 'bin'}:/usr/bin:/bin")
+    env.pop("SEK_INSTALL_SPEC", None)
+    result = subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "SEK_VERSION" in result.stderr
+    assert (tmp_path / "home/.sek/release").read_text().strip() == tag

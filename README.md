@@ -185,6 +185,14 @@ Releases with the wheel and sdist. To install or pin a specific release, set
 SEK_VERSION=v0.2.0 sh /tmp/sek-install.sh
 ```
 
+The installer saves the release tag in `~/.sek/release`. In any new shell,
+`sek update` uses that tag in the selected rules repository. The tag must
+exist and its `pyproject.toml` must declare a `project.version` matching the
+installed CLI. A conflict leaves the existing cache and rules intact.
+Rerun the installer without `SEK_VERSION` to resume following the configured
+ref. An explicit `SEK_INSTALL_SPEC` takes precedence and also clears the pin
+after a successful install.
+
 Check the installed version with `sek version`. If an earlier install used the
 `sek` distribution name, the installer replaces it automatically. To do it by
 hand:
@@ -200,7 +208,7 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 sek update
 ```
 
-`sek update` fetches `rules_repo` at `rules_ref` and records the commit in
+`sek update` fetches `rules_repo` at the pinned tag or `rules_ref` and records the commit in
 `~/.sek/metadata.json`. The rules land in `~/.sek/cache`. It creates
 `~/.sek/config.toml` on first use.
 
@@ -325,6 +333,7 @@ rules_ref = "main"
 ```
 
 `SEK_RULES_REPO` and `SEK_RULES_REF` override those values for one run.
+A pinned release takes precedence over both `rules_ref` and `SEK_RULES_REF`.
 
 ### Exit codes
 
