@@ -430,9 +430,35 @@ def implement_rows(workspace: dict) -> list[ImplementRow]:
     return rows
 
 
+def _delivery_steps(workspace: dict) -> tuple[str, str, str]:
+    implementation = workspace.get("implementation")
+    if not isinstance(implementation, dict):
+        return "pending", "pending", "pending"
+    integration = implementation.get("integration")
+    confirmation = implementation.get("confirmation")
+    if integration is None:
+        # Older status scripts only supplied the overall state and awaiting flag.
+        if implementation.get("status") == "completed":
+            return "verified", "verified", "verified"
+        if metrics.awaiting_confirmation(workspace):
+            return "verified", "verified", "awaiting-approval"
+        counts = implementation_counts(workspace)
+        if counts["verified"] and counts["verified"] == sum(counts.values()):
+            return "in-progress", "pending", "pending"
+    if integration == "passed":
+        confirm = {
+            "confirmed": "verified",
+            "awaiting": "awaiting-approval",
+            "unconfirmed": "pending",
+        }.get(confirmation, "needs-attention")
+        return "verified", "verified", confirm
+    if integration in ("failed", "unknown"):
+        return "needs-attention", "pending", "pending"
+    return "pending", "pending", "pending"
+
+
 def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
     results: list[Step] = []
-    implementation = workspace.get("implementation")
     has_implementation = metrics.uses_implementation(workspace)
     for ticket in _ticket_order(workspace):
         ticket_id = str(ticket.get("id") or "")
@@ -442,28 +468,7 @@ def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
         results.append(
             Step(f"{ticket_id} {label}", _ticket_phase_status(phase), verified_by)
         )
-    counts = implementation_counts(workspace)
-    total = sum(counts.values())
-    completed = (
-        has_implementation
-        and str(implementation.get("status") or "") == "completed"
-    )
-    awaiting = has_implementation and metrics.awaiting_confirmation(workspace)
-    if completed or awaiting:
-        final_status = "verified"
-        report_status = "verified"
-    elif total > 0 and counts["verified"] == total:
-        final_status = "in-progress"
-        report_status = "pending"
-    else:
-        final_status = "pending"
-        report_status = "pending"
-    if completed:
-        confirm_status = "verified"
-    elif awaiting:
-        confirm_status = "awaiting-approval"
-    else:
-        confirm_status = "pending"
+    final_status, report_status, confirm_status = _delivery_steps(workspace)
     final = [
         Step("Final verify", final_status),
         Step("Report", report_status),
@@ -506,9 +511,12 @@ def _verify_stage_status(workspace: dict, counts: dict[str, int]) -> str:
     if not isinstance(implementation, dict):
         return "pending"
     impl_status = str(implementation.get("status") or "pending")
-    if impl_status == "completed":
+    final, _, confirm = _delivery_steps(workspace)
+    if "needs-attention" in (final, confirm):
+        return "needs-attention"
+    if confirm == "verified":
         return "approved"
-    if metrics.awaiting_confirmation(workspace):
+    if confirm == "awaiting-approval":
         return "awaiting-approval"
     if impl_status in ("failed", "blocked") or counts["failed"] > 0:
         return "needs-attention"

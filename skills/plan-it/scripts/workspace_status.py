@@ -596,9 +596,14 @@ def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
     if status == "in-progress" and implementation["awaiting_confirmation"]:
         return "passed", "awaiting"
     if last_event == "report_rejected":
-        previous = events[-2] if len(events) >= 2 else None
-        if isinstance(previous, dict) and previous.get("type") == "awaiting_confirmation":
-            return "passed", "unconfirmed"
+        # Resuming a pending report preserves the original integration result.
+        for index in range(len(events) - 2, -1, -1):
+            event = events[index]
+            kind = event.get("type") if isinstance(event, dict) else None
+            if kind == "awaiting_confirmation":
+                return "passed", "unconfirmed"
+            if kind != "workspace_resume":
+                break
         return "unknown", "unconfirmed"
     return "pending", "unconfirmed"
 

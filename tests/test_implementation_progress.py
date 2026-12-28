@@ -23,7 +23,7 @@ if str(TASK_SCRIPTS) not in sys.path:
 
 import workspace_status  # noqa: E402
 from sek import status  # noqa: E402
-from sek.tui import metrics, render  # noqa: E402
+from sek.tui import metrics, render, workflow  # noqa: E402
 
 
 def _write_state(workspace: Path, payload: object) -> Path:
@@ -982,6 +982,16 @@ def test_unreadable_state_never_uses_checked_plan_as_progress(cli: Runner, capsy
             "in-progress", "verified", False,
             ["awaiting_confirmation", "report_rejected"], "passed", "unconfirmed",
         ),
+        (
+            "in-progress", "verified", False,
+            ["awaiting_confirmation", "workspace_resume", "workspace_resume", "report_rejected"],
+            "passed", "unconfirmed",
+        ),
+        (
+            "in-progress", "verified", False,
+            ["awaiting_confirmation", "ticket_start", "workspace_resume", "report_rejected"],
+            "unknown", "unconfirmed",
+        ),
     ],
 )
 @pytest.mark.parametrize("timed", [True, False])
@@ -1035,6 +1045,22 @@ def test_workspace_delivery_across_status_outputs(
         assert f"Integration {integration}" in dashboard and f"Report {confirmation}" in dashboard
     detail = render.plain_text(render.detail_lines(data, "login", width=80))
     assert f"Integration {integration}" in detail and f"Report {confirmation}" in detail
+    _, steps = workflow.verify_sections(item)
+    final, report, confirm = [step.status for step in steps]
+    stage = workflow.stage_statuses(item)["verify"]
+    if integration in ("failed", "unknown"):
+        assert stage == final == "needs-attention"
+        assert "verified" not in (report, confirm)
+        wide = render.plain_text(render.dashboard_lines(data, "login", width=100))
+        assert "! Final" in wide and "✓ Confirm" not in wide
+    elif integration == "passed":
+        assert final == report == "verified"
+        if confirmation == "confirmed":
+            assert stage == "approved" and confirm == "verified"
+        elif confirmation == "awaiting":
+            assert stage == confirm == "awaiting-approval"
+        else:
+            assert stage != "approved" and confirm == "pending"
     if integration == "failed":
         assert item["attention"]["kind"] == "integration"
         assert data["summary"]["attention"] == 1
