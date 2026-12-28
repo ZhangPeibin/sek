@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import git
-from .config import Config, Paths
+from .config import Config, Paths, pinned_release
 from .errors import SekError
 
 
@@ -32,6 +32,23 @@ def require_cache(place: Paths) -> dict:
     metadata = read_metadata(place)
     if not place.cache.is_dir():
         raise SekError(2, "rules cache not found. Run `sek update` first.")
+    return metadata
+
+
+def require_install_cache(place: Paths) -> dict:
+    metadata = require_cache(place)
+    release = pinned_release(place)
+    if release is None:
+        return metadata
+    message = f"cache does not match pinned release {release}. Run `sek update` first."
+    if metadata["ref"] != release or metadata.get("verified_release") != release:
+        raise SekError(2, message)
+    try:
+        head = git.run(["rev-parse", "HEAD"], cwd=place.cache)
+    except SekError as exc:
+        raise SekError(2, f"cannot verify cache for {release}: {exc.message}") from exc
+    if head != metadata["commit"]:
+        raise SekError(2, message)
     return metadata
 
 
@@ -76,6 +93,9 @@ def update(config: Config, place: Paths) -> str:
             "commit": commit,
             "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
+        if config.release:
+            # A branch with the same name can populate ref without verifying the tag.
+            metadata["verified_release"] = config.release
         staged_metadata = workspace / "metadata.json"
         staged_metadata.write_text(
             json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"

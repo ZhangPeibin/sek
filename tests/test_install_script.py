@@ -176,3 +176,71 @@ def test_invalid_release_does_not_replace_existing_pin(tmp_path: Path, value: st
     assert result.returncode == 1
     assert "SEK_VERSION" in result.stderr
     assert (tmp_path / "home/.sek/release").read_text().strip() == tag
+
+
+@pytest.mark.parametrize("same_named_branch", [False, True])
+def test_pin_blocks_stale_cache_before_changing_installations(
+    tmp_path: Path, cli: Runner, remote: Path, same_named_branch: bool, capsys
+) -> None:
+    tag = f"v{__version__}"
+    source = remote.parent / "source"
+    write(source, "pyproject.toml", f'[project]\nversion = "{__version__}"\n')
+    git(["add", "."], source)
+    git(["commit", "-m", "old cache"], source)
+    if same_named_branch:
+        git(["branch", tag], source)
+    cli.config(source, ref=tag if same_named_branch else "main")
+    assert cli.run("update") == 0
+    assert cli.run("setup", "--team-only", "--agent", "codex") == 0
+
+    write(source, "rules/team/security.md", "released rule\n")
+    write(source, "skills/plan-it/workflow.yaml", "id: released\n")
+    git(["commit", "-am", "release"], source)
+    git(["tag", tag], source)
+    run_install(tmp_path, extra={"SEK_VERSION": tag})
+
+    def snapshot() -> dict[Path, bytes | Path | None]:
+        return {
+            path: path.readlink() if path.is_symlink() else path.read_bytes() if path.is_file() else None
+            for root in (cli.home, cli.project)
+            for path in root.rglob("*")
+        }
+
+    before = snapshot()
+    commands = [
+        ("rules", "install", "--stack", "go"),
+        ("skills", "install", "--agent", "cursor"),
+        ("setup", "--stack", "go", "--agent", "cursor"),
+        ("skills", "reinstall", "--force", "--agent", "cursor"),
+    ]
+    for command in commands:
+        assert cli.run(*command) == 2
+        error = capsys.readouterr().err
+        assert tag in error and "sek update" in error
+        assert snapshot() == before
+
+    assert cli.run("update") == 0
+    for command in commands:
+        assert cli.run(*command) == 0
+    assert (cli.project / ".sek/rules/team/security.md").read_text() == "released rule\n"
+    assert (cli.home / ".agents/skills/plan-it/workflow.yaml").read_text() == "id: released\n"
+
+
+def test_pin_rejects_cache_checked_out_to_another_commit(
+    tmp_path: Path, cli: Runner, remote: Path, capsys
+) -> None:
+    tag = f"v{__version__}"
+    source = remote.parent / "source"
+    write(source, "pyproject.toml", f'[project]\nversion = "{__version__}"\n')
+    git(["add", "."], source)
+    git(["commit", "-m", "release"], source)
+    git(["tag", tag], source)
+    cli.config(source)
+    run_install(tmp_path, extra={"SEK_VERSION": tag})
+    assert cli.run("update") == 0
+    git(["checkout", "HEAD~1"], cli.home / ".sek/cache")
+
+    assert cli.run("setup", "--team-only") == 2
+    assert "sek update" in capsys.readouterr().err
+    assert not (cli.home / ".agents").exists()
+    assert not (cli.project / ".sek").exists()

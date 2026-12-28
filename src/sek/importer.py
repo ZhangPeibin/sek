@@ -129,7 +129,7 @@ class _Recovery:
 
 def run(project: Path, stacks: list[str], team_only: bool) -> Result:
     place = config.paths()
-    metadata = cache.require_cache(place)
+    metadata = cache.require_install_cache(place)
     commit = metadata.get("commit")
     if not isinstance(commit, str) or not commit:
         raise SekError(2, "rules cache metadata has no commit. Run `sek update` again.")
