@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -295,3 +296,70 @@ def test_preflight_conflict_preserves_legacy_files(pending_update: Runner, confl
     before = _snapshot(cli.project)
     assert cli.run("rules", "install", "--team-only") == 3
     assert _snapshot(cli.project) == before
+
+
+def _fail_once(monkeypatch, target: Path) -> None:
+    replace = os.replace
+    unlink = Path.unlink
+    failed = False
+
+    def check(path: Path) -> None:
+        nonlocal failed
+        if path == target and not failed:
+            failed = True
+            raise OSError(f"injected failure at {path.name}")
+
+    def fail_replace(source, dest, **kwargs):
+        replace(source, dest, **kwargs)
+        check(Path(dest))
+
+    def fail_unlink(path, **kwargs):
+        unlink(path, **kwargs)
+        check(path)
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+
+
+_WRITES = [".sek/rules/team/security.md", ".sek/manifest.json", "AGENTS.md"]
+
+
+@pytest.mark.parametrize("target", _WRITES)
+def test_failed_first_install_restores_empty_project(cli: Runner, remote, monkeypatch, target) -> None:
+    prepare(cli, remote)
+    _fail_once(monkeypatch, cli.project / target)
+    assert cli.run("rules", "install", "--team-only") == 1
+    assert _snapshot(cli.project) == {}
+    assert cli.run("rules", "install", "--team-only") == 0
+
+
+@pytest.mark.parametrize("target", _WRITES + [".sek/skills/old.md", ".sek/rules/tech/python/testing.md"])
+def test_failed_upgrade_restores_project(pending_update: Runner, monkeypatch, target) -> None:
+    cli = pending_update
+    before = _snapshot(cli.project)
+    _fail_once(monkeypatch, cli.project / target)
+    assert cli.run("rules", "install", "--team-only") == 1
+    assert _snapshot(cli.project) == before
+    assert cli.run("rules", "install", "--team-only") == 0
+
+
+def test_blocked_recovery_reports_path_and_restores_other_files(
+    pending_update: Runner, monkeypatch, capsys
+) -> None:
+    cli = pending_update
+    before = _snapshot(cli.project)
+    _fail_once(monkeypatch, cli.project / "AGENTS.md")
+    unlink = Path.unlink
+    blocked = Path(".sek/rules/team/new.md")
+
+    def deny_unlink(path, **kwargs):
+        if path == cli.project / blocked:
+            raise PermissionError("denied")
+        unlink(path, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", deny_unlink)
+    assert cli.run("rules", "install", "--team-only") == 1
+    error = capsys.readouterr().err
+    assert "injected failure" in error
+    assert "not restored" in error and str(blocked) in error
+    assert _snapshot(cli.project) == {**before, blocked: b"new"}

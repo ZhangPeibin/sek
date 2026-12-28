@@ -3,8 +3,10 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from . import agents, cache, config, detect, fs, manifest, rules
@@ -35,7 +37,7 @@ def _check_target(rule: str, dest: Path, old_rules: set[str], old_hashes: dict[s
         raise SekError(3, f"locally modified managed file: {dest}")
 
 
-def _checked_file(root: Path, path: Path) -> Path:
+def _check_components(root: Path, path: Path) -> None:
     current = root
     for part in path.relative_to(root).parts:
         current /= part
@@ -43,6 +45,10 @@ def _checked_file(root: Path, path: Path) -> Path:
             raise SekError(3, f"refusing symlink at {current}")
         if current != path and current.exists() and not current.is_dir():
             raise SekError(3, f"expected directory at {current}")
+
+
+def _checked_file(root: Path, path: Path) -> Path:
+    _check_components(root, path)
     if path.exists() and not path.is_file():
         raise SekError(3, f"refusing non-file at {path}")
     return fs.ensure_inside(root, path, "destination")
@@ -76,6 +82,49 @@ def _plan_legacy(project: Path, old: dict) -> tuple[list[_Removal], list[str]]:
             removals.append(_Removal(dest, base.parent.resolve()))
         cleaned.append(relative_dir)
     return removals, cleaned
+
+
+class _Recovery:
+    def __init__(self, project: Path, backups: Path) -> None:
+        self.project = project
+        self.backups = backups
+        self.undo: list[tuple[Path, Callable[[], None]]] = []
+
+    def save(self, path: Path) -> None:
+        _checked_file(self.project, path)
+        if path.exists():
+            backup = self.backups / str(len(self.undo))
+            shutil.copy2(path, backup)
+            self.undo.append((path, partial(os.replace, backup, path)))
+        else:
+            self.undo.append((path, partial(path.unlink, missing_ok=True)))
+
+    def mkdir(self, path: Path) -> None:
+        if path.exists():
+            return
+        self.mkdir(path.parent)
+        path.mkdir()
+        self.undo.append((path, path.rmdir))
+
+    def remove(self, removal: _Removal) -> None:
+        self.save(removal.path)
+        removal.path.unlink(missing_ok=True)
+        parent = removal.path.parent
+        while parent != removal.keep_dir and parent.exists() and not any(parent.iterdir()):
+            mode = parent.stat().st_mode
+            parent.rmdir()
+            self.undo.append((parent, partial(parent.mkdir, mode=mode)))
+            parent = parent.parent
+
+    def restore(self) -> list[str]:
+        failed = []
+        for path, undo in reversed(self.undo):
+            try:
+                _check_components(self.project, path)
+                undo()
+            except (OSError, SekError):
+                failed.append(str(path.relative_to(self.project)))
+        return failed
 
 
 def run(project: Path, stacks: list[str], team_only: bool) -> Result:
@@ -119,12 +168,13 @@ def run(project: Path, stacks: list[str], team_only: bool) -> Result:
     agents_path = _checked_file(project, project / "AGENTS.md")
     agents_content = agents.plan(agents_path, ".sek/rules", selected)
 
-    (project / ".sek").mkdir(parents=True, exist_ok=True)
-    stage = Path(tempfile.mkdtemp(dir=project / ".sek", prefix=".stage-"))
+    sek = project / ".sek"
+    stage = Path(tempfile.mkdtemp(dir=sek if sek.exists() else project, prefix=".stage-"))
+    recovery = _Recovery(project, stage / "backups")
     hashes: dict[str, str] = {}
     try:
         for rule, source in sources.items():
-            target = stage / fs.safe_relative(rule)
+            target = stage / "files" / fs.safe_relative(rule)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
             hashes[rule] = fs.digest(target)
@@ -157,21 +207,30 @@ def run(project: Path, stacks: list[str], team_only: bool) -> Result:
             "hashes": hashes,
         }
 
+        recovery.backups.mkdir()
         for removal in removals:
-            removal.path.unlink(missing_ok=True)
-            parent = removal.path.parent
-            while parent != removal.keep_dir and parent.exists() and not any(parent.iterdir()):
-                parent.rmdir()
-                parent = parent.parent
+            recovery.remove(removal)
 
         for rule in ordered_rules:
             rel = fs.safe_relative(rule)
             dest = rules_dir / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(stage / rel, dest)
+            recovery.mkdir(dest.parent)
+            recovery.save(dest)
+            os.replace(stage / "files" / rel, dest)
 
+        recovery.mkdir(sek)
+        recovery.save(manifest_path)
         manifest.write(manifest_path, record)
+        recovery.save(agents_path)
         agents.write(agents_path, agents_content)
+    except (OSError, SekError, UnicodeError, KeyboardInterrupt) as exc:
+        failed = recovery.restore()
+        if failed:
+            detail = ", ".join(failed)
+            raise SekError(1, f"{exc}. Rollback incomplete, not restored: {detail}") from exc
+        if isinstance(exc, UnicodeError):
+            raise SekError(1, "cannot encode project instructions as UTF-8") from exc
+        raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
