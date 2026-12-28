@@ -120,6 +120,7 @@ and tickets.
 |---|---|
 | `sek` | Open the terminal planning tracker in an interactive terminal; otherwise print planning status text. |
 | `sek dashboard` | Alias that opens the terminal planning tracker in an interactive terminal. |
+| `sek doctor` | Check the local installation and project. Use `--json` in CI. |
 | `sek status` | Show planning workspace status for the current project; `--json` prints the schema 1 document. |
 | `sek update` | Refresh `~/.sek/cache` from the configured repository. |
 | `sek setup` | Install skills, then import rules into the current project. |
@@ -139,6 +140,22 @@ implementation; set `SEK_PLAN_IT_SCRIPTS` to override the script
 directory. The terminal tracker shows each feature's completion flow across
 spec readiness, ticket planning, implementation phase, commit, attempts, and
 confirmation state.
+
+### Diagnose an installation
+
+Run `sek doctor` in the project directory to check the CLI release pin,
+cache, imported stacks, managed rules and `AGENTS.md` block, installed skills
+and planning workspaces. The command compares recorded commits and file
+hashes without fetching, installing or repairing anything. It uses the same
+planning script as `sek status`.
+
+`sek doctor --json` writes a single object with `exit_code` and an ordered
+`checks` array. Each check has the same `name`, `status` and `detail` as the
+text report. An empty planning directory (`empty`) is healthy. A dependent
+check marked `unknown` lacks enough evidence to judge. The first failure
+determines the exit code even when later checks also fail. Success returns
+0, general errors return 1, an unavailable cache returns 2 and conflicts
+such as modified files or mismatched commits return 3.
 
 ### Install
 

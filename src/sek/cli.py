@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, fs, importer, publish, rules, skills, status, tui
+from . import __version__, cache, config, doctor, fs, importer, publish, rules, skills, status, tui
 from .errors import SekError
 
 
@@ -162,6 +162,16 @@ def _publish_github(args: argparse.Namespace) -> int:
     return 0
 
 
+def _doctor(args: argparse.Namespace) -> int:
+    report = doctor.collect(Path.cwd())
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        for check in report.checks:
+            print(f"{check.name}: {check.status} {check.detail}".rstrip())
+    return report.exit_code
+
+
 def _status(args: argparse.Namespace) -> int:
     data = status.collect(Path.cwd())
     if args.json:
@@ -260,6 +270,10 @@ def build() -> Parser:
     github.add_argument("--workspace", help="planning workspace under .sek/planning/")
     github.add_argument("--dry-run", action="store_true", help="print the plan without writing")
     github.set_defaults(handler=_publish_github)
+
+    doctor_cmd = commands.add_parser("doctor", help="diagnose the local installation and project")
+    doctor_cmd.add_argument("--json", action="store_true", help="print JSON")
+    doctor_cmd.set_defaults(handler=_doctor)
 
     status_cmd = commands.add_parser(
         "status", help="show planning workspace status for this project"

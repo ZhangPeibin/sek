@@ -291,7 +291,7 @@ def find_script(home: Path | None = None) -> Path:
 def _run(script: Path, planning: Path) -> dict:
     try:
         proc = subprocess.run(
-            [sys.executable, str(script), str(planning), "--json"],
+            [sys.executable, "-B", str(script), str(planning), "--json"],
             capture_output=True,
             text=True,
             timeout=TIMEOUT_SECONDS,
