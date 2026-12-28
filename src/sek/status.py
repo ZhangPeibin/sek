@@ -195,6 +195,11 @@ def _validate_implementation(item: dict) -> None:
             3,
             "invalid workspace status output: implementation counts must be integers",
         )
+    if "integration" in implementation or "confirmation" in implementation:
+        if implementation.get("integration") not in ("pending", "failed", "passed", "unknown"):
+            raise SekError(3, "invalid workspace status output: implementation.integration")
+        if implementation.get("confirmation") not in ("unconfirmed", "awaiting", "confirmed", "unknown"):
+            raise SekError(3, "invalid workspace status output: implementation.confirmation")
     problems = implementation.get("problems", [])
     if not isinstance(problems, list) or any(
         not isinstance(problem, str) for problem in problems
@@ -422,6 +427,11 @@ def render_text(data: dict) -> str:
             total = implementation.get("total", 0)
             problems = implementation.get("problems") or []
             line = f"  implementation: {status} verified={verified}/{total}"
+            if "integration" in implementation:
+                line += (
+                    f" integration={implementation['integration']}"
+                    f" confirmation={implementation['confirmation']}"
+                )
             if problems:
                 line += " problems: " + "; ".join(_sanitize(problem) for problem in problems)
             lines.append(line)

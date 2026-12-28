@@ -577,6 +577,32 @@ def _execution(
     }
 
 
+def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
+    """Interpret workspace outcomes separately from individual ticket phases."""
+    status = implementation["status"]
+    total = implementation["total"]
+    if not total or implementation["verified"] != total:
+        return "pending", "unconfirmed"
+    if status == "failed":
+        return "failed", "unconfirmed"
+    # Untimed events still determine delivery even when omitted from the timeline.
+    events = raw_events if isinstance(raw_events, list) else []
+    last_event = events[-1].get("type") if events and isinstance(events[-1], dict) else None
+    if status == "completed":
+        # Older resume commands also wrote completed without a confirmation.
+        if last_event == "report_confirmed" and not implementation["awaiting_confirmation"]:
+            return "passed", "confirmed"
+        return "unknown", "unknown"
+    if status == "in-progress" and implementation["awaiting_confirmation"]:
+        return "passed", "awaiting"
+    if last_event == "report_rejected":
+        previous = events[-2] if len(events) >= 2 else None
+        if isinstance(previous, dict) and previous.get("type") == "awaiting_confirmation":
+            return "passed", "unconfirmed"
+        return "unknown", "unconfirmed"
+    return "pending", "unconfirmed"
+
+
 def _implementation(
     workspace: Path,
     ticket_entries: list[dict],
@@ -806,6 +832,9 @@ def workspace_status(workspace: Path) -> dict:
                     ticket[f"implementation_{field}"] = detail[field]
         if implementation_data is not None:
             execution = _execution(implementation_data, details, ticket_entries)
+            implementation["integration"], implementation["confirmation"] = _delivery(
+                implementation, implementation_data.get("events")
+            )
     result = {
         "slug": workspace.name,
         "title": _title(brief),
@@ -824,6 +853,12 @@ def workspace_status(workspace: Path) -> dict:
     }
     if implementation is not None:
         result["implementation"] = implementation
+        if implementation.get("integration") == "failed" and not result["attention"]:
+            result["attention"] = {
+                "kind": "integration",
+                "stage": None,
+                "message": "Integration failed after all tickets were verified",
+            }
     if execution is not None:
         result["execution"] = execution
     return result
@@ -880,6 +915,11 @@ def render_text(data: dict) -> str:
                 f" verified={implementation.get('verified', 0)}/{implementation.get('total', 0)}"
             )
             problems = implementation.get("problems") or []
+            if "integration" in implementation:
+                line += (
+                    f" integration={implementation['integration']}"
+                    f" confirmation={implementation['confirmation']}"
+                )
             if problems:
                 line += " problems: " + "; ".join(
                     _safe_text(problem) for problem in problems

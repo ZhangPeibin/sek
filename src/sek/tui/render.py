@@ -1886,7 +1886,9 @@ def _feature_flow_spans(
         overall = workspace.get("implementation")
         summary = overall if isinstance(overall, dict) else {}
         impl_status = str(summary.get("status") or "unknown")
-        if impl_status == "completed":
+        if summary.get("confirmation") == "unknown":
+            confirm, confirm_style = "unknown", "gray"
+        elif impl_status == "completed":
             confirm, confirm_style = "completed", "green"
         elif summary.get("awaiting_confirmation") is True:
             confirm, confirm_style = "awaiting", "yellow"
@@ -1906,6 +1908,18 @@ def _feature_flow_spans(
             ]
         )
     return clip_spans(spans, width)
+
+
+def _delivery_spans(implementation: dict) -> list[Span]:
+    integration = sanitize(implementation["integration"])
+    report = sanitize(implementation["confirmation"])
+    failed = integration == "failed"
+    if report == "awaiting":
+        report = "awaiting confirmation"
+    return [
+        Span(("! " if failed else "") + f"Integration {integration}", "red" if failed else "bold"),
+        Span(f"   Report {report}", "muted"),
+    ]
 
 
 def detail_lines(
@@ -1973,7 +1987,10 @@ def detail_lines(
                 Span(impl_status, implementation_style(impl_status)),
                 Span(f"   {verified}/{total} verified", "muted"),
             ]
-            if implementation.get("awaiting_confirmation") is True:
+            if "integration" in implementation:
+                lines.append(clip_spans(row, width))
+                row = _delivery_spans(implementation)
+            elif implementation.get("awaiting_confirmation") is True:
                 row.extend(
                     [
                         Span("   awaiting confirmation", "yellow"),
@@ -3221,6 +3238,18 @@ def dashboard_lines(
             width,
         )
     )
+
+    implementation = workspace.get("implementation")
+    if isinstance(implementation, dict) and "integration" in implementation:
+        progress = [
+            Span(f"Planning {sanitize(status)}   ", "muted"),
+            Span(f"{implementation['verified']}/{implementation['total']} verified", "bold"),
+        ]
+        delivery = _delivery_spans(implementation)
+        if _spans_width(progress) + 3 + _spans_width(delivery) <= width:
+            lines.append([*progress, Span("   "), *delivery])
+        else:
+            lines.extend([progress, delivery])
 
     percent = metrics.display_percent(workspace)
     lines.append(

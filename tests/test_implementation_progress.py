@@ -4,8 +4,17 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from conftest import Runner
-from test_plan_it_checks import build_workspace
+from test_plan_it_checks import (
+    APPROVAL_ARTIFACTS,
+    TICKET,
+    VERIFICATION_INPUTS,
+    build_workspace,
+    state_text,
+    verification_text,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_SCRIPTS = ROOT / "skills" / "plan-it" / "scripts"
@@ -73,6 +82,8 @@ def test_status_json_and_text_include_implementation_progress(
         "total": 1,
         "problems": [],
         "awaiting_confirmation": False,
+        "integration": "pending",
+        "confirmation": "unconfirmed",
     }
     assert item["tickets"][0]["status"] == "pending"
     assert item["tickets"][0]["implementation"] == "verified"
@@ -953,4 +964,81 @@ def test_unreadable_state_never_uses_checked_plan_as_progress(cli: Runner, capsy
     assert "! T001" in detail and "impl: unknown" in detail
     board = render.plain_text(render.run_lines(data, "login"))
     assert "! unknown" in board and "✓ verified" not in board
+    assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize(
+    ("overall", "last_ticket", "awaiting", "history", "integration", "confirmation"),
+    [
+        ("failed", "verified", False, [], "failed", "unconfirmed"),
+        ("failed", "failed", False, [], "pending", "unconfirmed"),
+        ("in-progress", "verified", False, [], "pending", "unconfirmed"),
+        ("in-progress", "verified", True, [], "passed", "awaiting"),
+        ("completed", "verified", False, ["report_confirmed"], "passed", "confirmed"),
+        ("completed", "verified", False, [], "unknown", "unknown"),
+        ("completed", "verified", False, ["report_confirmed", "workspace_resume"], "unknown", "unknown"),
+        ("in-progress", "verified", False, ["report_rejected"], "unknown", "unconfirmed"),
+        (
+            "in-progress", "verified", False,
+            ["awaiting_confirmation", "report_rejected"], "passed", "unconfirmed",
+        ),
+    ],
+)
+@pytest.mark.parametrize("timed", [True, False])
+def test_workspace_delivery_across_status_outputs(
+    cli: Runner, capsys, overall, last_ticket, awaiting, history, integration, confirmation, timed
+) -> None:
+    workspace = build_workspace(cli.project)
+    tickets = {f"T{number:03}": {"status": "verified"} for number in range(1, 9)}
+    tickets["T008"]["status"] = last_ticket
+    extra = []
+    for ticket_id in list(tickets)[1:]:
+        path = f"tickets/{ticket_id}-login.md"
+        (workspace / path).write_text(TICKET.replace("T001", ticket_id))
+        extra.append(path)
+    (workspace / "metadata/verification/tickets/F001.md").write_text(
+        verification_text(workspace, "tickets", VERIFICATION_INPUTS["tickets"] + extra, feature="F001")
+    )
+    approvals = {**APPROVAL_ARTIFACTS, "tickets": APPROVAL_ARTIFACTS["tickets"] + extra}
+    (workspace / "metadata/workflow.yaml").write_text(
+        state_text(workspace, approval_artifacts=approvals)
+    )
+    events = [{"type": kind, "timestamp": "2026-12-28T08:00:00Z"} for kind in history]
+    if events and not timed:
+        del events[-1]["timestamp"]
+    _write_state(workspace, {
+        "schema": 1,
+        "status": overall,
+        "tickets": tickets,
+        "awaiting_confirmation": awaiting,
+        "events": events,
+    })
+    before = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    [item] = data["workspaces"]
+    assert item["status"] == "done", item["attention"]
+    summary = item["implementation"]
+    assert summary["integration"] == integration
+    assert summary["confirmation"] == confirmation
+    assert item["execution"]["events"] == (events if timed else events[:-1])
+    verified = 7 if last_ticket == "failed" else 8
+    assert (summary["verified"], summary["total"]) == (verified, 8)
+    assert [t["id"] for t in item["execution"]["failed"]] == (["T008"] if verified == 7 else [])
+    assert cli.run("status") == 0
+    text = capsys.readouterr().out
+    assert "login: done" in text and f"verified={verified}/8" in text
+    assert f"integration={integration} confirmation={confirmation}" in text
+    for width in (50, 80):
+        dashboard = render.plain_text(render.dashboard_lines(data, "login", width=width))
+        assert "Planning done" in dashboard and f"{verified}/8 verified" in dashboard
+        assert f"Integration {integration}" in dashboard and f"Report {confirmation}" in dashboard
+    detail = render.plain_text(render.detail_lines(data, "login", width=80))
+    assert f"Integration {integration}" in detail and f"Report {confirmation}" in detail
+    if integration == "failed":
+        assert item["attention"]["kind"] == "integration"
+        assert data["summary"]["attention"] == 1
+        assert "attention: integration" in text and "! Integration failed" in dashboard
+    else:
+        assert (item["attention"] or {}).get("kind") != "integration"
     assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
