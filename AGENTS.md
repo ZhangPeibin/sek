@@ -45,22 +45,22 @@ Before making changes:
 
 ### Team Rules
 
-- `.sek/rules/team/ai-engineering-rules.md`
-- `.sek/rules/team/code-style.md`
-- `.sek/rules/team/git.md`
-- `.sek/rules/team/security.md`
-- `.sek/rules/team/testing.md`
+- `rules/team/ai-engineering-rules.md`
+- `rules/team/code-style.md`
+- `rules/team/git.md`
+- `rules/team/security.md`
+- `rules/team/testing.md`
 
 ### Technology Rules
 
-- `.sek/rules/tech/python/architecture.md`
-- `.sek/rules/tech/python/error-handling.md`
-- `.sek/rules/tech/python/testing.md`
+- `rules/tech/python/architecture.md`
+- `rules/tech/python/error-handling.md`
+- `rules/tech/python/testing.md`
 
 ### Skills
 
 Install or refresh the skills with `sek skills install`. A skill such as `plan-it` starts when the user loads it by name.
 
-Run `sek rules install` to refresh imported rules.
+Read the tracked rules above directly from this checkout.
 
 <!-- sek-rules:end -->
