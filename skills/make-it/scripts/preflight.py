@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import implementation_state  # noqa: E402
+import workflow  # noqa: E402
 
 
 def _plan_it_scripts() -> Path | None:
@@ -122,15 +123,11 @@ def preflight(workspace: Path, ticket_id: str | None = None) -> dict:
     }
     verified = sorted(ticket_id for ticket_id, phase in phases.items() if phase == "verified")
     report["verified"] = verified
-    effective = {
-        ticket_id: ("verified" if phase == "verified" else "pending")
-        for ticket_id, phase in phases.items()
-    }
     if ticket_id is not None:
         if ticket_id not in phases:
             report["problems"].append(f"unknown ticket: {ticket_id}")
             return report
-        if effective[ticket_id] == "verified":
+        if phases[ticket_id] == "verified":
             report["already_verified"] = True
             report["ok"] = not report["problems"]
             return report
@@ -138,7 +135,7 @@ def preflight(workspace: Path, ticket_id: str | None = None) -> dict:
         unfinished = [
             blocker
             for blocker in entry["blocked_by"]
-            if effective.get(blocker) != "verified"
+            if phases.get(blocker) != "verified"
         ]
         if unfinished:
             report["problems"].append(
@@ -150,7 +147,7 @@ def preflight(workspace: Path, ticket_id: str | None = None) -> dict:
         report["ok"] = not report["problems"]
         return report
 
-    ready = implementation_state_workspace_ready(tickets, effective)
+    ready = workflow.ready_tickets(tickets, phases)
     report["ready"] = ready
     if tickets and not ready and len(verified) != len(tickets):
         report["problems"].append(
@@ -158,19 +155,6 @@ def preflight(workspace: Path, ticket_id: str | None = None) -> dict:
         )
     report["ok"] = not report["problems"]
     return report
-
-
-def implementation_state_workspace_ready(
-    tickets: list[dict], phases: dict[str, str]
-) -> list[str]:
-    ready: list[str] = []
-    for entry in sorted(tickets, key=lambda item: item["id"]):
-        ticket_id = entry["id"]
-        if phases.get(ticket_id) == "verified":
-            continue
-        if all(phases.get(blocker) == "verified" for blocker in entry["blocked_by"]):
-            ready.append(ticket_id)
-    return ready
 
 
 def main(argv: list[str] | None = None) -> int:

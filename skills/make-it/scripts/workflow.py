@@ -3,12 +3,10 @@
 
 from __future__ import annotations
 
-import copy
 from typing import Any
 
 from implementation_state import (
     StateError,
-    TICKET_PHASES,
     confirm_report as confirm_report_state,
     mark_awaiting_confirmation,
     reject_report as reject_report_state,
@@ -152,15 +150,3 @@ def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
 
 def reject_report(state: dict[str, Any]) -> dict[str, Any]:
     return reject_report_state(state)
-
-
-def clone_state(state: dict[str, Any]) -> dict[str, Any]:
-    return copy.deepcopy(state)
-
-
-def phases_after_resume(state: dict[str, Any]) -> dict[str, str]:
-    """Phases used for scheduling after resume resets retryable states."""
-    return {
-        ticket_id: ("verified" if entry.get("status") == "verified" else "pending")
-        for ticket_id, entry in state.get("tickets", {}).items()
-    }

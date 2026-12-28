@@ -180,9 +180,7 @@ def test_preflight_blocks_ticket_dependencies_and_unlocked_resume(
 ) -> None:
     workspace = build_workspace(tmp_path)
     write(workspace, "tickets/T002-next.md", _ticket_text("T002", "T001"))
-    (workspace / "tickets" / "T002-next.md").write_text(
-        _ticket_text("T002", "T001"), encoding="utf-8"
-    )
+    write(workspace, "tickets/T003-parallel.md", _ticket_text("T003"))
 
     class FakeCheck:
         @staticmethod
@@ -196,17 +194,17 @@ def test_preflight_blocks_ticket_dependencies_and_unlocked_resume(
     )
     result = preflight.preflight(workspace)
     assert result["ok"] is True
-    assert result["ready"] == ["T001"]
+    assert result["ready"] == ["T001", "T003"]
 
     blocked = preflight.preflight(workspace, "T002")
     assert blocked["ok"] is False
     assert any("blocked by" in problem for problem in blocked["problems"])
 
-    state = implementation_state.new_state(["T001", "T002"])
+    state = implementation_state.new_state(["T001", "T002", "T003"])
     implementation_state.set_ticket_phase(state, "T001", "verified")
     implementation_state.save_state(workspace, state)
     result = preflight.preflight(workspace)
-    assert result["ready"] == ["T002"]
+    assert result["ready"] == ["T002", "T003"]
     assert result["verified"] == ["T001"]
     selected = preflight.preflight(workspace, "T002")
     assert selected["ok"] is True and selected["ready"] == ["T002"]
