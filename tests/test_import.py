@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from conftest import Runner
 
 
@@ -203,3 +205,93 @@ def test_import_blocks_on_modified_legacy_skill(cli: Runner, remote: Path) -> No
 
     assert cli.run("rules", "install", "--team-only") == 3
     assert legacy.read_text(encoding="utf-8") == "changed\n"
+
+
+def _snapshot(project: Path) -> dict[Path, bytes | Path | None]:
+    return {
+        path.relative_to(project): (
+            path.readlink() if path.is_symlink() else path.read_bytes() if path.is_file() else None
+        )
+        for path in project.rglob("*")
+    }
+
+
+@pytest.fixture
+def pending_update(cli: Runner, remote: Path) -> Runner:
+    prepare(cli, remote)
+    assert cli.run("rules", "install", "--stack", "python") == 0
+    sek = cli.project / ".sek"
+    manifest = sek / "manifest.json"
+    record = json.loads(manifest.read_text())
+    for kind in ("workflow", "skill"):
+        directory = f".sek/{kind}s"
+        target = cli.project / directory / "old.md"
+        target.parent.mkdir()
+        target.write_bytes(b"old")
+        record[f"{kind}s_dir"] = directory
+        record[f"{kind}s"] = ["old.md"]
+        record[f"{kind}_hashes"] = {"old.md": hashlib.sha256(b"old").hexdigest()}
+    manifest.write_text(json.dumps(record))
+    team = cli.home / ".sek/cache/rules/team"
+    (team / "security.md").write_bytes(b"updated")
+    (team / "new.md").write_bytes(b"new")
+    return cli
+
+
+def test_deselection_conflict_preserves_project_and_allows_retry(pending_update: Runner, capsys) -> None:
+    cli = pending_update
+    agents = cli.project / "AGENTS.md"
+    agents.write_bytes(b"before\r\n" + agents.read_bytes() + b"after\r\n")
+    rules = cli.project / ".sek/rules"
+    edited = rules / "tech/python/testing.md"
+    original = edited.read_bytes()
+    edited.write_bytes(b"local")
+    before = _snapshot(cli.project)
+    assert cli.run("rules", "install", "--team-only") == 3
+    assert "tech/python/testing.md" in capsys.readouterr().err
+    assert _snapshot(cli.project) == before
+
+    edited.write_bytes(original)
+    assert cli.run("rules", "install", "--team-only") == 0
+    assert not (cli.project / ".sek/skills").exists()
+    assert not (cli.project / ".sek/workflows").exists()
+    assert (rules / "team/security.md").read_bytes() == b"updated"
+    assert (rules / "team/new.md").read_bytes() == b"new"
+    assert not (rules / "tech").exists()
+    record = json.loads((cli.project / ".sek/manifest.json").read_bytes())
+    assert record["stacks"] == []
+    assert record["hashes"] == {
+        str(path.relative_to(rules)): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in rules.rglob("*.md")
+    }
+    assert record["rules"] == sorted(record["hashes"])
+    assert agents.read_bytes().startswith(b"before\r\n")
+    assert agents.read_bytes().endswith(b"after\r\n")
+    assert "tech/python" not in agents.read_text()
+    assert all(f".sek/rules/{rule}" in agents.read_text() for rule in record["rules"])
+    installed = _snapshot(cli.project)
+    assert cli.run("rules", "install", "--team-only") == 0
+    assert _snapshot(cli.project) == installed
+
+
+@pytest.mark.parametrize("conflict", ["unmanaged", "legacy", "markers", "link", "agents-link"])
+def test_preflight_conflict_preserves_legacy_files(pending_update: Runner, conflict: str) -> None:
+    cli = pending_update
+    sek = cli.project / ".sek"
+    if conflict == "unmanaged":
+        (sek / "rules/team/new.md").write_bytes(b"mine")
+    elif conflict == "legacy":
+        (sek / "skills/old.md").write_bytes(b"edited")
+    elif conflict == "markers":
+        (cli.project / "AGENTS.md").write_bytes(b"<!-- sek-rules:start -->")
+    elif conflict == "link":
+        path = sek / "rules/tech/python/testing.md"
+        path.unlink()
+        path.symlink_to(cli.home / "outside")
+    else:
+        path = cli.project / "AGENTS.md"
+        path.unlink()
+        path.symlink_to(cli.home / "outside")
+    before = _snapshot(cli.project)
+    assert cli.run("rules", "install", "--team-only") == 3
+    assert _snapshot(cli.project) == before

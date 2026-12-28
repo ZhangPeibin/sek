@@ -52,7 +52,7 @@ def plan(path: Path, rules_dir: str, rules: list[str]) -> str:
     if not path.exists():
         return block + "\n"
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise SekError(3, f"cannot read {path}: {exc}") from exc
     starts = text.count(START)
