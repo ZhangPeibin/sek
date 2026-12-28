@@ -282,6 +282,19 @@ def ensure_state(workspace: Path, ticket_ids: list[str] | None = None) -> tuple[
     return state, True
 
 
+def _all_verified(state: dict[str, Any]) -> bool:
+    tickets = state["tickets"]
+    return bool(tickets) and all(entry["status"] == "verified" for entry in tickets.values())
+
+
+def _awaiting_confirmation(state: dict[str, Any]) -> bool:
+    return (
+        state["status"] == "in-progress"
+        and state.get("awaiting_confirmation") is True
+        and _all_verified(state)
+    )
+
+
 def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
@@ -310,14 +323,23 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
                 now,
                 ticket=ticket_id,
             )
-    statuses = [entry.get("status") for entry in tickets.values()]
-    resumed["awaiting_confirmation"] = False
-    if statuses and all(status == "verified" for status in statuses):
-        resumed["status"] = "completed"
-    elif any(status == "verified" for status in statuses):
-        resumed["status"] = "in-progress"
+    if _all_verified(resumed):
+        events = resumed.get("events")
+        # Older resumes wrote completed even when no report was confirmed.
+        if (
+            resumed["status"] == "completed"
+            and not resumed.get("awaiting_confirmation")
+            and events
+            and events[-1]["type"] == "report_confirmed"
+        ):
+            return resumed
+        resumed["awaiting_confirmation"] = _awaiting_confirmation(resumed)
+        if resumed["status"] != "failed":
+            resumed["status"] = "in-progress"
     else:
-        resumed["status"] = "pending"
+        resumed["awaiting_confirmation"] = False
+        has_verified = any(entry["status"] == "verified" for entry in tickets.values())
+        resumed["status"] = "in-progress" if has_verified else "pending"
     _append_event(resumed, "workspace_resume", now)
     return resumed
 
@@ -357,6 +379,10 @@ def set_ticket_phase(
         raise StateError(f"unknown ticket: {ticket_id}")
     entry = state["tickets"][ticket_id]
     now = _now()
+    if state.get("awaiting_confirmation"):
+        state["awaiting_confirmation"] = False
+    if state["status"] == "completed":
+        state["status"] = "in-progress"
     entry["status"] = phase
     entry["updated_at"] = now
     if commit is not None:
@@ -427,10 +453,9 @@ def mark_awaiting_confirmation(state: dict[str, Any]) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
-    statuses = [entry.get("status") for entry in state["tickets"].values()]
-    if not statuses or any(status != "verified" for status in statuses):
+    if not _all_verified(state):
         raise StateError("all tickets must be verified before final confirmation")
-    was_awaiting = bool(state.get("awaiting_confirmation"))
+    was_awaiting = _awaiting_confirmation(state)
     state["status"] = "in-progress"
     state["awaiting_confirmation"] = True
     if not was_awaiting:
@@ -442,9 +467,7 @@ def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
-    if not state.get("awaiting_confirmation") and not all(
-        entry.get("status") == "verified" for entry in state["tickets"].values()
-    ):
+    if not _awaiting_confirmation(state):
         raise StateError("implementation report is not awaiting confirmation")
     state["status"] = "completed"
     state["awaiting_confirmation"] = False
@@ -527,8 +550,6 @@ def main(argv: list[str] | None = None) -> int:
             if state is None:
                 print("no implementation state", file=sys.stderr)
                 return 2
-            if not state.get("awaiting_confirmation"):
-                mark_awaiting_confirmation(state)
             confirm_report(state)
             state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))

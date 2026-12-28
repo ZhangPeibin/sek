@@ -145,8 +145,6 @@ def apply_final_verification(state: dict[str, Any], passed: bool) -> str:
 
 
 def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
-    if not state.get("awaiting_confirmation"):
-        raise StateError("report is not awaiting confirmation")
     return confirm_report_state(state)
 
 

@@ -138,6 +138,10 @@ def test_implementation_state_lifecycle_and_resume(tmp_path: Path) -> None:
     assert resumed["tickets"]["T002"]["status"] == "pending"
     assert resumed["tickets"]["T002"]["attempts"] == 0
     assert brief.read_bytes() == before
+    assert workflow.ready_tickets(
+        [{"id": "T001"}, {"id": "T002", "blocked_by": ["T001"]}],
+        workflow.phases_from_state(resumed),
+    ) == ["T002"]
 
 
 def test_implementation_state_malformed_is_not_overwritten(tmp_path: Path) -> None:
@@ -527,6 +531,93 @@ def _verified_state() -> dict:
         "tickets": {"T001": {"status": "verified", "attempts": 0, "commit": "abc"}},
         "events": [],
     }
+
+
+@pytest.mark.parametrize("command", ["resume", "confirm"])
+def test_failed_integration_never_completes_from_state_cli(
+    tmp_path: Path, command: str, capsys
+) -> None:
+    workspace = build_workspace(tmp_path)
+    approved = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+    state = implementation_state.new_state(["T001"])
+    workflow.apply_ticket_verification(state, "T001", True, commit="abc123")
+    workflow.apply_final_verification(state, False)
+    before = implementation_state.save_state(workspace, state)
+    path = implementation_state.state_path(workspace)
+    original = path.read_bytes()
+
+    result = implementation_state.main([str(workspace), command])
+    if command == "confirm":
+        assert result == 1
+        assert "not awaiting confirmation" in capsys.readouterr().err
+        assert path.read_bytes() == original
+    else:
+        assert result == 0
+        resumed = json.loads(path.read_text())
+        assert resumed["status"] == "failed"
+        assert resumed["awaiting_confirmation"] is False
+        assert resumed["tickets"] == before["tickets"]
+        assert resumed["started_at"] == before["started_at"]
+        assert resumed["events"][:-1] == before["events"]
+        assert resumed["events"][-1]["type"] == "workspace_resume"
+    assert {p: p.read_bytes() for p in approved} == approved
+
+
+@pytest.mark.parametrize("status", ["in-progress", "completed"])
+def test_verified_legacy_resume_requires_integration_evidence(status: str) -> None:
+    state = _verified_state()
+    state["status"] = status
+    del state["events"]
+    resumed = implementation_state.resume_state(state)
+    assert resumed["status"] == "in-progress"
+    assert resumed["tickets"] == state["tickets"]
+    assert "started_at" not in resumed
+    assert [event["type"] for event in resumed["events"]] == ["workspace_resume"]
+    with pytest.raises(implementation_state.StateError, match="not awaiting confirmation"):
+        implementation_state.confirm_report(resumed)
+
+
+@pytest.mark.parametrize("confirm", [workflow.confirm_report, implementation_state.confirm_report])
+@pytest.mark.parametrize("invalid", ["failed", "unfinished", "empty", "false-flag"])
+def test_confirmation_rejects_invalid_awaiting_state(confirm, invalid: str) -> None:
+    state = _verified_state()
+    state["awaiting_confirmation"] = True
+    if invalid == "failed":
+        state["status"] = "failed"
+    elif invalid == "unfinished":
+        state["tickets"]["T001"]["status"] = "pending"
+    elif invalid == "empty":
+        state["tickets"] = {}
+    else:
+        state["awaiting_confirmation"] = "false"
+    before = workflow.clone_state(state)
+    with pytest.raises(implementation_state.StateError, match="not awaiting confirmation"):
+        confirm(state)
+    assert state == before
+
+
+def test_ticket_changes_invalidate_pending_confirmation() -> None:
+    state = _verified_state()
+    workflow.apply_final_verification(state, True)
+    workflow.apply_ticket_verification(state, "T001", True, commit="def")
+    with pytest.raises(implementation_state.StateError, match="not awaiting confirmation"):
+        workflow.confirm_report(state)
+
+
+def test_resume_preserves_awaiting_and_confirmed_evidence(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    state = _verified_state()
+    workflow.apply_final_verification(state, True)
+    resumed = implementation_state.resume_state(state)
+    assert resumed["status"] == "in-progress"
+    assert resumed["awaiting_confirmation"] is True
+    implementation_state.save_state(workspace, resumed)
+    assert implementation_state.main([str(workspace), "confirm"]) == 0
+    confirmed, problems = implementation_state.load_state(workspace)
+    assert not problems
+    assert confirmed["status"] == "completed"
+    assert confirmed["events"][-1]["type"] == "report_confirmed"
+    assert implementation_state.resume_state(confirmed) == confirmed
 
 
 def test_confirmation_and_rejection_append_events_and_clear_flag(
