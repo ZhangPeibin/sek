@@ -434,6 +434,10 @@ def panel_lines(
 
 
 STAGE_GLYPHS = {
+    "verifying": ("◐", "blue"),
+    "blocked": ("!", "yellow"),
+    "failed": ("!", "red"),
+    "unknown": ("!", "yellow"),
     "approved": ("✓", "green"),
     "verified": ("✓", "green"),
     "done": ("✓", "green"),
@@ -1770,8 +1774,8 @@ def portfolio_lines(
 def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Span]]:
     ticket_id = sanitize(ticket.get("id") or "")
     title = sanitize(ticket.get("title") or "")
-    status = sanitize(ticket.get("status") or "")
-    glyph, glyph_style = stage_glyph(status)
+    phase = metrics.ticket_phase(ticket, workspace)
+    glyph, glyph_style = stage_glyph(phase)
     acceptance = ticket.get("acceptance") if isinstance(ticket.get("acceptance"), dict) else {}
     checked = acceptance.get("checked")
     total = acceptance.get("total")
@@ -1779,8 +1783,7 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
     indent = "    "
     prefix_width = display_width(indent) + 2 + display_width(ticket_id) + 2
     tail_spans: list[Span] = []
-    phase = ticket.get("implementation")
-    if isinstance(phase, str) and phase:
+    if metrics.uses_implementation(workspace):
         tail_spans.append(
             Span(f"impl: {sanitize(phase)}", implementation_style(phase))
         )
@@ -1802,7 +1805,7 @@ def _ticket_lines(ticket: dict, workspace: dict, max_width: int) -> list[list[Sp
             )
     if has_acceptance:
         if tail_spans:
-            tail_spans.append(Span("  "))
+            tail_spans.append(Span("  plan ", "muted"))
         tail_spans.extend(
             [
                 Span(f"{sanitize(checked)}/{sanitize(total)}", "muted"),
@@ -2377,6 +2380,7 @@ RUN_WIDE_MIN = 136
 RUN_MARKERS = {
     "in-progress": ("◐", "in-progress", "blue"),
     "verifying": ("◐", "verifying", "blue"),
+    "unknown": ("!", "unknown", "yellow"),
     "next": ("▶", "next", "accent"),
     "ready": ("○", "ready", "green"),
     "waiting": ("…", "waiting", "yellow"),
@@ -2384,6 +2388,7 @@ RUN_MARKERS = {
     "failed": ("✗", "failed", "red"),
     "blocked": ("!", "blocked", "yellow"),
     "verified": ("✓", "verified", "green"),
+    "done": ("✓", "done", "green"),
     "pending": ("○", "pending", "gray"),
 }
 

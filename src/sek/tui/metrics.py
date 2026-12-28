@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+from ..status import ticket_phase, uses_implementation
+
 STAGE_DONE = {"approved", "verified"}
 ACTIVE_TICKET_PHASES = ("in-progress", "verifying")
 STALE_THRESHOLD = timedelta(minutes=10)
@@ -16,22 +18,6 @@ RUN_LANES = (
     ("blocked", "Blocked"),
     ("verified", "Verified"),
 )
-
-
-def uses_implementation(workspace: dict) -> bool:
-    return isinstance(workspace, dict) and isinstance(
-        workspace.get("implementation"), dict
-    )
-
-
-def ticket_phase(ticket: dict, workspace: dict | None = None) -> str:
-    if workspace is not None and uses_implementation(workspace):
-        phase = ticket.get("implementation") if isinstance(ticket, dict) else None
-        if isinstance(phase, str) and phase:
-            return phase
-    if isinstance(ticket, dict):
-        return str(ticket.get("status") or "pending")
-    return "pending"
 
 
 def _tickets(workspace: dict) -> list[dict]:
@@ -569,10 +555,10 @@ def _planning_lane(phase: str, attempts: int) -> tuple[str, str]:
         return "verifying", "verifying"
     if phase == "failed":
         return "failed", "failed"
-    if phase == "blocked":
-        return "blocked", "blocked"
+    if phase in ("blocked", "unknown"):
+        return "blocked", phase
     if phase in ("verified", "done"):
-        return "verified", "verified"
+        return "verified", phase
     if attempts > 0:
         return "failed", "retry"
     return "ready", "pending"
@@ -678,7 +664,7 @@ def run_lanes(workspace: dict) -> list[tuple[str, str, list[dict]]]:
         card = cards[ticket_id]
         grouped[card["lane"]].append(card)
     return [
-        (lane, label, sorted(grouped[lane], key=lambda item: item["id"]))
+        (lane, "Done" if lane == "verified" and not implementation else label, grouped[lane])
         for lane, label in RUN_LANES
     ]
 

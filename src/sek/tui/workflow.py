@@ -213,7 +213,7 @@ def _ticket_phase_status(phase: str) -> str:
         return "verified"
     if phase in ("in-progress", "verifying"):
         return "in-progress"
-    if phase in ("failed", "blocked"):
+    if phase in ("failed", "blocked", "unknown"):
         return "needs-attention"
     return "pending"
 
@@ -367,29 +367,9 @@ def implement_rows(workspace: dict) -> list[ImplementRow]:
     rows: list[ImplementRow] = []
     for ticket in _ticket_order(workspace):
         ticket_id = str(ticket.get("id") or "")
-        phase = metrics.ticket_phase(ticket, workspace)
-        if not uses_implementation:
-            if phase == "done":
-                steps = (
-                    Step("Pending", "verified"),
-                    Step("Developing", "verified"),
-                    Step("Verifying", "verified"),
-                    Step("Verified", "verified"),
-                )
-            elif phase == "in-progress":
-                steps = (
-                    Step("Pending", "verified"),
-                    Step("Developing", "in-progress"),
-                    Step("Verifying", "pending"),
-                    Step("Verified", "pending"),
-                )
-            else:
-                steps = (
-                    Step("Pending", "pending"),
-                    Step("Developing", "pending"),
-                    Step("Verifying", "pending"),
-                    Step("Verified", "pending"),
-                )
+        phase = metrics.ticket_phase(ticket, workspace) if uses_implementation else "pending"
+        if phase == "unknown":
+            steps = (Step("Unknown", "needs-attention"),)
         elif phase == "in-progress":
             steps = (
                 Step("Pending", "verified"),
@@ -452,24 +432,16 @@ def implement_rows(workspace: dict) -> list[ImplementRow]:
 
 def verify_sections(workspace: dict) -> tuple[list[Step], list[Step]]:
     results: list[Step] = []
+    implementation = workspace.get("implementation")
+    has_implementation = metrics.uses_implementation(workspace)
     for ticket in _ticket_order(workspace):
         ticket_id = str(ticket.get("id") or "")
-        phase = metrics.ticket_phase(ticket, workspace)
+        phase = metrics.ticket_phase(ticket, workspace) if has_implementation else "pending"
+        label = metrics.IMPLEMENTATION_LABELS.get(phase, "Unknown")
         verified_by = _agent_text(ticket.get("verified_by"))
-        if phase in ("verified", "done", "completed"):
-            results.append(Step(f"{ticket_id} Verified", "verified", verified_by))
-        elif phase == "failed":
-            results.append(
-                Step(f"{ticket_id} Failed", "needs-attention", verified_by)
-            )
-        elif phase == "verifying":
-            results.append(
-                Step(f"{ticket_id} Verifying", "in-progress", verified_by)
-            )
-        else:
-            results.append(Step(f"{ticket_id} Pending", "pending", verified_by))
-    implementation = workspace.get("implementation")
-    has_implementation = isinstance(implementation, dict)
+        results.append(
+            Step(f"{ticket_id} {label}", _ticket_phase_status(phase), verified_by)
+        )
     counts = implementation_counts(workspace)
     total = sum(counts.values())
     completed = (

@@ -879,3 +879,78 @@ def test_tui_feature_flow_shows_awaiting_confirmation(
     )
     board = render.plain_text(render.run_lines(data, "login", width=120))
     assert "1/1 tickets verified" in board
+
+
+def test_ticket_progress_matches_across_status_outputs(cli: Runner, capsys) -> None:
+    workspace = build_workspace(cli.project)
+    phases = {
+        "T001": ("verified", "✓"),
+        "T002": ("in-progress", "◐"),
+        "T003": ("verifying", "◐"),
+        "T004": ("blocked", "!"),
+        "T005": ("failed", "!"),
+        "T006": ("pending", "○"),
+    }
+    for ticket_id in list(phases)[1:]:
+        _add_ticket(workspace, ticket_id)
+    _write_state(
+        workspace,
+        {
+            "schema": 1,
+            "status": "in-progress",
+            "tickets": {key: {"status": phase} for key, (phase, _) in phases.items()},
+        },
+    )
+    before = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+    source = workspace_status.workspace_status(workspace)
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    [item] = data["workspaces"]
+    assert item["tickets"] == source["tickets"]
+    assert [ticket["id"] for ticket in item["tickets"]] == list(phases)
+    assert item["execution"]["events"] == []
+    assert item["execution"]["started_at"] is None
+    assert cli.run("status") == 0
+    text = capsys.readouterr().out
+    detail = render.plain_text(render.detail_lines(data, "login", width=100))
+    for ticket in item["tickets"]:
+        ticket_id = ticket["id"]
+        phase, glyph = phases[ticket_id]
+        assert ticket["status"] == "pending"
+        assert ticket["acceptance"]["checked"] == 0
+        assert ticket["implementation"] == phase
+        assert "implementation_started_at" not in ticket
+        assert f"ticket {ticket_id} {ticket['title']} [{phase}] plan acceptance=0/" in text
+        row = next(line for line in detail.splitlines() if f"{glyph} {ticket_id} " in line)
+        assert f"impl: {phase}" in row and "plan 0/" in row
+    assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
+
+
+def test_unreadable_state_never_uses_checked_plan_as_progress(cli: Runner, capsys) -> None:
+    workspace = build_workspace(cli.project)
+    ticket = workspace / "tickets/T001-login.md"
+    ticket.write_text(ticket.read_text().replace("[ ]", "[x]"))
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    [planned] = data["workspaces"][0]["tickets"]
+    assert planned["status"] == "done" and "implementation" not in planned
+    assert cli.run("status") == 0
+    assert "Password login [done] acceptance=2/2" in capsys.readouterr().out
+    assert "✓ T001" in render.plain_text(render.detail_lines(data, "login"))
+    board = render.plain_text(render.run_lines(data, "login"))
+    assert "✓ done" in board and "Verified" not in board
+
+    _write_state(workspace, "{bad")
+    before = {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
+    assert cli.run("status", "--json") == 0
+    data = json.loads(capsys.readouterr().out)
+    [item] = data["workspaces"]
+    assert item["tickets"][0]["implementation"] == "unknown"
+    assert "execution" not in item and item["implementation"]["problems"]
+    assert cli.run("status") == 0
+    assert "Password login [unknown] plan acceptance=2/2" in capsys.readouterr().out
+    detail = render.plain_text(render.detail_lines(data, "login"))
+    assert "! T001" in detail and "impl: unknown" in detail
+    board = render.plain_text(render.run_lines(data, "login"))
+    assert "! unknown" in board and "✓ verified" not in board
+    assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before

@@ -352,6 +352,21 @@ def collect(project: Path) -> dict:
     }
 
 
+def uses_implementation(workspace: dict) -> bool:
+    return isinstance(workspace, dict) and isinstance(
+        workspace.get("implementation"), dict
+    )
+
+
+def ticket_phase(ticket: dict, workspace: dict | None = None) -> str:
+    if workspace is not None and uses_implementation(workspace):
+        phase = ticket.get("implementation") if isinstance(ticket, dict) else None
+        return phase if isinstance(phase, str) and phase else "unknown"
+    if isinstance(ticket, dict):
+        return str(ticket.get("status") or "pending")
+    return "pending"
+
+
 def _execution_line(execution: dict) -> str:
     def ids(key: str) -> str:
         values = [
@@ -428,6 +443,8 @@ def render_text(data: dict) -> str:
                 f" [spec {ready}] tickets: {ids}"
             )
         for ticket in item.get("tickets") or []:
+            phase = _sanitize(ticket_phase(ticket, item))
+            plan_label = "plan " if uses_implementation(item) else ""
             progress = ticket.get("acceptance") or {}
             progress_text = f"{progress.get('checked', 0)}/{progress.get('total', 0)}"
             extras: list[str] = []
@@ -440,6 +457,6 @@ def render_text(data: dict) -> str:
             extra_text = " " + " ".join(extras) if extras else ""
             lines.append(
                 f"    ticket {ticket.get('id', '')} {ticket.get('title', '')}"
-                f" [{ticket.get('status', '')}] acceptance={progress_text}{extra_text}"
+                f" [{phase}] {plan_label}acceptance={progress_text}{extra_text}"
             )
     return "\n".join(lines)
