@@ -19,6 +19,7 @@ class Result:
     stacks: list[str]
     rules: list[str]
     cleaned: list[str]
+    changes: tuple[tuple[str, Path], ...] = ()
 
 
 def _now() -> str:
@@ -127,7 +128,7 @@ class _Recovery:
         return failed
 
 
-def run(project: Path, stacks: list[str], team_only: bool) -> Result:
+def run(project: Path, stacks: list[str], team_only: bool, *, dry_run: bool = False) -> Result:
     place = config.paths()
     metadata = cache.require_install_cache(place)
     commit = metadata.get("commit")
@@ -168,44 +169,66 @@ def run(project: Path, stacks: list[str], team_only: bool) -> Result:
     agents_path = _checked_file(project, project / "AGENTS.md")
     agents_content = agents.plan(agents_path, ".sek/rules", selected)
 
+    hashes = {rule: fs.digest(source) for rule, source in sources.items()}
+    ordered_rules = sorted(hashes)
+    ordered_stacks = sorted(chosen)
+    imported_at = _now()
+    if old and all(
+        old.get(key) == value
+        for key, value in (
+            ("source", metadata.get("source")),
+            ("ref", metadata.get("ref")),
+            ("commit", commit),
+            ("stacks", ordered_stacks),
+            ("rules", ordered_rules),
+            ("hashes", hashes),
+        )
+    ):
+        imported_at = old.get("imported_at", imported_at)
+
+    record = {
+        "schema_version": manifest.SCHEMA_VERSION,
+        "source": fs.redact_url(metadata.get("source", "")),
+        "ref": metadata.get("ref", ""),
+        "commit": commit,
+        "imported_at": imported_at,
+        "stacks": ordered_stacks,
+        "rules_dir": ".sek/rules",
+        "rules": ordered_rules,
+        "hashes": hashes,
+    }
+
+    if dry_run:
+        changes = []
+        for rule in ordered_rules:
+            dest = rules_dir / rule
+            if not dest.exists():
+                changes.append(("Add", dest.relative_to(project)))
+            elif hashes[rule] != old_hashes.get(rule):
+                changes.append(("Update", dest.relative_to(project)))
+        for removal in removals:
+            if removal.path.exists():
+                changes.append(("Delete", removal.path.relative_to(project)))
+        for path, content in (
+            (manifest_path, manifest.render(record)),
+            (agents_path, agents_content),
+        ):
+            if not path.exists():
+                changes.append(("Add", path.relative_to(project)))
+            elif path.read_bytes() != content.encode("utf-8"):
+                changes.append(("Update", path.relative_to(project)))
+        return Result(commit, ordered_stacks, ordered_rules, cleaned, tuple(changes))
+
     sek = project / ".sek"
     stage = Path(tempfile.mkdtemp(dir=sek if sek.exists() else project, prefix=".stage-"))
     recovery = _Recovery(project, stage / "backups")
-    hashes: dict[str, str] = {}
     try:
         for rule, source in sources.items():
             target = stage / "files" / fs.safe_relative(rule)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-            hashes[rule] = fs.digest(target)
-
-        ordered_rules = sorted(hashes)
-        ordered_stacks = sorted(chosen)
-        imported_at = _now()
-        if old and all(
-            old.get(key) == value
-            for key, value in (
-                ("source", metadata.get("source")),
-                ("ref", metadata.get("ref")),
-                ("commit", commit),
-                ("stacks", ordered_stacks),
-                ("rules", ordered_rules),
-                ("hashes", hashes),
-            )
-        ):
-            imported_at = old.get("imported_at", imported_at)
-
-        record = {
-            "schema_version": manifest.SCHEMA_VERSION,
-            "source": fs.redact_url(metadata.get("source", "")),
-            "ref": metadata.get("ref", ""),
-            "commit": commit,
-            "imported_at": imported_at,
-            "stacks": ordered_stacks,
-            "rules_dir": ".sek/rules",
-            "rules": ordered_rules,
-            "hashes": hashes,
-        }
+            if fs.digest(target) != hashes[rule]:
+                raise SekError(1, f"rule changed during install: {rule}")
 
         recovery.backups.mkdir()
         for removal in removals:

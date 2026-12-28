@@ -66,8 +66,15 @@ def _rules_install(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    result = importer.run(Path.cwd(), stacks, args.team_only)
-    _print_rules(result, args.team_only)
+    result = importer.run(Path.cwd(), stacks, args.team_only, dry_run=args.dry_run)
+    if args.dry_run:
+        print("Dry run:")
+        for action, path in result.changes:
+            print(f"{action} {path}")
+        if not result.changes:
+            print("No changes.")
+    else:
+        _print_rules(result, args.team_only)
     return 0
 
 
@@ -215,6 +222,7 @@ def build() -> Parser:
     rules_install = rules_sub.add_parser("install", help="import rules into this project")
     rules_install.add_argument("--stack", help="comma-separated stacks to import")
     rules_install.add_argument("--team-only", action="store_true", help="import only team rules")
+    rules_install.add_argument("--dry-run", action="store_true", help="preview changes without writing")
     rules_install.set_defaults(handler=_rules_install)
     rules_list = rules_sub.add_parser("list", help="list cached rules")
     rules_list.add_argument("--stack", help="limit technology rules to a stack")

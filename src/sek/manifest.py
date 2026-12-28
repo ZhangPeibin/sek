@@ -64,5 +64,9 @@ def load(path: Path) -> dict | None:
     return data
 
 
+def render(data: dict) -> str:
+    return json.dumps(data, indent=2, sort_keys=True) + "\n"
+
+
 def write(path: Path, data: dict) -> None:
-    atomic_write(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+    atomic_write(path, render(data))

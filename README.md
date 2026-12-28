@@ -215,10 +215,17 @@ sek update
 ### Import rules
 
 ```sh
+sek rules install --dry-run           # preview changes without writing
 sek rules install                     # detect the stack
 sek rules install --stack go,rust     # choose stacks explicitly
 sek rules install --team-only         # team rules only, no stack rules
 ```
+
+Use `--dry-run` with any stack selection to list files that would be added,
+updated or deleted, including legacy imports, the manifest and the managed
+block in `AGENTS.md`. It leaves the project and cache unchanged and reports
+the same conflicts (exit 3) and missing or stale release cache (exit 2) as
+installation.
 
 `--stack` and `--team-only` are mutually exclusive. Without either flag,
 detection looks for these markers:

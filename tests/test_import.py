@@ -363,3 +363,74 @@ def test_blocked_recovery_reports_path_and_restores_other_files(
     assert "injected failure" in error
     assert "not restored" in error and str(blocked) in error
     assert _snapshot(cli.project) == {**before, blocked: b"new"}
+
+
+@pytest.mark.parametrize("options", [(), ("--stack", "rust"), ("--team-only",)])
+def test_dry_run_matches_upgrade_file_changes(pending_update: Runner, capsys, options) -> None:
+    cli = pending_update
+    (cli.project / "go.mod").touch()
+    before = _snapshot(cli.project)
+    home = _snapshot(cli.home)
+    capsys.readouterr()
+    assert cli.run("rules", "install", "--dry-run", *options) == 0
+    preview = capsys.readouterr().out.splitlines()
+    assert _snapshot(cli.project) == before
+    assert _snapshot(cli.home) == home
+
+    assert cli.run("rules", "install", *options) == 0
+    after = _snapshot(cli.project)
+    expected = []
+    for path in before.keys() | after.keys():
+        if before.get(path) == after.get(path):
+            continue
+        action = "Add" if path not in before else "Delete" if path not in after else "Update"
+        expected.append(f"{action} {path}")
+    assert preview[0] == "Dry run:"
+    assert sorted(preview[1:]) == sorted(expected)
+
+
+def test_dry_run_first_install_and_no_changes(cli: Runner, remote: Path, capsys) -> None:
+    prepare(cli, remote)
+    home = _snapshot(cli.home)
+    capsys.readouterr()
+    assert cli.run("rules", "install", "--dry-run") == 0
+    preview = capsys.readouterr().out.splitlines()
+    assert "Add AGENTS.md" in preview
+    assert "Add .sek/manifest.json" in preview
+    assert "Add .sek/rules/team/security.md" in preview
+    assert _snapshot(cli.project) == {}
+    assert _snapshot(cli.home) == home
+
+    assert cli.run("rules", "install") == 0
+    before = _snapshot(cli.project)
+    capsys.readouterr()
+    assert cli.run("rules", "install", "--dry-run") == 0
+    assert "No changes" in capsys.readouterr().out
+    assert _snapshot(cli.project) == before
+    assert _snapshot(cli.home) == home
+
+
+@pytest.mark.parametrize(("blocker", "code"), [("missing", 2), ("stale", 2), ("edited", 3)])
+def test_dry_run_reports_install_blockers(cli: Runner, remote: Path, capsys, blocker, code) -> None:
+    if blocker != "missing":
+        prepare(cli, remote)
+    if blocker == "stale":
+        from sek import __version__
+
+        (cli.home / ".sek/release").write_text(f"v{__version__}")
+    if blocker == "edited":
+        assert cli.run("rules", "install") == 0
+        (cli.project / ".sek/rules/team/git.md").write_bytes(b"local")
+
+    before = _snapshot(cli.project)
+    home = _snapshot(cli.home)
+    capsys.readouterr()
+    assert cli.run("rules", "install", "--dry-run") == code
+    error = capsys.readouterr().err
+    assert error
+    assert _snapshot(cli.project) == before
+    assert _snapshot(cli.home) == home
+    assert cli.run("rules", "install") == code
+    assert capsys.readouterr().err == error
+    assert _snapshot(cli.project) == before
+    assert _snapshot(cli.home) == home
