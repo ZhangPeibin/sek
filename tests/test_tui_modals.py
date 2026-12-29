@@ -389,7 +389,7 @@ def test_prompt_help_and_modal_box_render() -> None:
         "Actions",
         "Commands",
         "Tab / Shift-Tab",
-        "1-4",
+        "1-5",
         "g",
         "Enter",
         "PgUp/PgDn",

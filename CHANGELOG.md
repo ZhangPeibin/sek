@@ -17,6 +17,8 @@ Every release updates this file and gets a Git tag. The tag name matches the ver
 
 ## [Unreleased]
 
+- Add Codex observation, managed launches, verified role links, detached handoff and offline archive rehearsal.
+
 ### Added
 
 - `tools/release.sh`: one-command release flow that bumps `pyproject.toml`, `src/sek/__init__.py`, and `CHANGELOG.md`, runs tests, opens and merges a release PR, and pushes the `vX.Y.Z` tag; supports `--dry-run`, `--no-merge`, and `--skip-tests`.

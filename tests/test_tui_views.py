@@ -1192,7 +1192,7 @@ def test_area_tabs_and_footer_highlight_active_area() -> None:
     assert "Enter plan" in render.plain_text([render.footer_line("run")])
     assert "Enter plan" in render.plain_text([render.footer_line("timeline")])
     assert "g back" in render.plain_text([render.footer_line("flow")])
-    assert "1-4 view" in render.plain_text([render.footer_line("portfolio")])
+    assert "1-5 view" in render.plain_text([render.footer_line("portfolio")])
 
 
 def test_header_sidebar_and_active_view_layout() -> None:
@@ -1589,13 +1589,13 @@ def test_state_supports_areas_and_area_keys() -> None:
     assert state.action_for_key("2") == "area-run"
     assert state.action_for_key("3") == "area-plan"
     assert state.action_for_key("4") == "area-timeline"
-    assert state.action_for_key("5") is None
+    assert state.action_for_key("5") == "area-agents"
     assert state.action_for_key("tab") == "next-area"
     assert state.action_for_key("shift-tab") == "prev-area"
-    assert state.AREAS == ("portfolio", "run", "plan", "timeline")
+    assert state.AREAS == ("portfolio", "run", "plan", "timeline", "agents")
     assert app._map_key(ord("2")) == "area-run"
     assert app._map_key(ord("4")) == "area-timeline"
-    assert app._map_key(ord("5")) is None
+    assert app._map_key(ord("5")) == "area-agents"
     assert app._map_key(9) == "next-area"
     assert app._map_key(353) == "prev-area"
     assert app._map_key(ord("g")) == "toggle-flow"
@@ -1624,6 +1624,8 @@ def test_session_cycles_areas_and_resets_scroll(tmp_path: Path) -> None:
     assert session.active_area == "plan"
     session.cycle_area(1)
     assert session.active_area == "timeline"
+    session.cycle_area(1)
+    assert session.active_area == "agents"
     session.cycle_area(1)
     assert session.active_area == "portfolio"
 

@@ -1,0 +1,6 @@
+{"timestamp":"2026-01-01T00:00:01Z","type":"session_meta","payload":{"id":"shared","cwd":"/synthetic/project"}}
+{"timestamp":"2026-01-01T00:00:02Z","type":"turn_context","payload":{"model":"test-a"}}
+{"timestamp":"2026-01-01T00:00:03Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":12,"cached_input_tokens":2,"output_tokens":4},"last_token_usage":{"input_tokens":12,"output_tokens":4}}}}
+{"timestamp":"2026-01-01T00:00:04Z","type":"compacted"}
+{"timestamp":"2026-01-01T00:00:05Z","type":"turn_context","payload":{"model":"test-b"}}
+{"timestamp":"2026-01-01T00:00:06Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":32,"cached_input_tokens":5,"output_tokens":7},"last_token_usage":{"input_tokens":20,"output_tokens":3},"model_context_window":100}}}

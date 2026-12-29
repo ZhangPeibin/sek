@@ -781,12 +781,13 @@ def header_line(
     return left
 
 
-MAIN_AREAS = ("portfolio", "run", "plan", "timeline")
+MAIN_AREAS = ("portfolio", "run", "plan", "timeline", "agents")
 AREA_TITLES = {
     "portfolio": "Portfolio",
     "run": "Run",
     "plan": "Plan",
     "timeline": "Timeline",
+    "agents": "Agents",
     "flow": "Flow",
 }
 AREA_TOKENS = {
@@ -794,6 +795,7 @@ AREA_TOKENS = {
     "run": "area_board",
     "plan": "area_workspaces",
     "timeline": "area_timeline",
+    "agents": "area_board",
     "flow": "area_flow",
 }
 
@@ -850,11 +852,12 @@ def kpi_lines(
 
 
 FOOTER_HINTS = {
-    "portfolio": "Portfolio · j/k workspace · g flow · Tab/1-4 view · ? help · q quit",
-    "run": "Run · h/l lane · j/k card · Enter plan · g flow · Tab/1-4 · ? help · q quit",
-    "plan": "Plan · j/k workspace · g flow · Tab/1-4 view · ? help · q quit",
-    "timeline": "Timeline · j/k workspace · Enter plan · g flow · Tab/1-4 · ? help · q quit",
-    "flow": "Flow · j/k workspace · g back · Tab/1-4 · ? help · q quit",
+    "portfolio": "Portfolio · j/k workspace · g flow · Tab/1-5 view · ? help · q quit",
+    "run": "Run · h/l lane · j/k card · Enter plan · g flow · Tab/1-5 · ? help · q quit",
+    "plan": "Plan · j/k workspace · g flow · Tab/1-5 view · ? help · q quit",
+    "agents": "Agents · j/k select · Enter details · b link · r refresh · q quit",
+    "timeline": "Timeline · j/k workspace · Enter plan · g flow · Tab/1-5 · ? help · q quit",
+    "flow": "Flow · j/k workspace · g back · Tab/1-5 · ? help · q quit",
 }
 
 
@@ -2744,7 +2747,7 @@ HELP_SECTIONS = (
         "Areas",
         (
             ("Tab / Shift-Tab", "next / previous view"),
-            ("1-4", "show Portfolio, Run, Plan, Timeline"),
+            ("1-5", "show Portfolio, Run, Plan, Timeline, Agents"),
             ("Enter", "open Plan from Run or Timeline"),
             ("g", "toggle Flow view"),
         ),
@@ -2773,6 +2776,13 @@ HELP_SECTIONS = (
             (":dashboard", "switch to Dashboard"),
             (":portfolio", "switch to Portfolio"),
             (":run / :plan", "switch to Run or Plan"),
+            ("b", "follow verified link between Workflow and Agents"),
+            (":start", "start Codex after confirmation"),
+            (":resume / :handoff", "use selected Agent"),
+            (":stop RUN_ID", "request selected idle Agent exit"),
+            (":cancel / :retry", "append handoff task ID"),
+            (":continue / :delete", "append handoff task ID"),
+            (":agents", "show local sessions (5)"),
             (":timeline", "switch to Timeline"),
             (":theme <name>", "apply a theme by name"),
             (":theme / :themes", "open the theme selector"),
@@ -3235,6 +3245,12 @@ def dashboard_lines(
 
     statuses = workflow.stage_statuses(workspace)
     actors = workflow.stage_actors(workspace)
+    links = [link for link in data.get("links", ()) if link["workspace"] == slug]
+    if not links:
+        lines.append(clip_spans([Span("Session links: unlinked (role labels only)", "muted")], width))
+    for link in links:
+        label = "{ticket} {role} / {state} / {session}".format(**link)
+        lines.append(clip_spans([Span(sanitize(label), "accent")], width))
     inner_width = max(1, width - 4)
     for index, stage_id in enumerate(workflow.STAGES):
         status = statuses.get(stage_id, "pending")
@@ -3430,7 +3446,10 @@ def view_rows(main_rows: int, area: str = "portfolio") -> int:
 def area_tabs_line(active_area: str, width: int) -> list[Span]:
     width = max(1, int(width))
     spans: list[Span] = []
-    for index, area in enumerate(MAIN_AREAS, start=1):
+    areas = MAIN_AREAS
+    if active_area == "flow" and width < 74:
+        areas = MAIN_AREAS[:-1]
+    for index, area in enumerate(areas, start=1):
         if spans:
             spans.append(Span("   ", "divider"))
         label = f"{index} {AREA_TITLES[area]}"
@@ -3444,6 +3463,10 @@ def area_tabs_line(active_area: str, width: int) -> list[Span]:
         spans.extend(
             [Span("   ", "divider"), Span("▌ ", token), Span(AREA_TITLES["flow"], token)]
         )
+    if sum(display_width(span.text) for span in spans) > width:
+        spans = [span for span in spans if span.style != "divider"]
+        if sum(display_width(span.text) for span in spans) > width:
+            spans = [span for span in spans if span.style == AREA_TOKENS.get(active_area)]
     return clip_spans(spans, width)
 
 
@@ -3540,7 +3563,62 @@ def view_body_lines(
                 include_header=False,
             )
         )
+    elif area == "agents":
+        snapshot = payload.get("observations")
+        if payload.get("scanning"):
+            lines.append([Span("Scanning local sessions...", "muted")])
+        if snapshot is not None:
+            if snapshot.partial:
+                lines.append([Span("Incomplete scan · some sources unavailable", "muted")])
+            elif not snapshot.rows:
+                lines.append([Span("No local sessions found", "muted")])
+            rows = snapshot.rows
+            selected = payload.get("agent_id")
+            if selected:
+                start = next((i for i, row in enumerate(rows) if row.id == selected), 0)
+                rows = rows[start:start+1] if payload.get("agent_detail") else rows[start:] + rows[:start]
+            for item in rows:
+                context = "?"
+                if item.context is not None:
+                    context = f"{item.context:,} tokens"
+                    if item.window:
+                        percent = 100 * item.context // item.window
+                        risk = " critical" if percent >= 85 else " warning" if percent >= 70 else ""
+                        context = f"{percent}%{risk}"
+                state = "Stale" if item.stale else item.state
+                label = "> Codex CLI" if selected == item.id else "Codex CLI"
+                lines.append(clip_spans([
+                    Span(f"{label}  ", "area_board"),
+                    Span(f"{context}  {state}  ", "muted"),
+                    Span(sanitize(item.project or "?") + " / " + sanitize(item.model or "?")),
+                ], width))
+                for link in payload.get("links", ()):
+                    if link["session"] == item.id:
+                        label = "{workspace} / {ticket} / {role}".format(**link)
+                        lines.append(clip_spans([Span(sanitize(label), "accent")], width))
+                if selected and not payload.get("agent_detail"):
+                    lines.append(clip_spans([Span(sanitize(item.id), "muted")], width))
+                    continue
+                uncached, output, read, write = item.usage
+                summary = (
+                    f"Lifetime  In {uncached:,}  Out {output:,}  "
+                    f"Cache R {read:,} W {write:,}  Compactions {item.compactions}"
+                )
+                price = "N/A" if item.lifetime_usd is None else f"${item.lifetime_usd:.4f}"
+                lines.append(clip_spans([Span(summary + "  " + price, "muted")], width))
+                if item.run_usage is not None:
+                    inp, out, cached, created = item.run_usage
+                    price = "N/A" if item.run_usd is None else f"${item.run_usd:.4f}"
+                    current = f"Current run  In {inp:,}  Out {out:,}  Cache R {cached:,} W {created:,}  {price}"
+                    lines.append(clip_spans([Span(current, "muted")], width))
+                lines.append(clip_spans([Span(sanitize(item.id), "muted")], width))
+            for event in payload.get("recent", ()):
+                lines.append(clip_spans([Span(sanitize(event), "muted")], width))
+            if snapshot.rows:
+                lines.append(clip_spans([Span("Estimated using API rates", "muted")], width))
     elif area == "timeline":
+        for _, task, state in payload.get("handoffs", ()):
+            lines.append(clip_spans([Span("Handoff ", "accent"), Span(state + "  " + task)], width))
         lines.extend(
             timeline_lines(
                 payload,
@@ -3552,6 +3630,10 @@ def view_body_lines(
             )
         )
     elif area == "flow":
+        for link in payload.get("links", ()):
+            if link["workspace"] == selected_slug:
+                label = "{ticket} {role} / {state} / {session}".format(**link)
+                lines.append(clip_spans([Span(sanitize(label), "accent")], width))
         lines.extend(
             graph_lines(
                 payload,
@@ -3610,7 +3692,7 @@ def _pane_lines(
         return lines
     prefix: list[list[Span]] = [
         area_tabs_line(area, width),
-        workspace_context_line(_workspace(data, selected_slug), width),
+        [Span("Local sessions · all projects", "muted")] if area == "agents" else workspace_context_line(_workspace(data, selected_slug), width),
         clip_spans([], width),
     ]
     body = view_body_lines(

@@ -765,5 +765,11 @@ def test_workflow_shows_actors_for_every_stage() -> None:
     rendered = text(
         render.dashboard_lines(payload(ws), ws["slug"], width=120, now=NOW)
     )
+    assert "Session links: unlinked" in rendered
+    linked = dict(payload(ws), links=[{"workspace": ws["slug"], "ticket": "T01",
+                                       "role": "verifier", "state": "Idle", "session": "test-id"}])
+    for area in ("dashboard", "flow"):
+        view = text(render.view_body_lines(linked, ws["slug"], area=area, width=120, now=NOW))
+        assert "T01 verifier / Idle / test-id" in view
     assert "written by build / model-a · checked by verify / model-b" in rendered
     assert "written by unknown · checked by unknown" in rendered
