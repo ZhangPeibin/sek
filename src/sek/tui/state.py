@@ -9,17 +9,18 @@ from typing import Callable
 
 from .. import config, status
 from ..errors import SekError
-from . import metrics, theme
+from . import controls, metrics, theme
 
 LOGGER = logging.getLogger(__name__)
 
-AREAS = ("portfolio", "run", "plan", "timeline")
+AREAS = ("portfolio", "run", "plan", "timeline", "agents")
 DEFAULT_AREA = "dashboard"
 AREA_KEYS = {
     "1": "portfolio",
     "2": "run",
     "3": "plan",
     "4": "timeline",
+    "5": "agents",
 }
 AREA_COMMANDS = {
     "dashboard": "dashboard",
@@ -32,6 +33,7 @@ AREA_COMMANDS = {
     "workspace": "plan",
     "tracking": "plan",
     "timeline": "timeline",
+    "agents": "agents",
 }
 
 KEY_ACTIONS = {
@@ -147,6 +149,10 @@ class Session:
         self.board_column = 0
         self.board_row = 0
         self.quit_requested = False
+        self.control = None
+        self.agent_id = None
+        self.agent_detail = False
+        self.agent_ids = ()
         self.refresh()
 
     def visible_data(self) -> dict:
@@ -325,8 +331,40 @@ class Session:
                     0, min(len(rows) - 1, self.board_row + delta_row)
                 )
 
+    def observe_agents(self, snapshot):
+        self.agent_ids = tuple(row.id for row in snapshot.rows)
+        if self.agent_id not in self.agent_ids:
+            self.agent_id = next(iter(self.agent_ids), None)
+            self.agent_detail = False
+            if self.active_area == "agents":
+                self.scroll = 0
+
+    def follow_agent(self, links):
+        if self.active_area == "agents":
+            matches = [link for link in links if link["session"] == self.agent_id]
+            if len(matches) == 1 and matches[0]["workspace"] in workspace_slugs(self.visible_data(), self.now):
+                self.selected_slug = matches[0]["workspace"]
+                self.reset_board()
+                self.reset_ticket()
+                self.set_area("flow")
+                return
+        elif self.active_area in ("flow", "dashboard"):
+            matches = [link for link in links if link["workspace"] == self.selected_slug]
+            if matches:
+                ids = [link["session"] for link in matches]
+                self.agent_id = ids[0] if self.agent_id not in ids else ids[(ids.index(self.agent_id)+1) % len(ids)]
+                self.agent_detail = True
+                self.set_area("agents")
+                return
+        self.notice = "No verified session link"
+
     def move_vertical(self, delta: int) -> None:
-        if self.active_area == "run":
+        if self.active_area == "agents":
+            if self.agent_id in self.agent_ids:
+                current = self.agent_ids.index(self.agent_id)
+                self.agent_id = self.agent_ids[max(0, min(len(self.agent_ids)-1, current+delta))]
+                self.scroll = 0
+        elif self.active_area == "run":
             self.move_board(0, delta)
         elif self.active_area == "dashboard" and self.focus == "tickets":
             self.move_ticket(delta)
@@ -372,7 +410,9 @@ class Session:
         self.scroll = 0
 
     def open_selection(self) -> None:
-        # Flow is diagnostic only; Enter stays put there.
+        if self.active_area == "agents" and self.agent_id:
+            self.agent_detail = not self.agent_detail
+            self.scroll = 0
         if self.active_area in ("run", "timeline"):
             self.set_area("plan")
 
@@ -444,6 +484,7 @@ class Session:
         return True
 
     def cancel_modal(self) -> None:
+        self.control = None
         if self.mode == "theme-select" and self._theme_before_selector is not None:
             self.theme = self._theme_before_selector
         self._theme_before_selector = None
@@ -481,6 +522,12 @@ class Session:
         if not parts:
             return False
         command = parts[0].lower()
+        selected = self.agent_id if self.active_area == "agents" else None
+        request = controls.prepare(parts, selected)
+        if request:
+            self.control = request
+            self.mode = "confirm-control"
+            return True
         if command in ("q", "quit"):
             self.quit_requested = True
             return True

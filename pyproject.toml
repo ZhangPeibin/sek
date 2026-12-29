@@ -23,3 +23,6 @@ pythonpath = ["src", "tests"]
 testpaths = ["tests"]
 addopts = "-q"
 markers = ["integration: tests that use a real pseudo-terminal"]
+
+[tool.setuptools.package-data]
+"sek.runtime" = ["MUDI-LICENSE", "catalog.json"]

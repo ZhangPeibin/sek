@@ -1,0 +1,3 @@
+{
+  "rollout-shared.jsonl": {"provider":"codex","id":"shared","input":27,"output":7,"cache_read":5,"cache_write":0,"context":23,"compactions":1}
+}

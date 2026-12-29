@@ -284,6 +284,10 @@ def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
         assert "Timeline · j/k workspace".encode("utf-8") in timeline
         drain(master)
         os.write(master, b"\t")
+        agents = read_until(master, b"Agents ")
+        assert b"Agents " in agents
+        drain(master)
+        os.write(master, b"\t")
         portfolio = read_until(master, "Portfolio · j/k workspace".encode("utf-8"))
         assert "Portfolio · j/k workspace".encode("utf-8") in portfolio
         drain(master)

@@ -120,6 +120,11 @@ and tickets.
 |---|---|
 | `sek` | Open the terminal planning tracker in an interactive terminal; otherwise print planning status text. |
 | `sek dashboard` | Alias that opens the terminal planning tracker in an interactive terminal. |
+| `sek agents start --confirm` | Start one interactive Codex CLI in the current directory in a new private tmux server. |
+| `sek agents show RUN_ID` | Recheck a managed launch and print its current linkage evidence as JSON. |
+| `sek agents list [--json]` | Observe Codex CLI sessions across local projects on macOS. |
+| `sek runtime migrate rehearse <directory>` | Rehearse offline relocation into temporary storage. The copy is discarded after verification. |
+| `sek runtime migrate inspect <directory>` | Check a private offline Mudi v1 snapshot and report counts only. |
 | `sek status` | Show planning workspace status for the current project; `--json` prints the schema 1 document. |
 | `sek update` | Refresh `~/.sek/cache` from the configured repository. |
 | `sek setup` | Install skills, then import rules into the current project. |
@@ -131,6 +136,28 @@ and tickets.
 | `sek skills uninstall` | Remove the canonical copy, links, and state. |
 | `sek publish github` | Mirror specs and tickets as GitHub issues. |
 | `sek version` | Print the CLI version. |
+
+Starting a session requires tmux and Codex CLI. Each confirmed invocation
+starts a separate run. Use the returned attach command to enter it, then
+detach with Ctrl-B followed by D. Exit Codex inside the session to finish.
+Keep the run ID. If startup is uncertain, inspect it before retrying.
+A launched pane can remain unlinked until Codex holds a unique rollout
+with matching session metadata. Review indicates that the live identity
+could not be confirmed. Neither state authorizes a stop or a retry.
+
+Press **5** or enter **:agents** in the dashboard for local sessions.
+Use **j/k** to select, **Enter** for details, **b** to follow a verified link and **r** to refresh. While open, Agents scans every
+30 seconds. It reads only ~/.codex/sessions. The private
+metadata cache at ~/Library/Application Support/sek/runtime/index.db can
+be rebuilt from the source logs. During a dashboard session, an in-memory checkpoint lets the scanner
+validate the previous bytes and parse just the appended records. A changed
+prefix, partial last line or missing checkpoint triggers a full parse.
+Unknown indicates missing or conflicting process evidence. Stale rows come
+from a previous scan. Role labels alone do not link a workflow to a session.
+
+The inspection command requires an offline copy with directory mode 0700
+and state.db mode 0600. It checks handoff structure and ownership without displaying content. It does not import records,
+authorize control or certify a cutover. Keep the original data and Mudi installation.
 
 The core CLI and terminal tracker use only the Python standard library; there
 is no GUI toolkit dependency. `sek status` delegates stage and gate judgments
@@ -513,3 +540,73 @@ request:
   project.
 - Rules are instructions for agents. Human-facing explanation belongs in
   `docs/`, not in `rules/`.
+
+### Dashboard controls
+
+Use the command palette to request an operation. The confirmation shows the
+project and the exact target. Press uppercase **Y** to authorize or **Esc**
+to cancel. Enter alone does not authorize an operation.
+
+- `:start` starts Codex in the dashboard project.
+- On Agents, select a session and use `:resume`, `:handoff` or `:stop RUN_ID`.
+- Use a task ID from Timeline with `:cancel ID`, `:retry ID`, `:reconcile ID`,
+  `:continue ID` or `:delete ID`. Deletion is irreversible.
+
+### Codex continuity
+
+Use these commands from the project directory. Each confirmed start, resume
+or continuation launches an interactive Codex CLI in its own tmux server.
+Use the returned attach command to enter it. No prompt is sent on start.
+
+```sh
+sek agents start --workspace my-feature --ticket T01 --role implementer --confirm
+sek agents show RUN_ID
+sek agents stop RUN_ID --session SESSION_ID --confirm
+sek agents resume SESSION_ID --confirm
+sek handoff create SESSION_ID --confirm
+sek handoff list
+sek handoff show TASK_ID
+sek handoff cancel TASK_ID --confirm
+sek handoff reconcile TASK_ID --confirm
+sek handoff retry TASK_ID --confirm
+sek handoff continue TASK_ID --confirm
+sek handoff delete TASK_ID --confirm
+```
+
+Stop sends a single exit request only for a verified idle Codex process. Check the outcome separately.
+Writer and checker assignments require a workspace. Implementer and verifier
+assignments also need a ticket. Open Workflow with g or Agents with 5.
+Only confirmed live bindings appear. Planning records remain untouched.
+
+Add `--run RUN_ID` to handoff creation while a managed source is linked
+to carry its assignment into the successor. Verify the new session separately.
+Timeline (4) shows handoffs for the current project, newest first.
+
+Creating a handoff authorizes one detached Codex invocation. This may incur
+provider charges and expose source context to your configured model. The
+worker waits up to two hours for the source to close. Exit the original
+Codex normally. The worker uses a read-only sandbox and ephemeral execution,
+with a 30-minute generation limit. It validates the response before publishing
+a private handoff.md. Cancellation only affects this worker's generation.
+Retry creates a new task for failed or cancelled work. Interrupted work
+requires investigation. Continuation is single-use. Review uncertain launches
+manually. Delete permanently removes a resolved task and its unclaimed result.
+
+### Offline archive rehearsal
+
+Use separate private directories (0700) for a quiescent source snapshot and
+archive root. The archive is read-only history, independent of active sessions.
+Do not run on live stores. Unresolved runs, unknown argument layouts or
+unverifiable artifact paths require manual review. Keep the original installation.
+
+```sh
+sek runtime migrate inspect SOURCE
+sek runtime migrate rehearse SOURCE
+sek runtime migrate stage SOURCE ARCHIVE v1 --confirm
+sek runtime migrate verify ARCHIVE v1
+sek runtime migrate activate ARCHIVE v1 --confirm
+sek runtime migrate rollback ARCHIVE v1 --confirm
+```
+
+Activation changes only the archive pointer. Rollback requires the currently
+active ID. Neither operation restarts tasks or imports process authority.
