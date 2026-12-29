@@ -297,7 +297,7 @@ def test_metrics_ticket_counts_acceptance_and_run_lanes() -> None:
         ("ready", "Ready", ["T005"]),
         ("failed", "Failed / Retry", []),
         ("blocked", "Blocked", ["T002"]),
-        ("verified", "Verified", ["T001", "T003"]),
+        ("verified", "Done", ["T001", "T003"]),
     ]
 
 
@@ -519,7 +519,7 @@ def test_run_cards_show_timing_attempts_commit_and_legacy_omits_timing() -> None
         "Ready",
         "Failed / Retry",
         "Blocked",
-        "Verified",
+        "Done",
         "T001",
         "T002",
         "T003",
@@ -779,12 +779,12 @@ def test_run_empty_narrow_and_missing_workspace() -> None:
     verified_lines = render.run_lines(payload(all_verified), "verified", width=80)
     segments = lane_text_segments(
         verified_lines,
-        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"],
+        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Done"],
     )
     for label in ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked"):
         assert "(none)" in segments[label]
-    assert "T001" in segments["Verified"]
-    assert "T002" in segments["Verified"]
+    assert "T001" in segments["Done"]
+    assert "T002" in segments["Done"]
 
 
 def test_run_and_plan_narrow_tiny_and_empty_states_never_overflow() -> None:
@@ -1279,7 +1279,7 @@ def test_active_view_shows_only_selected_area() -> None:
     data = payload(workspace())
     area_markers = {
         "portfolio": ("Portfolio · 1 workspaces",),
-        "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"),
+        "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Done"),
         "plan": ("Stages", "Alpha feature"),
         "timeline": ("No execution events recorded.",),
         "flow": ("Level 0",),
@@ -1324,7 +1324,7 @@ def test_views_render_without_duplicate_workspace_headers() -> None:
         if area == "portfolio":
             assert "Portfolio" in body and "Alpha requirement" in body
         if area == "run":
-            assert "In Progress" in body and "Ready" in body and "Verified" in body
+            assert "In Progress" in body and "Ready" in body and "Done" in body
         if area == "plan":
             assert "Stages" in body and "Features" in body
         if area == "timeline":

@@ -9,18 +9,23 @@ Usage:
     python3 implementation_state.py <workspace> init
     python3 implementation_state.py <workspace> resume
     python3 implementation_state.py <workspace> set-phase T001 in-progress --agent build --model gpt-5
+    python3 implementation_state.py <workspace> presented <report_sha256>
+    python3 implementation_state.py <workspace> reject
     python3 implementation_state.py <workspace> confirm
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from report import REPORT_PATH, report_is_linked
 
 STATE_PATH = Path("metadata") / "implementation.json"
 SCHEMA = 1
@@ -163,6 +168,11 @@ def validate_state(state: object) -> list[str]:
         problems.append(f"unsupported implementation state schema: {state.get('schema')!r}")
     if state.get("status") not in OVERALL_STATUSES:
         problems.append(f"invalid implementation status: {state.get('status')!r}")
+    digest = state.get("report_sha256")
+    if digest is not None and (
+        not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+    ):
+        problems.append("invalid implementation report digest")
     started_at = state.get("started_at")
     if started_at is not None and not _valid_timestamp(started_at):
         problems.append(f"invalid implementation started_at: {started_at!r}")
@@ -282,6 +292,20 @@ def ensure_state(workspace: Path, ticket_ids: list[str] | None = None) -> tuple[
     return state, True
 
 
+def _all_verified(state: dict[str, Any]) -> bool:
+    tickets = state["tickets"]
+    return bool(tickets) and all(entry["status"] == "verified" for entry in tickets.values())
+
+
+def _awaiting_confirmation(state: dict[str, Any]) -> bool:
+    return (
+        state["status"] == "in-progress"
+        and state.get("awaiting_confirmation") is True
+        and bool(state.get("report_sha256"))
+        and _all_verified(state)
+    )
+
+
 def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
@@ -310,14 +334,27 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
                 now,
                 ticket=ticket_id,
             )
-    statuses = [entry.get("status") for entry in tickets.values()]
-    resumed["awaiting_confirmation"] = False
-    if statuses and all(status == "verified" for status in statuses):
-        resumed["status"] = "completed"
-    elif any(status == "verified" for status in statuses):
-        resumed["status"] = "in-progress"
+    if _all_verified(resumed):
+        events = resumed.get("events")
+        if events and events[-1]["type"] == "report_rejected":
+            return resumed
+        # Older resumes wrote completed even when no report was confirmed.
+        if (
+            resumed["status"] == "completed"
+            and not resumed.get("awaiting_confirmation")
+            and events
+            and events[-1]["type"] == "report_confirmed"
+        ):
+            return resumed
+        resumed["awaiting_confirmation"] = _awaiting_confirmation(resumed)
+        if resumed["status"] != "failed":
+            resumed["status"] = "in-progress"
     else:
-        resumed["status"] = "pending"
+        resumed["awaiting_confirmation"] = False
+        has_verified = any(entry["status"] == "verified" for entry in tickets.values())
+        resumed["status"] = "in-progress" if has_verified else "pending"
+    if not resumed["awaiting_confirmation"]:
+        resumed.pop("report_sha256", None)
     _append_event(resumed, "workspace_resume", now)
     return resumed
 
@@ -357,6 +394,11 @@ def set_ticket_phase(
         raise StateError(f"unknown ticket: {ticket_id}")
     entry = state["tickets"][ticket_id]
     now = _now()
+    state.pop("report_sha256", None)
+    if state.get("awaiting_confirmation"):
+        state["awaiting_confirmation"] = False
+    if state["status"] == "completed":
+        state["status"] = "in-progress"
     entry["status"] = phase
     entry["updated_at"] = now
     if commit is not None:
@@ -423,29 +465,47 @@ def set_ticket_phase(
     return state
 
 
-def mark_awaiting_confirmation(state: dict[str, Any]) -> dict[str, Any]:
+def _current_report(state: dict[str, Any], workspace: Path | None) -> bool:
+    if workspace is None or not state.get("report_sha256"):
+        return False
+    path = workspace / REPORT_PATH
+    return (
+        not report_is_linked(path)
+        and path.is_file()
+        and hashlib.sha256(path.read_bytes()).hexdigest() == state["report_sha256"]
+        and set(workspace_ticket_ids(workspace)) <= state["tickets"].keys()
+    )
+
+
+def mark_awaiting_confirmation(
+    state: dict[str, Any], workspace: Path, digest: str
+) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
-    statuses = [entry.get("status") for entry in state["tickets"].values()]
-    if not statuses or any(status != "verified" for status in statuses):
-        raise StateError("all tickets must be verified before final confirmation")
-    was_awaiting = bool(state.get("awaiting_confirmation"))
-    state["status"] = "in-progress"
-    state["awaiting_confirmation"] = True
-    if not was_awaiting:
+    if (
+        state["status"] != "in-progress"
+        or not _all_verified(state)
+        or state.get("report_sha256") != digest
+        or not _current_report(state, workspace)
+    ):
+        raise StateError("no matching successful integration report to present")
+    if not _awaiting_confirmation(state):
+        state["awaiting_confirmation"] = True
         _append_event(state, "awaiting_confirmation", _now())
     return state
 
 
-def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
+def confirm_report(
+    state: dict[str, Any], workspace: Path | None = None
+) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
-    if not state.get("awaiting_confirmation") and not all(
-        entry.get("status") == "verified" for entry in state["tickets"].values()
-    ):
+    if not _awaiting_confirmation(state):
         raise StateError("implementation report is not awaiting confirmation")
+    if not _current_report(state, workspace):
+        raise StateError("current implementation report missing or changed")
     state["status"] = "completed"
     state["awaiting_confirmation"] = False
     _append_event(state, "report_confirmed", _now())
@@ -456,9 +516,10 @@ def reject_report(state: dict[str, Any]) -> dict[str, Any]:
     problems = validate_state(state)
     if problems:
         raise StateError("; ".join(problems))
+    if not _awaiting_confirmation(state):
+        raise StateError("implementation report is not awaiting confirmation")
     state["awaiting_confirmation"] = False
-    if state.get("status") != "completed":
-        state["status"] = "in-progress"
+    state.pop("report_sha256", None)
     _append_event(state, "report_rejected", _now())
     return state
 
@@ -468,7 +529,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("workspace", type=Path)
     parser.add_argument(
         "command",
-        choices=("show", "init", "resume", "set-phase", "confirm"),
+        choices=("show", "init", "resume", "set-phase", "presented", "confirm", "reject"),
     )
     parser.add_argument("ticket", nargs="?")
     parser.add_argument("phase", nargs="?")
@@ -497,6 +558,10 @@ def main(argv: list[str] | None = None) -> int:
             if state is None:
                 state, _ = ensure_state(args.workspace)
             resumed = resume_state(state, workspace_ticket_ids(args.workspace))
+            if _awaiting_confirmation(resumed) and not _current_report(resumed, args.workspace):
+                resumed["awaiting_confirmation"] = False
+                resumed.pop("report_sha256", None)
+                print("current implementation report missing or changed", file=sys.stderr)
             resumed = save_state(args.workspace, resumed)
             print(json.dumps(resumed, indent=2, ensure_ascii=False))
             return 0
@@ -519,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
             state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))
             return 0
-        if args.command == "confirm":
+        if args.command in ("presented", "confirm", "reject"):
             state, problems = load_state(args.workspace)
             if problems:
                 print("; ".join(problems), file=sys.stderr)
@@ -527,9 +592,12 @@ def main(argv: list[str] | None = None) -> int:
             if state is None:
                 print("no implementation state", file=sys.stderr)
                 return 2
-            if not state.get("awaiting_confirmation"):
-                mark_awaiting_confirmation(state)
-            confirm_report(state)
+            if args.command == "presented":
+                mark_awaiting_confirmation(state, args.workspace, args.ticket)
+            elif args.command == "reject":
+                reject_report(state)
+            else:
+                confirm_report(state, args.workspace)
             state = save_state(args.workspace, state)
             print(json.dumps(state, indent=2, ensure_ascii=False))
             return 0

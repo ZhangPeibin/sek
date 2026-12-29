@@ -918,3 +918,46 @@ def test_verification_failure_rejects_commit_or_test_edit(tmp_path: Path) -> Non
     assert grade["required"] is False
     assert "no_ticket_commit" in _failed(grade)
     assert "protected_worktree_files_unchanged" in _failed(grade)
+
+
+def test_integration_retry_runs_full_suite_and_reviews_committed_diff(tmp_path: Path) -> None:
+    sys.path.insert(0, str(ROOT / "skills" / "make-it" / "scripts"))
+    import implementation_state
+    import workflow
+
+    case = "py-approved-ticket-implementation"
+    repo, _ = _workspace(tmp_path, case)
+    commit = _simulate_t001(repo)
+    target = repo / ".worktrees" / SLUG
+    workspace = repo / PLAN
+    state, problems = implementation_state.load_state(workspace)
+    assert not problems
+    state.update(status="failed", awaiting_confirmation=False)
+    implementation_state.save_state(workspace, state)
+    command = [str(workspace)]
+    assert implementation_state.main(command + ["resume"]) == 0
+    state, _ = implementation_state.load_state(workspace)
+    assert workflow.next_ticket([{"id": "T001"}], workflow.phases_from_state(state)) is None
+    product = target / "app/cart.py"
+    before = product.read_bytes()
+    suite = "python3 -m unittest discover -s tests -q"
+    subprocess.run(suite.split(), cwd=target, check=True)
+    diff = _git(target, "diff", "main...HEAD")
+    assert "-    if subtotal >= 100:" in diff and "-        return subtotal" in diff
+    assert workflow.apply_final_verification(
+        state, workspace=workspace, required_checks=[suite],
+        verification={"passed": [suite]}, review="passed",
+        changed_files=_git(target, "diff", "--name-only", "main...HEAD").splitlines(),
+    ) == "present-report"
+    shown = (workspace / "reports/implementation-report.md").read_text()
+    assert suite in shown and "aggregate diff review" in shown and commit in shown
+    assert implementation_state.main(command + ["presented", state["report_sha256"]]) == 0
+    assert _failed(_grade(case, repo, shown + " reports/implementation-report.md")) == []
+    assert implementation_state.main(command + ["resume"]) == 0
+    assert implementation_state.main(command + ["reject"]) == 0
+    assert implementation_state.main(command + ["resume"]) == 0
+    stopped, _ = implementation_state.load_state(workspace)
+    assert stopped["events"][-1]["type"] == "report_rejected"
+    assert implementation_state.main(command + ["confirm"]) == 1
+    assert _git(target, "rev-parse", "HEAD") == commit
+    assert product.read_bytes() == before and not _git(target, "status", "--porcelain")

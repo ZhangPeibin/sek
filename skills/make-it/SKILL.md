@@ -50,7 +50,7 @@ Implementation progress is stored separately in
 checkboxes, approvals, or their hashes. Use the helper scripts in
 `scripts/`:
 
-- `implementation_state.py`: show/init/resume/set-phase/confirm state
+- `implementation_state.py`: show/init/resume/set-phase/presented/confirm/reject state
 - `workflow.py`: ready-ticket scheduling, verifying, retry/stop transitions
 - `worktree.py`: policy-safe worktree setup and per-ticket commits
 - `report.py`: confirmation-ready implementation report
@@ -72,6 +72,27 @@ events, append pending-reset events plus the resume event, and continue
 remaining ready work without repeating verified tickets or their commits.
 Legacy state without timing or events stays readable and is never backfilled
 with invented history.
+
+After preflight run `python3 scripts/implementation_state.py <workspace> resume`
+for an existing run. Inspect the returned state before scheduling anything.
+If all planning tickets are verified, skip the entire ticket loop, including
+worktree creation and commits. Stop on confirmed completion or a final
+`report_rejected` event. If `awaiting_confirmation` is true, show the saved
+report again and wait for an explicit decision without rerunning checks.
+Otherwise, including on `failed`, go directly to final integration in the
+existing task worktree. Never repair product code during this retry.
+
+## Reading a ticket
+
+Both the implementer and the independent verifier must open the ticket’s
+declared Spec and confirm its Feature matches Parent Feature. Look up each
+Acceptance Criteria checkbox ID in that Spec’s Acceptance Criteria and use
+its outcome and demonstration with the ticket’s Testing Strategy. For legacy
+tickets, use Requirements for the IDs and retain the full acceptance text
+and checkbox progress. Stop and report the ticket, Spec and ID on missing
+or conflicting evidence. Never borrow the same ID from another Spec.
+Route approved artifact changes through plan-it’s
+`../plan-it/references/change-proposal.md` for an explicit user decision.
 
 ## Coordinator loop
 
@@ -120,18 +141,35 @@ issues. If a Git operation fails, stop and report it.
 
 ## Final verification, report, and confirmation
 
-After all processed tickets are verified, start a fresh final integration
-verifier/reviewer to run project-required full checks and review the aggregate
-scoped diff. If final verification fails, set overall status `failed`, preserve
-completed commits, and stop without claiming completion.
+When every planning ticket is verified, start one fresh final integration
+verifier/reviewer. Require independent execution of all project-required full
+checks and review of the aggregate scoped diff against the task base. Require
+the commands, results, and review findings. Do not reuse earlier evidence,
+modify files, start an implementer, retry automatically, or commit. If checks
+cannot run, record their names and reasons under `not_run`.
 
-Render the implementation report and write it under the planning workspace's
-`reports/implementation-report.md`. Include overall status, per-ticket phases,
-commits, changed files, verification outcomes as passed/failed/not run,
-blockers/conflicts, and known limitations. Present it to the user and wait for
-explicit confirmation; record `completed` only after the user confirms. If the
-report is rejected, stop automatic code changes and handle the requested
-revision separately.
+For both success and failure call `workflow.apply_final_verification` from
+`scripts/` with the current loaded state, `workspace` as a Path, `changed_files`
+from the aggregate diff, `blockers` including conflicts, and `limitations`.
+Derive `required_checks` from project instructions independently of the results.
+Supply `verification` as lists keyed by `passed`, `failed`, and `not_run`. Use
+exact command strings for passes and `command: reason` for other outcomes.
+Supply `review="passed"` only
+for a successful aggregate review, a description for findings, or `None` for
+missing review. The helper saves state and writes the current report to
+`reports/implementation-report.md` with ticket phases, commits, and passed/failed/not run outcomes.
+
+1. Read the newly written report and present it in full to the user. On
+   `failed`, explain the cause and stop. On generation, save, or display
+   failure, identify the failed step and stop without acknowledging display,
+   using an earlier report, or requesting confirmation.
+2. Only on `present-report` and after successful user-visible presentation,
+   run `python3 scripts/implementation_state.py <workspace> presented <report_sha256>`
+   with the digest returned in the updated state. Stop on error. Wait for an
+   explicit user decision on this exact report.
+3. Only on explicit acceptance run `python3 scripts/implementation_state.py <workspace> confirm`.
+   On rejection run the same command with `reject` instead of `confirm` and
+   stop automatic changes. Handle requested revisions separately.
 
 ## Reporting rules
 

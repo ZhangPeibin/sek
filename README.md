@@ -167,6 +167,24 @@ directory. The terminal tracker shows each feature's completion flow across
 spec readiness, ticket planning, implementation phase, commit, attempts, and
 confirmation state.
 
+In `sek status --json`, workspace `status` describes planning and ticket
+`status` describes plan checkboxes. With implementation records, read each
+ticket's `implementation` for its phase and the workspace's
+`implementation.verified` and `implementation.total` for progress. The text
+and dashboard summaries also show the following schema 1 fields.
+
+- `implementation.integration` is `pending`, `failed`, `passed` or `unknown`.
+  A failed workspace with every planned ticket verified raises integration
+  attention, even when `execution.failed` is empty.
+- `implementation.confirmation` is `unconfirmed`, `awaiting`, `confirmed` or
+  `unknown`. A current `awaiting_confirmation` flag records a passing check.
+  Completion requires a final `report_confirmed` event to display as confirmed.
+  Older resumes could write `completed` without that evidence, so both outcomes
+  remain `unknown` in that case.
+
+These fields are absent with older status scripts or unreadable state. Check
+`implementation.problems` for read errors.
+
 ### Install
 
 The install script installs `uv` when missing, removes an older package named

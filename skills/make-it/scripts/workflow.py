@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Pure coordinator rules and transition helpers for the implement workflow."""
+"""Coordinator rules and transition helpers for the implement workflow."""
 
 from __future__ import annotations
 
 import copy
+import hashlib
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
+
+import report
 
 from implementation_state import (
     StateError,
-    TICKET_PHASES,
     confirm_report as confirm_report_state,
-    mark_awaiting_confirmation,
     reject_report as reject_report_state,
+    save_state,
     set_ticket_phase,
     validate_state,
 )
@@ -130,24 +134,86 @@ def mark_ticket_blocked(
     return set_ticket_phase(state, ticket_id, "blocked", note=note)
 
 
-def apply_final_verification(state: dict[str, Any], passed: bool) -> str:
+def apply_final_verification(
+    state: dict[str, Any],
+    *,
+    workspace: Path,
+    required_checks: list[str],
+    verification: dict[str, list[str]],
+    review: str | None,
+    changed_files: list[str],
+    blockers: list[str] | None = None,
+    limitations: list[str] | None = None,
+) -> str:
+    """Save this run before the coordinator presents it to the user."""
+    problems = validate_state(state)
+    if problems:
+        raise StateError("; ".join(problems))
+    events = state.get("events") or []
+    if (
+        state["status"] not in ("failed", "in-progress")
+        or state.get("awaiting_confirmation")
+        or (events and events[-1]["type"] == "report_rejected")
+        or not state["tickets"]
+        or any(entry["status"] != "verified" for entry in state["tickets"].values())
+    ):
+        raise StateError("workspace is not ready for integration")
+
+    # Fail closed even if rendering or writing the new report is interrupted.
+    state.update(status="failed", awaiting_confirmation=False)
+    state.pop("report_sha256", None)
+    save_state(workspace, state)
+    outcomes = {"passed": [], "failed": [], "not_run": []}
+    for key, checks in verification.items():
+        if key not in outcomes or not isinstance(checks, list) or any(
+            not isinstance(check, str) or not check.strip() for check in checks
+        ):
+            raise StateError("invalid project check results")
+        outcomes[key].extend(checks)
+    if not required_checks:
+        outcomes["not_run"].append("project full checks: required commands unknown")
+    for command in required_checks:
+        if command in outcomes["passed"]:
+            continue
+        if not any(
+            item == command or item.startswith(f"{command}: ")
+            for item in outcomes["failed"] + outcomes["not_run"]
+        ):
+            outcomes["not_run"].append(f"{command}: no result supplied")
+    if review == "passed":
+        outcomes["passed"].append("aggregate diff review")
+    elif isinstance(review, str) and review.strip():
+        outcomes["failed"].append(f"aggregate diff review: {review}")
+    else:
+        outcomes["not_run"].append("aggregate diff review: no result supplied")
+
+    passed = not (outcomes["failed"] or outcomes["not_run"] or blockers)
+    summary = dict(
+        state, status="in-progress" if passed else "failed", awaiting_confirmation=passed
+    )
+    text = report.render_report(
+        workspace.name,
+        summary,
+        commits=[entry["commit"] for entry in state["tickets"].values() if entry.get("commit")],
+        changed_files=changed_files,
+        verification=outcomes,
+        blockers=blockers,
+        limitations=limitations,
+    )
+    text += f"\nRun: {uuid4()}\n"
+    report.write_report(workspace, text)
     if not passed:
-        state["status"] = "failed"
-        state["awaiting_confirmation"] = False
         return "failed"
-    try:
-        mark_awaiting_confirmation(state)
-    except StateError:
-        state["status"] = "failed"
-        state["awaiting_confirmation"] = False
-        return "failed"
-    return "awaiting-confirmation"
+    state["status"] = "in-progress"
+    state["report_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    save_state(workspace, state)
+    return "present-report"
 
 
-def confirm_report(state: dict[str, Any]) -> dict[str, Any]:
-    if not state.get("awaiting_confirmation"):
-        raise StateError("report is not awaiting confirmation")
-    return confirm_report_state(state)
+def confirm_report(
+    state: dict[str, Any], workspace: Path | None = None
+) -> dict[str, Any]:
+    return confirm_report_state(state, workspace)
 
 
 def reject_report(state: dict[str, Any]) -> dict[str, Any]:
@@ -156,11 +222,3 @@ def reject_report(state: dict[str, Any]) -> dict[str, Any]:
 
 def clone_state(state: dict[str, Any]) -> dict[str, Any]:
     return copy.deepcopy(state)
-
-
-def phases_after_resume(state: dict[str, Any]) -> dict[str, str]:
-    """Phases used for scheduling after resume resets retryable states."""
-    return {
-        ticket_id: ("verified" if entry.get("status") == "verified" else "pending")
-        for ticket_id, entry in state.get("tickets", {}).items()
-    }
