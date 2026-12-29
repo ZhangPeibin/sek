@@ -92,7 +92,7 @@ tickets, use Requirements for the IDs and retain the full acceptance text
 and checkbox progress. Stop and report the ticket, Spec and ID on missing
 or conflicting evidence. Never borrow the same ID from another Spec.
 Route approved artifact changes through plan-it’s
-`references/change-proposal.md` for an explicit user decision.
+`../plan-it/references/change-proposal.md` for an explicit user decision.
 
 ## Coordinator loop
 
