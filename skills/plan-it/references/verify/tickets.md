@@ -1,5 +1,7 @@
 # Tickets Gate
 
+Read each ID checkbox under Acceptance Criteria against that ticket’s declared Spec. For older tickets use Requirements for IDs and check the full acceptance text for contradictions. Match the parent Feature and read the outcome and demonstration from that Spec’s Acceptance Criteria. Report the ticket, Spec and invalid reference if lookup fails. Never substitute another Spec’s matching number or rewrite the ticket.
+
 ## Questions
 
 1. Every ticket names the right parent Feature and Spec.

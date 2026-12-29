@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 AC = re.compile(r"\bAC-\d+\b")
+AC_DEFINITION = re.compile(r"[-*]\s+(\*\*|`|)(AC-\d+)\1\s*[:：]\s*\S")
 FEATURE = re.compile(r"\bF\d{3}\b")
 TICKET = re.compile(r"\bT\d{3}\b")
 REQ = re.compile(r"\bREQ-\d+\b")
@@ -59,17 +60,20 @@ SPEC_SECTIONS = (
 )
 
 TICKET_SECTIONS = (
-    "What to Build",
-    "Why This Is a Separate Ticket",
     "Scope",
     "Out of Scope",
-    "Requirements",
     "Blocked by",
-    "Implementation Guidance",
     "Testing Strategy",
     "Acceptance Criteria",
+)
+LEGACY_TICKET_SECTIONS = (
+    "What to Build",
+    "Why This Is a Separate Ticket",
+    "Requirements",
+    "Implementation Guidance",
     "Completion Criteria",
 )
+AC_CHECKBOX = re.compile(r"[-*]\s+\[[ xX]\]\s+(AC-\d+)")
 
 STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
 
@@ -223,9 +227,16 @@ def spec_requirement(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _criterion_lines(text: str) -> list[tuple[str, str]]:
+    return [
+        (match.group(2), line)
+        for line in section(text, "Acceptance Criteria").splitlines()
+        if (match := AC_DEFINITION.match(line.strip()))
+    ]
+
+
 def spec_criteria(text: str) -> set[str]:
-    ids = AC.findall(section(text, "Acceptance Criteria"))
-    return set(ids)
+    return {ac for ac, _ in _criterion_lines(text)}
 
 
 def specs_by_feature(workspace: Path) -> dict[str, list[Path]]:
@@ -272,8 +283,29 @@ def ticket_type(text: str) -> str | None:
     return value.lower()
 
 
+def ticket_references(text: str) -> tuple[set[str], list[str]]:
+    if has_heading(text, "Requirements"):
+        return set(AC.findall(section(text, "Requirements"))), []
+
+    references: set[str] = set()
+    problems: list[str] = []
+    for line in section(text, "Acceptance Criteria").splitlines():
+        if not line.strip():
+            continue
+        match = AC_CHECKBOX.fullmatch(line.strip())
+        if not match:
+            ids = ", ".join(AC.findall(line)) or "missing ID"
+            problems.append(f"expected a single AC checkbox ({ids})")
+            continue
+        ac = match.group(1)
+        if ac in references:
+            problems.append(f"duplicate {ac}")
+        references.add(ac)
+    return references, problems
+
+
 def ticket_covers(text: str) -> set[str]:
-    return set(AC.findall(section(text, "Requirements")))
+    return ticket_references(text)[0]
 
 
 def ticket_blocked_by(text: str) -> set[str]:
@@ -447,16 +479,14 @@ def check_specs(workspace: Path) -> list[str]:
             if not has_heading(text, heading):
                 problems.append(f"{path.name}: missing section {heading}")
 
-        acceptance = section(text, "Acceptance Criteria")
-        criteria = AC.findall(acceptance)
+        criteria = _criterion_lines(text)
         if not criteria:
             problems.append(f"{path.name}: no acceptance criteria")
         seen: set[str] = set()
-        for ac in criteria:
+        for ac, line in criteria:
             if ac in seen:
                 problems.append(f"{path.name}: duplicate {ac}")
             seen.add(ac)
-            line = next((line for line in acceptance.splitlines() if ac in line), "")
             if "demonstrated by" not in line.lower():
                 problems.append(f"{path.name}: {ac} has no 'demonstrated by' surface")
 
@@ -492,7 +522,6 @@ def check_tickets(workspace: Path) -> list[str]:
     spec_files = specs(workspace)
     if not spec_files:
         problems.append("specs: no Spec files")
-        return problems
     ticket_files = tickets(workspace)
     if not ticket_files:
         problems.append("tickets: no ticket files")
@@ -548,15 +577,24 @@ def check_tickets(workspace: Path) -> list[str]:
         elif kind not in TICKET_TYPES:
             problems.append(f"{name}: unknown type {kind}")
 
-        for heading in TICKET_SECTIONS:
+        legacy = has_heading(text, "Requirements")
+        headings = TICKET_SECTIONS + LEGACY_TICKET_SECTIONS if legacy else TICKET_SECTIONS
+        for heading in headings:
             if not has_heading(text, heading):
                 problems.append(f"{name}: missing section {heading}")
+            elif not legacy and not section(text, heading).strip():
+                problems.append(f"{name}: {heading} is empty")
 
-        why = section(text, "Why This Is a Separate Ticket")
-        if not why.strip() or any(is_placeholder(line) for line in why.splitlines()):
-            problems.append(f"{name}: Why This Is a Separate Ticket is empty")
+        if legacy:
+            why = section(text, "Why This Is a Separate Ticket")
+            if not why.strip() or any(is_placeholder(line) for line in why.splitlines()):
+                problems.append(f"{name}: Why This Is a Separate Ticket is empty")
+            completion = section(text, "Completion Criteria")
+            if not bullets(completion) and "- [ ]" not in completion:
+                problems.append(f"{name}: Completion Criteria has no entry")
 
-        covers = ticket_covers(text)
+        covers, reference_problems = ticket_references(text)
+        problems.extend(f"{name}: {problem}" for problem in reference_problems)
         if not covers:
             problems.append(f"{name}: covers no acceptance criterion")
         if declared_spec in spec_ac_by_path:
@@ -578,9 +616,6 @@ def check_tickets(workspace: Path) -> list[str]:
         acceptance = section(text, "Acceptance Criteria")
         if not bullets(acceptance) and "- [ ]" not in acceptance:
             problems.append(f"{name}: Acceptance Criteria has no entry")
-        completion = section(text, "Completion Criteria")
-        if not bullets(completion) and "- [ ]" not in completion:
-            problems.append(f"{name}: Completion Criteria has no entry")
 
         for line in placeholder_lines(text):
             problems.append(f"{name}: unfilled placeholder {line}")

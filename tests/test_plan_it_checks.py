@@ -4,6 +4,8 @@ import hashlib
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/plan-it/scripts"))
 
@@ -209,6 +211,35 @@ Use the existing login handler.
 
 - [ ] Tests pass.
 - [ ] No unrelated changes.
+"""
+
+COMPACT_TICKET = """# T001: Password login
+
+**Parent Feature:** F001 Password login
+**Spec:** `specs/F001-login.md`
+**Type:** feature
+
+## Scope
+
+Email and password sign-in.
+
+## Out of Scope
+
+Password reset.
+
+## Blocked by
+
+- None
+
+## Testing Strategy
+
+- Submit valid credentials on the login screen and check the workspace opens.
+- Retry with a wrong password and check the user stays signed out.
+
+## Acceptance Criteria
+
+- [ ] AC-01
+- [x] AC-02
 """
 
 REPORT = """# Consistency Report
@@ -489,6 +520,74 @@ def test_spec_without_demonstrated_by(tmp_path: Path) -> None:
     )
     problems = check_stage(workspace, "specs")
     assert any("demonstrated by" in problem for problem in problems)
+
+
+@pytest.mark.parametrize("label", ["**AC-01**", "AC-01", "`AC-01`"])
+def test_legacy_ticket_accepts_spec_definition_with_cross_reference(
+    tmp_path: Path, label: str
+) -> None:
+    workspace = build_workspace(tmp_path)
+    spec = SPEC.replace("**AC-01**", label).replace(
+        "A wrong password", "Unlike AC-01, a wrong password"
+    )
+    write(workspace / "specs/F001-login.md", spec)
+    assert check_stage(workspace, "specs") == []
+    assert check_stage(workspace, "tickets") == []
+
+
+def test_compact_ticket_resolves_only_its_declared_spec(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET)
+    plan = PLAN.replace(
+        "A user can sign in |",
+        "A user can sign in |\n| F002 | Sessions | Expiry | Sign out |",
+    )
+    write(workspace / "code-plan.md", plan)
+    second = workspace / "specs/F002-session.md"
+    spec = SPEC.replace("F001", "F002").replace(
+        "A valid email and password opens the workspace.", "An expired session ends."
+    )
+    write(second, spec)
+    write(
+        workspace / "tickets/T002-session.md",
+        COMPACT_TICKET.replace("T001", "T002").replace("F001-login", "F002-session")
+        .replace("F001", "F002").replace("- None", "- T001"),
+    )
+    assert check_stage(workspace, "tickets") == []
+
+    without_first = "\n".join(
+        line for line in spec.splitlines() if not line.startswith("- **AC-01**:")
+    )
+    write(
+        second,
+        without_first.replace("A wrong password", "Unlike F001 AC-01, a wrong password"),
+    )
+    assert "T002-session.md: AC-01 is not in specs/F002-session.md" in check_stage(
+        workspace, "tickets"
+    )
+    second.unlink()
+    assert "T002-session.md: Spec specs/F002-session.md does not exist" in check_stage(
+        workspace, "tickets"
+    )
+
+
+@pytest.mark.parametrize("entry", ["- AC-01", "- [ ] AC-01 passes.", "- [ ] AC-01\n- [X] AC-01"])
+def test_compact_ticket_requires_unique_id_checkboxes(tmp_path: Path, entry: str) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET.replace("- [ ] AC-01", entry))
+    assert any(
+        "T001-login.md" in problem and "AC-01" in problem
+        for problem in check_stage(workspace, "tickets")
+    )
+
+
+def test_missing_only_spec_still_identifies_ticket(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET)
+    (workspace / "specs/F001-login.md").unlink()
+    assert "T001-login.md: Spec specs/F001-login.md does not exist" in check_stage(
+        workspace, "tickets"
+    )
 
 
 def test_ticket_with_unknown_criterion(tmp_path: Path) -> None:

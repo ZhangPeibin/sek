@@ -73,6 +73,18 @@ remaining ready work without repeating verified tickets or their commits.
 Legacy state without timing or events stays readable and is never backfilled
 with invented history.
 
+## Reading a ticket
+
+Both the implementer and the independent verifier must open the ticket’s
+declared Spec and confirm its Feature matches Parent Feature. Look up each
+Acceptance Criteria checkbox ID in that Spec’s Acceptance Criteria and use
+its outcome and demonstration with the ticket’s Testing Strategy. For legacy
+tickets, use Requirements for the IDs and retain the full acceptance text
+and checkbox progress. Stop and report the ticket, Spec and ID on missing
+or conflicting evidence. Never borrow the same ID from another Spec.
+Route approved artifact changes through plan-it’s
+`references/change-proposal.md` for an explicit user decision.
+
 ## Coordinator loop
 
 1. Compute ready tickets from `Blocked by` edges and verified state. Process

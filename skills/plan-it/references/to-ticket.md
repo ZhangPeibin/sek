@@ -16,10 +16,12 @@
 1. For each Spec, write its tickets from `assets/ticket.md`:
    - Add a prefactor ticket before behavior tickets when useful.
    - Draft vertical slices: demoable or verifiable alone, through every layer needed, sized to one fresh context.
-   - Give each ticket only the `Blocked by` edges that must complete first.
+   - In Scope, describe the behavior and identify the story it serves. Include any reason this slice must stand alone. Name the boundary in Out of Scope.
+   - Keep `None` for unblocked tickets. Otherwise replace it with one `- TNNN — <reason>` per prerequisite that must complete first.
+   - In Acceptance Criteria, write each covered ID once as `- [ ] AC-01`. Keep the wording and demonstration in the declared Spec. Put reasoned exclusions in Out of Scope, e.g. `- Excluded: AC-03 — <reason>`.
    - Every user story and `AC-NN` maps to a ticket or a reasoned exclusion.
    - Order work along the graph from the unblocked frontier.
-   - Propose each ticket's testing strategy from the agreed seams; ask before adding one.
+   - Give ticket-specific steps and expected observations at the agreed test seams. Ask before adding a seam.
 2. Run the producing-stage loop in `SKILL.md` for `references/verify/tickets.md`; start one verifier per Spec and its tickets.
 
 ### Wide refactor exception
@@ -29,6 +31,8 @@ A codebase-wide mechanical change cannot land green as one slice; use expand-con
 1. Expand: add the new form beside the old.
 2. Migrate call sites in batches sized by blast radius, each blocked by the expand.
 3. Contract: delete the old form once no caller remains, blocked by every migrate batch.
+
+When reading older tickets, take IDs from Requirements and keep their full checkboxes and progress intact. Resolve IDs only in the declared Spec’s Acceptance Criteria. For any edit to approved artifacts, including checkbox changes, follow `references/change-proposal.md` and obtain an explicit user decision first.
 
 ## Rules
 
