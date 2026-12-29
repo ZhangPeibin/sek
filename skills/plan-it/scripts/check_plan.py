@@ -20,12 +20,13 @@ import sys
 from pathlib import Path
 
 from planning_common import (
-    AC,
     REQ,
+    Coverage,
     check_stage,
     feature_rows,
     plan_sections,
     read,
+    spec_criteria,
     specs,
     tickets,
 )
@@ -35,16 +36,32 @@ STAGES = ("requirement", "code-plan", "specs", "tickets", "all")
 
 def counts(workspace: Path) -> str:
     brief, plan = plan_sections(workspace)
-    criteria = set()
-    for path in specs(workspace):
-        criteria |= set(AC.findall(read(path)))
+    spec_files = specs(workspace)
+    criteria = sum(len(spec_criteria(read(path))) for path in spec_files)
     return (
         f"requirements: {len(REQ.findall(brief))}  "
         f"features: {len(feature_rows(plan))}  "
-        f"specs: {len(specs(workspace))}  "
+        f"specs: {len(spec_files)}  "
         f"tickets: {len(tickets(workspace))}  "
-        f"criteria: {len(criteria)}"
+        f"criteria: {criteria}"
     )
+
+
+def print_coverage(summary: list[Coverage]) -> None:
+    for row in summary:
+        detail = f"{row.spec} {row.item} {row.status}"
+        if row.tickets:
+            detail += ": " + ", ".join(row.tickets)
+        if row.exclusions:
+            detail += ("  excluded: " if row.tickets else ": ") + ", ".join(row.exclusions)
+        print(detail)
+    for label, prefix in (("stories", "Story "), ("criteria", "AC-")):
+        states = [row.status for row in summary if row.item.startswith(prefix)]
+        print(
+            f"{label}: {len(states)}  covered: {states.count('covered')}  "
+            f"excluded: {states.count('excluded')}  missing: {states.count('missing')}  "
+            f"needs independent review: {states.count('needs independent review')}"
+        )
 
 
 def main() -> int:
@@ -65,8 +82,11 @@ def main() -> int:
         print(f"no specs or tickets under {args.workspace}", file=sys.stderr)
         return 2
 
-    problems = check_stage(args.workspace, args.stage)
+    summary: list[Coverage] = []
+    problems = check_stage(args.workspace, args.stage, summary)
     print(f"stage: {args.stage}  {counts(args.workspace)}")
+    if summary:
+        print_coverage(summary)
     if problems:
         print("\n".join(f"FAIL {problem}" for problem in problems))
         print(f"\n{len(problems)} problem(s). Fix them before the gate.")
