@@ -767,3 +767,16 @@ def test_workflow_shows_actors_for_every_stage() -> None:
     )
     assert "written by build / model-a · checked by verify / model-b" in rendered
     assert "written by unknown · checked by unknown" in rendered
+
+
+def test_checked_plan_does_not_prove_implementation_or_verification() -> None:
+    ws = workspace(implementation=None, tickets=[ticket("T001", status="done")])
+    assert workflow.ticket_nodes(ws)[0].status == "verified"
+    assert all(step.status == "pending" for step in workflow.implement_rows(ws)[0].steps)
+    assert workflow.verify_sections(ws)[0][0].label == "T001 Pending"
+
+    ws["implementation"] = {"status": "unknown", "problems": ["unreadable"]}
+    ws["tickets"][0]["implementation"] = "unknown"
+    assert workflow.ticket_nodes(ws)[0].status == "needs-attention"
+    assert workflow.implement_rows(ws)[0].steps[0].label == "Unknown"
+    assert workflow.verify_sections(ws)[0][0].label == "T001 Unknown"

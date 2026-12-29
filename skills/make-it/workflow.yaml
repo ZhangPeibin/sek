@@ -27,8 +27,8 @@ stages:
   - id: integrate
     name: Final integration verification
     reference: SKILL.md
-    description: Run a fresh final integration verifier/reviewer over aggregate diff and project gates; do not claim completion before confirmation.
+    description: Resume verified integration failures here without ticket changes or commits. Run a fresh final integration verifier/reviewer over aggregate diff and project gates.
   - id: report
     name: Report
     reference: SKILL.md
-    description: Write the implementation report and wait for explicit user confirmation before marking completed.
+    description: Save and display the current report on either outcome. Stop on failure or rejection. Only record presentation on success and await explicit confirmation, including on resume.
