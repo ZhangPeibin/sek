@@ -110,6 +110,10 @@ def has_heading(text: str, heading: str) -> bool:
     return bool(re.search(rf"^##\s+{re.escape(heading)}\s*$", text, re.M))
 
 
+def duplicate_acceptance_sections(text: str) -> bool:
+    return len(re.findall(r"^##[ \t]+Acceptance Criteria[ \t]*$", text, re.M)) > 1
+
+
 def bullets(text: str) -> list[str]:
     return [
         line.strip()
@@ -481,6 +485,8 @@ def check_specs(workspace: Path) -> list[str]:
         elif brief and req not in requirements(brief):
             problems.append(f"{path.name}: requirement {req} is not in the brief")
 
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{path.name}: duplicate Acceptance Criteria sections")
         for heading in SPEC_SECTIONS:
             if not has_heading(text, heading):
                 problems.append(f"{path.name}: missing section {heading}")
@@ -678,7 +684,9 @@ def check_tickets(workspace: Path, summary: list[Coverage] | None = None) -> lis
         problems.extend(f"{name}: {problem}" for problem in reference_problems)
         if not covers:
             problems.append(f"{name}: covers no acceptance criterion")
-        if declared_spec in owned:
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{name}: duplicate Acceptance Criteria sections")
+        elif declared_spec in owned:
             owned[declared_spec].append((path, text, covers))
 
         blocked = ticket_blocked_by(text)
@@ -704,6 +712,9 @@ def check_tickets(workspace: Path, summary: list[Coverage] | None = None) -> lis
         problems.append(f"tickets: ticket graph has a cycle at {found_cycle}")
 
     for spec_path, text in spec_text.items():
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{Path(spec_path).name}: duplicate Acceptance Criteria sections")
+            continue
         problems.extend(check_coverage(spec_path, text, owned[spec_path], summary))
 
     return problems
@@ -712,8 +723,11 @@ def check_tickets(workspace: Path, summary: list[Coverage] | None = None) -> lis
 def check_all(workspace: Path, summary: list[Coverage] | None = None) -> list[str]:
     problems = check_brief(workspace)
     problems.extend(check_plan(workspace))
-    problems.extend(check_specs(workspace))
-    problems.extend(check_tickets(workspace, summary))
+    spec_problems = check_specs(workspace)
+    problems.extend(spec_problems)
+    # Both stages check the referenced specs when run independently.
+    reported = set(spec_problems)
+    problems.extend(p for p in check_tickets(workspace, summary) if p not in reported)
 
     brief, plan = plan_sections(workspace)
     corpus = plan + "\n" + "\n".join(read(path) for path in specs(workspace))

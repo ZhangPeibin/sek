@@ -614,6 +614,28 @@ def test_legacy_ticket_accepts_spec_definition_with_cross_reference(
     assert check_stage(workspace, "tickets") == []
 
 
+@pytest.mark.parametrize("ticket", [COMPACT_TICKET, TICKET], ids=["compact", "legacy"])
+def test_duplicate_ticket_acceptance_sections_fail(tmp_path: Path, ticket: str) -> None:
+    workspace = build_workspace(tmp_path)
+    path = workspace / "tickets/T001-login.md"
+    write(path, ticket + "\n## Acceptance Criteria\n\n- [ ] AC-99\n")
+    for stage in ("tickets", "all"):
+        summary = []
+        problems = check_stage(workspace, stage, summary)
+        assert f"{path.name}: duplicate Acceptance Criteria sections" in problems
+        assert all("T001" not in row.tickets for row in summary)
+
+
+def test_duplicate_spec_acceptance_sections_fail(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET)
+    path = workspace / "specs/F001-login.md"
+    write(path, SPEC + "\n##  Acceptance Criteria  \n\n- **AC-99**: Another criterion.\n")
+    for stage in ("specs", "tickets", "all"):
+        problems = check_stage(workspace, stage)
+        assert problems.count(f"{path.name}: duplicate Acceptance Criteria sections") == 1
+
+
 def test_compact_ticket_resolves_only_its_declared_spec(tmp_path: Path) -> None:
     workspace = build_workspace(tmp_path)
     write(workspace / "tickets/T001-login.md", COMPACT_TICKET)
