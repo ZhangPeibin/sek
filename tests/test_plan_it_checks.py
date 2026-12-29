@@ -221,7 +221,7 @@ COMPACT_TICKET = """# T001: Password login
 
 ## Scope
 
-Email and password sign-in.
+Story 1 — Email and password sign-in.
 
 ## Out of Scope
 
@@ -472,6 +472,85 @@ def test_counts_criteria_per_spec_and_ignores_mentions_outside_acceptance(tmp_pa
     write(workspace / "specs/F002-session.md", second)
 
     assert check_plan.counts(workspace).endswith("criteria: 4")
+
+
+def test_full_check_lists_spec_local_coverage_and_reasons(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = build_workspace(tmp_path)
+    plan = PLAN.replace(
+        "A user can sign in |",
+        "A user can sign in |\n| F002 | Sessions | Expiry | Sign out |",
+    ).replace("## Split Rationale", "## Split Rationale\n\n- **F002**: Separate session.").replace(
+        "1. F001", "1. F001\n2. F002"
+    )
+    write(workspace / "code-plan.md", plan)
+    write(workspace / "specs/F002-session.md", SPEC.replace("F001", "F002").replace(
+        "## Functional Requirements", "2. As a user, I want an alert.\n\n## Functional Requirements"
+    ))
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET)
+    write(workspace / "tickets/T002-retry.md", COMPACT_TICKET.replace(
+        "T001", "T002"
+    ).replace("- None", "- T001").replace("Story 1", "故事 1"))
+    second = COMPACT_TICKET.replace("F001-login", "F002-session").replace(
+        "F001", "F002"
+    ).replace("T001", "T003").replace("- [x] AC-02", "").replace(
+        "Password reset.", "- Excluded: Story 2 — Alerts deferred\n- Excluded: AC-02 — Separate flow"
+    )
+    write(workspace / "tickets/T003-session.md", second)
+    monkeypatch.setattr(sys, "argv", ["check_plan.py", "--stage", "all", str(workspace)])
+    assert check_plan.main() == 0
+    output = capsys.readouterr().out
+    assert "specs/F001-login.md Story 1 covered: T001, T002" in output
+    assert "specs/F001-login.md AC-01 covered: T001, T002" in output
+    assert "specs/F002-session.md AC-01 covered: T003" in output
+    assert "specs/F002-session.md Story 2 excluded: T003 — Alerts deferred" in output
+    assert "specs/F002-session.md AC-02 excluded: T003 — Separate flow" in output
+    assert "stories: 3  covered: 2  excluded: 1  missing: 0" in output
+    assert "criteria: 4  covered: 3  excluded: 1  missing: 0" in output
+
+
+@pytest.mark.parametrize(("old", "new", "finding"), [
+    ("Story 1", "Story 9", "T001-login.md: Story 9 is not in specs/F001-login.md"),
+    ("AC-01", "AC-99", "T001-login.md: AC-99 is not in specs/F001-login.md"),
+    ("Story 1", "Compare with Story 1", "Story 1 in specs/F001-login.md is not covered"),
+    ("Story 1", "Sign in", "Story 1 in specs/F001-login.md is not covered"),
+    ("- [x] AC-02", "", "AC-02 in specs/F001-login.md is not covered"),
+    ("Password reset.", "Excluded: Story 1 —", "T001-login.md: Story 1 exclusion has no reason"),
+    ("Password reset.", "Excluded: AC-02", "T001-login.md: AC-02 exclusion has no reason"),
+    ("Password reset.", "Excluded: AC-99 — Later", "T001-login.md: AC-99 is not in specs/F001-login.md"),
+    ("- None", "- None\n- T999", "T001-login.md: blocked by T999"),
+    ("- None", "- T999", "T001-login.md: blocked by T999"),
+    ("- None", "- T002", "T001 -> T002 -> T001"),
+])
+def test_full_check_locates_findings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    old: str, new: str, finding: str,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "tickets/T001-login.md", COMPACT_TICKET.replace(old, new))
+    if new == "- T002":
+        write(workspace / "tickets/T002-retry.md", COMPACT_TICKET.replace(
+            "T001", "T002"
+        ).replace("- None", "- T001"))
+    monkeypatch.setattr(sys, "argv", ["check_plan.py", str(workspace)])
+    assert check_plan.main() == 1
+    assert finding in capsys.readouterr().out
+
+
+def test_full_check_leaves_legacy_story_review_and_approvals_intact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = build_workspace(tmp_path)
+    records = {p: sha(p) for p in (workspace / "metadata").rglob("*") if p.is_file()}
+    monkeypatch.setattr(sys, "argv", ["check_plan.py", str(workspace)])
+    assert check_plan.main() == 0
+    output = capsys.readouterr().out
+    assert "specs/F001-login.md Story 1 needs independent review" in output
+    assert "Story 1 covered" not in output
+    assert records == {p: sha(p) for p in (workspace / "metadata").rglob("*") if p.is_file()}
+    assert check_verifications(workspace) == []
+    assert check_state.check(workspace) == []
 
 
 def test_clean_workspace_passes_every_gate(tmp_path: Path) -> None:

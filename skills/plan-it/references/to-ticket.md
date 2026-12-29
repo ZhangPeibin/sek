@@ -16,9 +16,9 @@
 1. For each Spec, write its tickets from `assets/ticket.md`:
    - Add a prefactor ticket before behavior tickets when useful.
    - Draft vertical slices: demoable or verifiable alone, through every layer needed, sized to one fresh context.
-   - In Scope, describe the behavior and identify the story it serves. Include any reason this slice must stand alone. Name the boundary in Out of Scope.
+   - In Scope, start each story mapping with its number from the declared Spec’s User Stories, e.g. `Story 1 — <behavior>`. Repeat for each story served. Include any reason this slice must stand alone. Name the boundary in Out of Scope.
    - Keep `None` for unblocked tickets. Otherwise replace it with one `- TNNN — <reason>` per prerequisite that must complete first.
-   - In Acceptance Criteria, write each covered ID once as `- [ ] AC-01`. Keep the wording and demonstration in the declared Spec. Put reasoned exclusions in Out of Scope, e.g. `- Excluded: AC-03 — <reason>`.
+   - In Acceptance Criteria, write each covered ID once as `- [ ] AC-01`. Keep the wording and demonstration in the declared Spec. Put reasoned exclusions in Out of Scope, one per line, e.g. `- Excluded: AC-03 — <reason>` or `- Excluded: Story 2 — <reason>`.
    - Every user story and `AC-NN` maps to a ticket or a reasoned exclusion.
    - Order work along the graph from the unblocked frontier.
    - Give ticket-specific steps and expected observations at the agreed test seams. Ask before adding a seam.

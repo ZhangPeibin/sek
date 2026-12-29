@@ -6,7 +6,7 @@
 
 ## Scope
 
-<Describe the observable behavior and the work needed to deliver this slice.>
+Story <number> — <Describe the observable behavior and the work needed to deliver this slice.>
 
 ## Out of Scope
 

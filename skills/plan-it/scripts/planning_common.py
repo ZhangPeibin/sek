@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 AC = re.compile(r"\bAC-\d+\b")
@@ -21,7 +22,14 @@ FEATURE = re.compile(r"\bF\d{3}\b")
 TICKET = re.compile(r"\bT\d{3}\b")
 REQ = re.compile(r"\bREQ-\d+\b")
 EDGE = re.compile(r"\b(F\d{3})\b\s*(?:──>|-->|->|→|=>)\s*\b(F\d{3})\b")
-EXCLUDED = re.compile(r"\b(?:excluded?|not covered)\b[:\s]+(AC-\d+)", re.I)
+STORY_REFERENCE = re.compile(
+    r"^\s*(?:[-*]\s+)?(?:S\d+[,，]\s*)?(?:(?:User )?Stor(?:y|ies)\s+|(?:用户)?故事\s*)"
+    r"(\d+(?:\s*[,、，]\s*\d+)*)(?![0-9a-z])", re.I | re.M
+)
+EXCLUDED = re.compile(
+    r"(?:[-*]\s+)?(?:excluded?|not covered)[:：\s]+"
+    r"(?:(AC-\d+)|(?:Story\s+|(?:用户)?故事\s*)(\d+))(?=$|[\s—–:：-])(.*)", re.I
+)
 FILE_LINE = re.compile(r"\b[\w.-]+/[\w./-]+:\d+\b")
 
 TICKET_TYPES = {
@@ -185,20 +193,20 @@ def feature_order(plan: str) -> list[str]:
 
 
 def cycle(edges: dict[str, set[str]]) -> str | None:
-    visiting: set[str] = set()
+    visiting: dict[str, int] = {}
     done: set[str] = set()
 
     def visit(node: str) -> str | None:
         if node in visiting:
-            return node
+            return " -> ".join(list(visiting)[visiting[node]:] + [node])
         if node in done:
             return None
-        visiting.add(node)
-        for child in edges.get(node, set()):
+        visiting[node] = len(visiting)
+        for child in sorted(edges.get(node, set())):
             found = visit(child)
             if found:
                 return found
-        visiting.remove(node)
+        del visiting[node]
         done.add(node)
         return None
 
@@ -310,8 +318,6 @@ def ticket_covers(text: str) -> set[str]:
 
 def ticket_blocked_by(text: str) -> set[str]:
     body = section(text, "Blocked by")
-    if "none" in body.lower():
-        return set()
     return set(TICKET.findall(body))
 
 
@@ -513,7 +519,88 @@ def check_specs(workspace: Path) -> list[str]:
     return problems
 
 
-def check_tickets(workspace: Path) -> list[str]:
+@dataclass
+class Coverage:
+    spec: str
+    item: str
+    tickets: list[str] = field(default_factory=list)
+    exclusions: list[str] = field(default_factory=list)
+    legacy_review: bool = False
+
+    @property
+    def status(self) -> str:
+        if self.tickets:
+            return "covered"
+        if self.exclusions:
+            return "excluded"
+        return "needs independent review" if self.legacy_review else "missing"
+
+
+def ticket_stories(text: str) -> set[str]:
+    body = section(text, "Scope")
+    if has_heading(text, "Requirements"):
+        body += "\n" + section(text, "What to Build")
+    return {
+        f"Story {number}"
+        for group in STORY_REFERENCE.findall(body)
+        for number in re.findall(r"\d+", group)
+    }
+
+
+def check_coverage(
+    spec: str,
+    text: str,
+    owned: list[tuple[Path, str, set[str]]],
+    summary: list[Coverage],
+) -> list[str]:
+    problems: list[str] = []
+    if not owned:
+        problems.append(f"tickets: {spec} has no ticket")
+    stories = re.findall(r"^\s*(\d+)\.\s+\S", section(text, "User Stories"), re.M)
+    items = {f"Story {n}": Coverage(spec, f"Story {n}") for n in stories}
+    if len(items) != len(stories):
+        problems.append(f"{spec}: duplicate User Story number")
+    items.update({ac: Coverage(spec, ac) for ac in sorted(spec_criteria(text))})
+
+    # Older tickets could describe the story in prose without recording its number.
+    implicit = bool(owned)
+    for path, ticket, criteria in owned:
+        tid = ticket_id(path) or path.name
+        refs = ticket_stories(ticket)
+        if refs or not has_heading(ticket, "Requirements"):
+            implicit = False
+        for item in sorted(criteria | refs):
+            if item not in items:
+                problems.append(f"{path.name}: {item} is not in {spec}")
+            else:
+                items[item].tickets.append(tid)
+        for line in section(ticket, "Out of Scope").splitlines():
+            match = EXCLUDED.fullmatch(line.strip())
+            if not match:
+                continue
+            ac, number, reason = match.groups()
+            item = ac.upper() if ac else f"Story {number}"
+            if number:
+                implicit = False
+            reason = reason.lstrip(" \t—–-:：").rstrip()
+            if item not in items:
+                problems.append(f"{path.name}: {item} is not in {spec}")
+            elif not reason or is_placeholder(reason):
+                problems.append(f"{path.name}: {item} exclusion has no reason")
+            else:
+                items[item].exclusions.append(f"{tid} — {reason}")
+
+    for item, row in items.items():
+        row.legacy_review = implicit and item.startswith("Story ")
+        if row.status == "missing":
+            problems.append(f"tickets: {item} in {spec} is not covered and has no exclusion")
+        summary.append(row)
+    return problems
+
+
+def check_tickets(workspace: Path, summary: list[Coverage] | None = None) -> list[str]:
+    if summary is None:
+        summary = []
     problems: list[str] = []
     _, plan = plan_sections(workspace)
     if not (workspace / "code-plan.md").is_file():
@@ -525,17 +612,11 @@ def check_tickets(workspace: Path) -> list[str]:
     ticket_files = tickets(workspace)
     if not ticket_files:
         problems.append("tickets: no ticket files")
-        return problems
 
     spec_text: dict[str, str] = {
         path.relative_to(workspace).as_posix(): read(path) for path in spec_files
     }
-    spec_feature_by_path: dict[str, str] = {}
-    spec_ac_by_path: dict[str, set[str]] = {}
-    for path, text in spec_text.items():
-        feature = spec_feature(text) or ""
-        spec_feature_by_path[path] = feature
-        spec_ac_by_path[path] = spec_criteria(text)
+    owned: dict[str, list[tuple[Path, str, set[str]]]] = {p: [] for p in spec_text}
 
     ids = {ticket_id(path) for path in ticket_files}
     if None in ids:
@@ -565,7 +646,7 @@ def check_tickets(workspace: Path) -> list[str]:
         elif declared_spec not in spec_text:
             problems.append(f"{name}: Spec {declared_spec} does not exist")
         else:
-            expected_feature = spec_feature_by_path.get(declared_spec, "")
+            expected_feature = spec_feature(spec_text[declared_spec])
             if parent and expected_feature and parent != expected_feature:
                 problems.append(
                     f"{name}: parent {parent} does not match Spec {declared_spec} ({expected_feature})"
@@ -597,10 +678,8 @@ def check_tickets(workspace: Path) -> list[str]:
         problems.extend(f"{name}: {problem}" for problem in reference_problems)
         if not covers:
             problems.append(f"{name}: covers no acceptance criterion")
-        if declared_spec in spec_ac_by_path:
-            unknown = covers - spec_ac_by_path[declared_spec]
-            for ac in sorted(unknown):
-                problems.append(f"{name}: {ac} is not in {declared_spec}")
+        if declared_spec in owned:
+            owned[declared_spec].append((path, text, covers))
 
         blocked = ticket_blocked_by(text)
         if tid:
@@ -624,30 +703,17 @@ def check_tickets(workspace: Path) -> list[str]:
     if found_cycle:
         problems.append(f"tickets: ticket graph has a cycle at {found_cycle}")
 
-    for spec_path, acs in spec_ac_by_path.items():
-        owned = [
-            path for path in ticket_files
-            if ticket_spec(read(path)) == spec_path
-        ]
-        if not owned:
-            problems.append(f"tickets: {spec_path} has no ticket")
-            continue
-        covered: set[str] = set()
-        for path in owned:
-            text = read(path)
-            covered |= ticket_covers(text)
-            covered |= set(EXCLUDED.findall(text))
-        for ac in sorted(acs - covered):
-            problems.append(f"tickets: {ac} in {spec_path} is not covered and has no exclusion")
+    for spec_path, text in spec_text.items():
+        problems.extend(check_coverage(spec_path, text, owned[spec_path], summary))
 
     return problems
 
 
-def check_all(workspace: Path) -> list[str]:
+def check_all(workspace: Path, summary: list[Coverage] | None = None) -> list[str]:
     problems = check_brief(workspace)
     problems.extend(check_plan(workspace))
     problems.extend(check_specs(workspace))
-    problems.extend(check_tickets(workspace))
+    problems.extend(check_tickets(workspace, summary))
 
     brief, plan = plan_sections(workspace)
     corpus = plan + "\n" + "\n".join(read(path) for path in specs(workspace))
@@ -656,7 +722,7 @@ def check_all(workspace: Path) -> list[str]:
     return problems
 
 
-def check_stage(workspace: Path, stage: str) -> list[str]:
+def check_stage(workspace: Path, stage: str, summary: list[Coverage] | None = None) -> list[str]:
     if stage == "requirement":
         return check_brief(workspace)
     if stage == "code-plan":
@@ -664,8 +730,8 @@ def check_stage(workspace: Path, stage: str) -> list[str]:
     if stage == "specs":
         return check_specs(workspace)
     if stage == "tickets":
-        return check_tickets(workspace)
-    return check_all(workspace)
+        return check_tickets(workspace, summary)
+    return check_all(workspace, summary)
 
 
 def expected_verifications(workspace: Path) -> list[dict]:
