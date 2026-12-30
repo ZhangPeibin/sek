@@ -575,3 +575,32 @@ def test_sensitive_attention_is_hidden_before_clipping_or_switching_views() -> N
             ))
             assert "example-private" not in view, area
     assert render.sanitize("Refresh session after cookie expiry") == "Refresh session after cookie expiry"
+
+
+def test_first_screen_keeps_workflow_and_selected_ticket_visible() -> None:
+    data = payload(*(workspace(f"work{i}") for i in range(10)))
+    for width, height in ((64, 18), (80, 24), (100, 24), (120, 30)):
+        screen = overview(data, selected_slug="work8", selected_ticket="T-023",
+                          width=width, height=height)
+        rows = screen.splitlines()
+        assert len(rows) == height
+        assert all(render.display_width(row) == width for row in rows)
+        rail = next(row for row in rows if "✓ 需求" in row)
+        for stage_name in ("✓ 方案", "✓ 规格", "✓ 工单", "○ 终检", "◐ 实施", "◐ 验证"):
+            assert stage_name in rail
+        assert "▌ ● work8" in screen
+        assert "▌ T-023  Verify timeout behavior" in screen
+        assert "Verifying" in screen
+        assert "Requirement" not in screen
+
+
+def test_workflow_keeps_failed_delivery_visible_and_details_reachable() -> None:
+    data = handoff_data()
+    options = dict(selected_slug="checkout", width=80, height=24)
+    screen = overview(data, **options)
+    assert "集成失败" in screen and "! 验证" in screen
+    assert "工作流 · 工单验证" in screen and "50%" in screen
+    page = render.dashboard_pane_height(2, render.frame_inner_size(80, 24)[1])
+    details = overview(data, scroll=page - 1, **options)
+    assert "Planning in-progress" in details and "1/2 verified" in details
+    assert "Session links: unlinked" in details and "Requirement" in details
