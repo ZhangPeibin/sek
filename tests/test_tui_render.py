@@ -450,7 +450,7 @@ def test_error_and_sanitization_are_inert() -> None:
     assert "Status error" in text
     assert "WORKSPACES" in text
     assert "Run" in text
-    assert "load  [31mfailed" in text
+    assert "load  [31mfailed" not in text
     assert "[31mRed" in text
     assert "bad message" in text
     assert "Feat [2Jure" in text
@@ -621,3 +621,10 @@ def test_selected_workspace_with_control_character_slug_stays_selected() -> None
     assert len(selected_lines) == 2
     assert all(span.style == "selected" for line in selected_lines for span in line)
     assert any("be ta" in span.text for line in selected_lines for span in line)
+
+
+@pytest.mark.parametrize("area", ["dashboard", "timeline", "board", "plan", "run", "portfolio"])
+def test_loader_details_never_appear_in_views(area: str) -> None:
+    text = screen(active_area=area, error="token=example-private")
+    assert "Status error" in text
+    assert "example-private" not in text

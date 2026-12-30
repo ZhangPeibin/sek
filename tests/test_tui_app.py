@@ -131,6 +131,25 @@ def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
             proc.kill()
 
 
+def test_pty_shows_explicit_project_context(tmp_path: Path) -> None:
+    build_workspace(tmp_path)
+    brief = tmp_path / ".sek/planning/login/requirement-brief.md"
+    with brief.open("a", encoding="utf-8") as stream:
+        stream.write("\n## Project Goal\nSafe payments\n## Project Version\nv2.1\n")
+    proc, master = spawn(tmp_path, rows=24, cols=100)
+    try:
+        data = read_until(master, b"WORKSPACES")
+        assert b"Safe payments" in data
+        assert b"v2.1" in data
+        os.write(master, b"q")
+        code, _ = wait_exit(proc, master)
+        assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
 def test_pty_ctrl_c_exits_cleanly(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)

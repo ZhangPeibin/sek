@@ -542,10 +542,10 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _error_lines(error: str) -> list[list[Span]]:
+def _error_lines() -> list[list[Span]]:
     return [
         [Span("Status error", "error")],
-        [Span(sanitize(error), "error")],
+        [Span("Planning status unavailable.", "error")],
         [Span("Press r to retry or q to quit.", "muted")],
         [],
     ]
@@ -1128,7 +1128,7 @@ def overview_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     entries = [item for item in workspaces if isinstance(item, dict)]
     if not entries:
@@ -1697,7 +1697,7 @@ def portfolio_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     entries = metrics.sidebar_workspaces(data, moment)
     if not entries:
         if not error:
@@ -1934,7 +1934,7 @@ def detail_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
 
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     workspace = _workspace(data, selected_slug)
@@ -2363,7 +2363,7 @@ def graph_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     workspace = _workspace(data, selected_slug)
     if not workspaces:
@@ -2494,7 +2494,7 @@ def run_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     if not workspaces:
         if not error:
@@ -2726,7 +2726,7 @@ def timeline_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     rows = _timeline_events(data, moment)
     if include_title:
         lines.append(
@@ -3215,7 +3215,7 @@ def dashboard_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     if not workspaces:
         if not error:
@@ -3540,7 +3540,7 @@ def view_body_lines(
     payload = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     if area == "dashboard":
         lines.extend(
             dashboard_lines(

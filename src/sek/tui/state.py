@@ -185,7 +185,9 @@ class Session:
                 "failed to load planning status (%s)", type(exc).__name__,
                 exc_info=(SekError, SekError(1, "planning status unavailable"), None),
             )
-            self.error = str(exc) or exc.__class__.__name__
+            self.error = "status unavailable"
+            if isinstance(exc, SekError) and "status script is not installed" in str(exc):
+                self.error = "status script is not installed"
             return False
         if not isinstance(data, dict) or not isinstance(data.get("workspaces"), list):
             self.error = "invalid status data: expected a workspaces list"

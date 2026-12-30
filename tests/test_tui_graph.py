@@ -245,7 +245,7 @@ def test_graph_lines_empty_tickets_and_error_display() -> None:
         error="load \x1b[31mfailed\x07",
     )
     assert "Status error" in with_error
-    assert "load  [31mfailed" in with_error
+    assert "load  [31mfailed" not in with_error
     assert "\x1b" not in with_error
     assert "\x07" not in with_error
 
