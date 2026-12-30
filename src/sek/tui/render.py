@@ -139,6 +139,14 @@ def section_rule(title: str, width: int, style: str = "accent") -> list[Span]:
     return [Span(safe, style), Span(" " + "─" * remaining, "divider")]
 
 
+_SENSITIVE_TEXT = re.compile(
+    r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
+    r"""|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+    re.IGNORECASE,
+)
+
+
 def sanitize(value: object) -> str:
     text = "" if value is None else str(value)
     out: list[str] = []
@@ -148,7 +156,9 @@ def sanitize(value: object) -> str:
             out.append(" ")
         else:
             out.append(char)
-    return "".join(out)
+    # Hide the whole field before wrapping or clipping can separate a key from its value.
+    clean = "".join(out)
+    return "已隐藏" if _SENSITIVE_TEXT.search(clean) else clean
 
 
 def char_width(char: str) -> int:
@@ -3771,12 +3781,6 @@ def dashboard_pane_height(count: int, rows: int) -> int:
 def _record_text(value: object) -> str:
     if not isinstance(value, str) or not value.strip():
         return "未记录"
-    if re.search(
-        r"(?i)(?:token|password|secret|api[_-]?key|authorization|密码)\s*['\"]?\s*[:=]"
-        r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
-        value,
-    ):
-        return "已隐藏"
     return sanitize(value.strip())
 
 

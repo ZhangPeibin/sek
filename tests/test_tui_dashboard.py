@@ -554,3 +554,24 @@ def test_handoff_keeps_latest_verification_and_confirmation_visible(tmp_path) ->
             assert view.index(verification) < view.index(confirmation)
             assert "example-private" not in view
             session.move_vertical(1)
+
+
+def test_sensitive_attention_is_hidden_before_clipping_or_switching_views() -> None:
+    for message in (
+        "Cookie: session=example-private",
+        "SET-cookie: sid=example-private; HttpOnly",
+        "request failed\r\ncOoKiE: user=example-private",
+        '{"session_id": "example-private"}',
+        "session=example-private",
+        "Authorization: Bearer example-private",
+        "https://host/path?access_token=example-private",
+    ):
+        data = payload(workspace(attention={"kind": "invalid", "message": message}))
+        assert overview(data).count("已隐藏") >= 2
+        for area in ("dashboard", "portfolio", "plan", "run", "timeline", "board"):
+            view = render.plain_text(render.render_screen(
+                data, project="project", active_area=area, selected_slug="payment-retries",
+                width=140, height=50,
+            ))
+            assert "example-private" not in view, area
+    assert render.sanitize("Refresh session after cookie expiry") == "Refresh session after cookie expiry"
