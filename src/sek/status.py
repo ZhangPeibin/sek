@@ -349,7 +349,13 @@ def collect(project: Path) -> dict:
         entry = dict(item)
         entry["path"] = (Path(".sek") / "planning" / item["slug"]).as_posix()
         workspaces.append(entry)
+    context = {}
+    for key in ("project_goal", "project_version"):
+        value = data.get(key)
+        if isinstance(value, str) and value.isprintable() and value.strip():
+            context[key] = value.strip()
     return {
+        **context,
         "schema": SCHEMA,
         "project": str(project),
         "summary": data["summary"],

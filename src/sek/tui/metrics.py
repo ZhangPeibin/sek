@@ -812,3 +812,39 @@ def features_with_progress(workspace: dict) -> list[dict]:
             entry["blocked"] = flow["blocked"]
         result.append(entry)
     return result
+
+
+def delivery_label(workspace: dict, now: object = None) -> str:
+    implementation = workspace.get("implementation") or {}
+    if implementation.get("integration") == "failed":
+        return "集成失败"
+    if implementation.get("confirmation") == "unknown":
+        return "未记录"
+    group = workspace_group(workspace, now)
+    if group == "Done" and implementation:
+        if implementation.get("confirmation", "confirmed") != "confirmed":
+            return "待确认"
+    return {
+        "Done": "已完成",
+        "In progress": "进行中",
+        "Awaiting approval": "待确认",
+        "Invalid": "记录无效",
+        "Needs attention": "需关注",
+    }[group]
+
+
+def dashboard_blocker(workspaces: list[dict]) -> dict | None:
+    """Prefer a recorded failure over a pending approval or an idle workspace."""
+    for item in workspaces:
+        implementation = item.get("implementation") or {}
+        attention = item.get("attention") or {}
+        if (
+            implementation.get("integration") == "failed"
+            or implementation.get("status") in ("failed", "blocked", "unknown")
+            or has_failed_or_blocked_work(item)
+            or item.get("status") in ("invalid", "invalid-done")
+            or (attention and attention.get("kind") != "approval")
+        ):
+            return item
+    return next((item for item in workspaces if item.get("attention")
+                 or awaiting_confirmation(item)), None)

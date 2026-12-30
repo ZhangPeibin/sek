@@ -170,6 +170,8 @@ class Session:
 
         visible = [item for item in workspaces if isinstance(item, dict) and matches(item)]
         result = dict(data)
+        if self.active_area == "dashboard":
+            result["all_workspaces"] = workspaces
         result["workspaces"] = visible
         return result
 
@@ -184,8 +186,14 @@ class Session:
         try:
             data = self._loader(self.project)
         except Exception as exc:  # boundary: keep the TUI usable and show the error
-            LOGGER.exception("failed to load planning status for %s", self.project)
-            self.error = str(exc) or exc.__class__.__name__
+            # Loader messages and tracebacks can include untrusted subprocess output.
+            LOGGER.error(
+                "failed to load planning status (%s)", type(exc).__name__,
+                exc_info=(SekError, SekError(1, "planning status unavailable"), None),
+            )
+            self.error = "status unavailable"
+            if isinstance(exc, SekError) and "status script is not installed" in str(exc):
+                self.error = "status script is not installed"
             return False
         if not isinstance(data, dict) or not isinstance(data.get("workspaces"), list):
             self.error = "invalid status data: expected a workspaces list"
@@ -286,6 +294,19 @@ class Session:
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
+        self._select_workspace(selected)
+
+    def focus_blocker(self) -> None:
+        if self.active_area != "dashboard":
+            return
+        blocker = metrics.dashboard_blocker(metrics.sidebar_workspaces(self.data, self.now))
+        if blocker:
+            if blocker not in self.visible_data()["workspaces"]:
+                self.clear_filter()
+            self.focus = "workspace"
+            self._select_workspace(blocker["slug"])
+
+    def _select_workspace(self, selected: str | None) -> None:
         if selected != self.selected_slug:
             self.selected_slug = selected
             self.reset_board()

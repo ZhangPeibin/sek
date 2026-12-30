@@ -843,6 +843,7 @@ def workspace_status(workspace: Path) -> dict:
     result = {
         "slug": workspace.name,
         "title": _title(brief),
+        "goal": _safe_text(section(brief, "Business Goal").strip()),
         "requirement": _requirement(brief),
         "workflow": workflow,
         "publish": str(state.get("publish", "") or ""),
@@ -856,6 +857,10 @@ def workspace_status(workspace: Path) -> dict:
         "published": published,
         "updated_at": _updated_at(workspace),
     }
+    for key, heading in (("project_goal", "Project Goal"), ("project_version", "Project Version")):
+        value = section(brief, heading).strip()
+        if value:
+            result[key] = _safe_text(value)
     if implementation is not None:
         result["implementation"] = implementation
         if implementation.get("integration") == "failed" and not result["attention"]:
@@ -875,7 +880,13 @@ def collect(planning_dir: Path) -> dict:
         for path in sorted(planning_dir.iterdir(), key=lambda item: item.name)
         if path.is_dir()
     ]
-    return {"schema": SCHEMA, "summary": _summary(workspaces), "workspaces": workspaces}
+    data = {"schema": SCHEMA, "summary": _summary(workspaces), "workspaces": workspaces}
+    # Only promote explicit project metadata when the briefs agree.
+    for key in ("project_goal", "project_version"):
+        values = {item.pop(key) for item in workspaces if key in item}
+        if len(values) == 1:
+            data[key] = values.pop()
+    return data
 
 
 def _execution_line(execution: dict) -> str:

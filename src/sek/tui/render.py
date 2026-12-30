@@ -7,6 +7,7 @@ Styles are semantic token names mapped to terminal colours by ``theme.py``.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -138,6 +139,14 @@ def section_rule(title: str, width: int, style: str = "accent") -> list[Span]:
     return [Span(safe, style), Span(" " + "─" * remaining, "divider")]
 
 
+_SENSITIVE_TEXT = re.compile(
+    r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
+    r"""|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+    re.IGNORECASE,
+)
+
+
 def sanitize(value: object) -> str:
     text = "" if value is None else str(value)
     out: list[str] = []
@@ -147,7 +156,9 @@ def sanitize(value: object) -> str:
             out.append(" ")
         else:
             out.append(char)
-    return "".join(out)
+    # Hide the whole field before wrapping or clipping can separate a key from its value.
+    clean = "".join(out)
+    return "已隐藏" if _SENSITIVE_TEXT.search(clean) else clean
 
 
 def char_width(char: str) -> int:
@@ -541,10 +552,10 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _error_lines(error: str) -> list[list[Span]]:
+def _error_lines() -> list[list[Span]]:
     return [
         [Span("Status error", "error")],
-        [Span(sanitize(error), "error")],
+        [Span("Planning status unavailable.", "error")],
         [Span("Press r to retry or q to quit.", "muted")],
         [],
     ]
@@ -1130,7 +1141,7 @@ def overview_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     entries = [item for item in workspaces if isinstance(item, dict)]
     if not entries:
@@ -1699,7 +1710,7 @@ def portfolio_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     entries = metrics.sidebar_workspaces(data, moment)
     if not entries:
         if not error:
@@ -1936,7 +1947,7 @@ def detail_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
 
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     workspace = _workspace(data, selected_slug)
@@ -2365,7 +2376,7 @@ def graph_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     workspace = _workspace(data, selected_slug)
     if not workspaces:
@@ -2496,7 +2507,7 @@ def run_lines(
     data = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     if not workspaces:
         if not error:
@@ -2728,7 +2739,7 @@ def timeline_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     rows = _timeline_events(data, moment)
     if include_title:
         lines.append(
@@ -3224,7 +3235,7 @@ def dashboard_lines(
     moment = _resolve_now(now)
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     workspaces = data.get("workspaces") if isinstance(data.get("workspaces"), list) else []
     if not workspaces:
         if not error:
@@ -3562,7 +3573,7 @@ def view_body_lines(
     payload = data if isinstance(data, dict) else {}
     lines: list[list[Span]] = []
     if error:
-        lines.extend(_error_lines(error))
+        lines.extend(_error_lines())
     if area == "dashboard":
         lines.extend(
             dashboard_lines(
@@ -3831,6 +3842,189 @@ def _frame_lines(
     return framed
 
 
+def _show_recent_changes(rows: int) -> bool:
+    # Keep the stage pane usable in short terminals.
+    return rows >= 18
+
+
+def _dashboard_fixed_height(rows: int) -> int:
+    return 13 if _show_recent_changes(rows) else 11
+
+
+def dashboard_list_height(count: int, rows: int) -> int:
+    return min(count, max(1, min(rows // 3, rows - _dashboard_fixed_height(rows))))
+
+
+def dashboard_pane_height(count: int, rows: int) -> int:
+    # Header, two project rows, two risk rows, columns, four details, optional events and footer.
+    return max(0, rows - _dashboard_fixed_height(rows) - dashboard_list_height(count, rows))
+
+
+def _record_text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return "未记录"
+    return sanitize(value.strip())
+
+
+def _problem(item: dict) -> str:
+    implementation = item.get("implementation") or {}
+    attention = item.get("attention") or {}
+    if attention.get("message"):
+        return _record_text(attention["message"])
+    for source in (item, implementation):
+        problems = source.get("problems")
+        if isinstance(problems, list) and problems:
+            return _record_text(problems[0])
+    if implementation.get("integration") == "failed":
+        return "集成失败"
+    for phase, label in (("failed", "失败"), ("blocked", "阻塞")):
+        entries = metrics.execution_tickets(item, phase)
+        if entries:
+            entry = entries[0]
+            return f"{_record_text(entry.get('id'))} {label} {_record_text(entry.get('note'))}"
+        for ticket in item.get("tickets") or []:
+            if metrics.ticket_phase(ticket, item) == phase:
+                return f"{_record_text(ticket.get('id'))} {label}"
+        if implementation.get("status") == phase:
+            return f"执行{label}"
+    return "待确认" if metrics.awaiting_confirmation(item) else "未记录"
+
+
+def _risk_lines(workspaces: list[dict]) -> list[list[Span]]:
+    blocker = metrics.dashboard_blocker(workspaces)
+    owner = blocker or workspaces[0]
+    slug = _record_text(owner.get("slug"))
+    next_id = (metrics.execution_summary(owner) or {}).get("next")
+    if blocker:
+        risk = [Span(f"! 当前阻塞 {slug}  ", "red"), Span("Home 定位  ", "muted"),
+                Span(_problem(blocker), "bold")]
+    else:
+        risk = [Span("当前阻塞 暂无", "muted")]
+    return [risk, [Span("→ 下一步 ", "accent"), Span(_record_text(next_id)),
+                   Span(f"  · {slug}", "muted")]]
+
+
+def _context_lines(item: dict) -> list[list[Span]]:
+    integration = (item.get("implementation") or {}).get("integration")
+    result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
+    paths = [path for stage in item.get("stages") or [] if isinstance(stage, dict)
+             for path in stage.get("artifacts") or [] if isinstance(path, str)]
+    docs = f".sek/planning/{item.get('slug')}/" + " · ".join(paths) if paths else None
+    return [
+        [Span("目标 ", "accent"), Span(_record_text(item.get("goal")))],
+        [Span("结果 ", "accent"), Span(result)],
+        [Span("问题 ", "accent"), Span(_problem(item))],
+        [Span("文档 ", "accent"), Span(_record_text(docs))],
+    ]
+
+
+def _record_time(value: datetime | None) -> str:
+    return value.strftime("%Y-%m-%d %H:%M") if value else "未记录"
+
+
+_HANDOFF_EVENTS = {
+    "verification_pass": ("验证", "验证通过"),
+    "verification_failure": ("验证", "验证失败"),
+    "verification_retry": ("验证", "验证重试"),
+    "report_confirmed": ("确认", "报告已确认"),
+    "report_rejected": ("确认", "报告已拒绝"),
+    "awaiting_confirmation": ("确认", "等待确认"),
+}
+
+
+def _recent_changes(workspaces: list[dict], now: object) -> list[list[Span]]:
+    pending = ["验证", "确认"]
+    lines = []
+    for row in _timeline_events({"workspaces": workspaces}, now):
+        kind = row["event_type"]
+        if kind not in _HANDOFF_EVENTS:
+            continue
+        category, label = _HANDOFF_EVENTS[kind]
+        if category not in pending:
+            continue
+        pending.remove(category)
+        ticket = "  " + _record_text(row["ticket"]) if row["ticket"] else ""
+        lines.append([
+            Span(f"{_record_time(row['timestamp'])} UTC  ", "muted"),
+            Span(f"{label}  ", EVENT_STYLES[kind]),
+            Span(_record_text(row["workspace"]) + ticket),
+        ])
+        if not pending:
+            break
+    for category in pending:
+        lines.append([Span(f"{category} 未记录", "muted")])
+    lines[0].insert(0, Span("最近变化  ", "accent"))
+    lines[1].insert(0, Span("          "))
+    return lines
+
+
+def _overview_lines(
+    data: dict, selected_slug: str | None, width: int, height: int,
+    error: str | None, now: object,
+) -> list[list[Span]]:
+    if error:
+        hint = "status script not installed" if "status script is not installed" in error else "按 r 重试"
+        return [[Span(f"读取错误 · Status error · {hint}", "error")]]
+    workspaces = metrics.sidebar_workspaces(data, now)
+    all_items = workspaces
+    if "all_workspaces" in data:
+        all_items = metrics.sidebar_workspaces({"workspaces": data["all_workspaces"]}, now)
+    goal = _record_text(data.get("project_goal"))
+    version = _record_text(data.get("project_version"))
+    times = [metrics.parse_time(item.get("updated_at")) for item in all_items]
+    latest = max(filter(None, times), default=None)
+    lines = [
+        clip_spans([Span(f"项目目标 {goal}", "bold")], max(1, width - 24))
+        + [Span(f"当前版本 {version}", "accent")],
+        [Span(f"记录更新 {_record_time(latest)} UTC", "muted")],
+    ]
+    if not all_items:
+        return lines + [[Span("WORKSPACES · 暂无规划记录 · No planning workspaces", "muted")]]
+    counts = [
+        metrics.implementation_progress(item) or (0, len(item.get("tickets") or []))
+        for item in all_items
+    ]
+    verified = sum(pair[0] for pair in counts)
+    total = sum(pair[1] for pair in counts)
+    labels = [metrics.delivery_label(item, now) for item in all_items]
+    complete = labels.count("已完成")
+    lines[1].append(Span(
+        f"    工单验证 {verified}/{total}    工作区完成 {complete}/{len(all_items)}", "bold"
+    ))
+    risk = _risk_lines(all_items)
+    lines = lines + risk if height >= 8 else risk[:max(1, height - 3)]
+    if not workspaces:
+        return lines + [[Span("当前工作 · 无匹配工作区", "muted")]]
+    by_slug = {
+        item.get("slug"): (count, label, timestamp)
+        for item, count, label, timestamp in zip(all_items, counts, labels, times)
+    }
+    name_width = max(8, width - 40)
+    if height >= 6:
+        lines.append(clip_spans([Span("当前工作 · WORKSPACES", "accent")], name_width)
+                     + [Span("进度      状态        更新时间 (UTC)", "muted")])
+    selected = next((i for i, item in enumerate(workspaces) if item.get("slug") == selected_slug), 0)
+    size = dashboard_list_height(len(workspaces), height)
+    start = max(0, min(selected - size // 2, len(workspaces) - size))
+    for index in range(start, start + size):
+        item = workspaces[index]
+        slug = item.get("slug")
+        title = _record_text(item.get("title"))
+        style = "selected" if index == selected else "plain"
+        marker = "▌ ●" if index == selected else "  ○"
+        (done, count), label, timestamp = by_slug[slug]
+        lines.append(
+            clip_spans([Span(f"{marker} {slug} · {title}", style)], name_width)
+            + clip_spans([Span(f"{done}/{count}", style)], 10)
+            + clip_spans([Span(label, "red" if label == "集成失败" else style)], 12)
+            + [Span(_record_time(timestamp), "muted")]
+        )
+    lines.extend(_context_lines(workspaces[selected]))
+    if _show_recent_changes(height):
+        lines.extend(_recent_changes(all_items, now))
+    return lines
+
+
 def _screen_lines(
     data: dict | None,
     *,
@@ -3863,6 +4057,9 @@ def _screen_lines(
     footer = clip_spans(footer_spans, width)
     if height == 1:
         return [footer]
+    if height == 2 and active_area == "dashboard":
+        rows = _overview_lines(payload, selected_slug, width, height, error, now)
+        return [clip_spans(row, width) for row in (rows + [footer])[:2]]
     if height == 2:
         header = clip_spans(
             header_line(
@@ -3871,6 +4068,22 @@ def _screen_lines(
             width,
         )
         return [header, footer]
+
+    if active_area == "dashboard":
+        lines = _overview_lines(payload, selected_slug, width, height, error, now)
+        if height >= 10 and not error:
+            lines.insert(0, header_line(payload, project, width, loaded_at=loaded_at, now=now))
+        remaining = dashboard_pane_height(len(payload.get("workspaces") or []), height)
+        if remaining > 0 and payload.get("workspaces") and not error:
+            lines.extend(_pane_lines(
+                payload, selected_slug, area=active_area, width=width, height=remaining,
+                scroll=scroll, board_selection=board_selection, error=None, now=now,
+                selected_ticket=selected_ticket,
+            ))
+        lines = [clip_spans(line, width) for line in lines[:height - 1]]
+        while len(lines) < height - 1:
+            lines.append(clip_spans([], width))
+        return lines + [footer]
 
     chrome = _chrome_lines(
         payload, project, width, height, loaded_at=loaded_at, now=now

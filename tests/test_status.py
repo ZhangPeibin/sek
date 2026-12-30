@@ -288,3 +288,22 @@ def test_status_surfaces_failed_script(cli: Runner, tmp_path: Path, monkeypatch,
     monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", str(scripts))
     assert cli.run("status") == 1
     assert "workspace status failed: boom" in capsys.readouterr().err
+
+
+def test_project_context_from_local_briefs(cli: Runner, capsys) -> None:
+    build_workspace(cli.project)
+    planning = cli.project / ".sek/planning"
+    for slug, version in (("one", "v2"), ("two", "v3")):
+        folder = planning / slug
+        folder.mkdir()
+        (folder / "requirement-brief.md").write_text(
+            f"## Project Goal\nSafe payments\n## Project Version\n{version}\n",
+            encoding="utf-8",
+        )
+        assert cli.run("status", "--json") == 0
+        data = json.loads(capsys.readouterr().out)
+        assert data["project_goal"] == "Safe payments"
+        if slug == "one":
+            assert data["project_version"] == "v2"
+        else:
+            assert "project_version" not in data

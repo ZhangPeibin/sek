@@ -55,6 +55,7 @@ def test_done_workspace_status(tmp_path: Path) -> None:
     assert item["problems"] == []
     assert item["requirement"] == "REQ-001"
     assert item["title"].startswith("Requirement REQ-001")
+    assert item["goal"] == "Users can sign in with an email and password."
     assert item["updated_at"].endswith("Z")
     assert data["summary"] == {
         "workspaces": 1,
