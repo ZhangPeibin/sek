@@ -508,3 +508,49 @@ def test_dashboard_home_reveals_blocker_outside_filter(tmp_path) -> None:
     assert "当前阻塞 risk" in view and "集成失败" in view
     session.focus_blocker()
     assert session.selected_slug == "risk" and session.filter == ""
+
+
+def handoff_data() -> dict:
+    checkout = workspace(
+        "checkout", title="支付重试", goal="避免重复扣款",
+        attention={"kind": "verification", "message": "回调超时"},
+        stages=[{"id": "requirement", "artifacts": ["requirement-brief.md"]}],
+        implementation={"status": "failed", "verified": 1, "total": 2, "integration": "failed", "confirmation": "unconfirmed"},
+        tickets=[ticket("T001", "验证去重", phase="verified", status="done"),
+                 ticket("T002", "修复回调超时", phase="pending")],
+        execution={"next": "T002", "events": [
+            {"type": "verification_pass", "timestamp": "2026-12-22T10:47:00Z",
+             "ticket": "T001", "note": "token=example-private"},
+        ]},
+    )
+    receipts = workspace(
+        "receipts", title="电子收据", goal="发送收据", status="done",
+        updated_at="2026-12-22T10:30:00Z",
+        implementation={"status": "completed", "verified": 1, "total": 1,
+                        "integration": "passed", "confirmation": "confirmed"},
+        tickets=[ticket("T003", "发送收据", phase="verified", status="done")],
+        execution={"events": [
+            {"type": "verification_pass", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T003"},
+            {"type": "report_confirmed", "timestamp": "2026-12-22T10:25:00Z"},
+        ]},
+    )
+    return dict(payload(receipts, checkout), project_goal="保障支付安全", project_version="v2.1")
+
+
+def test_handoff_keeps_latest_verification_and_confirmation_visible(tmp_path) -> None:
+    session = Session(tmp_path, lambda _: handoff_data())
+    for width, height in ((100, 24), (120, 30)):
+        session.focus_blocker()
+        for goal in ("避免重复扣款", "发送收据"):
+            view = overview(session.visible_data(), selected_slug=session.selected_slug,
+                            width=width, height=height)
+            for expected in ("保障支付安全", "v2.1", "2026-12-22 11:00 UTC", "工单验证 2/3",
+                             "工作区完成 1/2", "当前阻塞 checkout", "回调超时", "下一步 T002", goal):
+                assert expected in view
+            verification = next(row for row in view.splitlines() if "验证通过" in row)
+            confirmation = next(row for row in view.splitlines() if "报告已确认" in row)
+            assert "10:47" in verification and "checkout" in verification and "T001" in verification
+            assert "10:25" in confirmation and "receipts" in confirmation
+            assert view.index(verification) < view.index(confirmation)
+            assert "example-private" not in view
+            session.move_vertical(1)

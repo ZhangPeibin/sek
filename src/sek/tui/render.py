@@ -3750,13 +3750,22 @@ def _frame_lines(
     return framed
 
 
+def _show_recent_changes(rows: int) -> bool:
+    # Keep the stage pane usable in short terminals.
+    return rows >= 18
+
+
+def _dashboard_fixed_height(rows: int) -> int:
+    return 13 if _show_recent_changes(rows) else 11
+
+
 def dashboard_list_height(count: int, rows: int) -> int:
-    return min(count, max(1, min(rows // 3, rows - 11)))
+    return min(count, max(1, min(rows // 3, rows - _dashboard_fixed_height(rows))))
 
 
 def dashboard_pane_height(count: int, rows: int) -> int:
-    # Header, two project rows, two risk rows, columns, four details and footer.
-    return max(0, rows - 11 - dashboard_list_height(count, rows))
+    # Header, two project rows, two risk rows, columns, four details, optional events and footer.
+    return max(0, rows - _dashboard_fixed_height(rows) - dashboard_list_height(count, rows))
 
 
 def _record_text(value: object) -> str:
@@ -3827,6 +3836,42 @@ def _record_time(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d %H:%M") if value else "未记录"
 
 
+_HANDOFF_EVENTS = {
+    "verification_pass": ("验证", "验证通过"),
+    "verification_failure": ("验证", "验证失败"),
+    "verification_retry": ("验证", "验证重试"),
+    "report_confirmed": ("确认", "报告已确认"),
+    "report_rejected": ("确认", "报告已拒绝"),
+    "awaiting_confirmation": ("确认", "等待确认"),
+}
+
+
+def _recent_changes(workspaces: list[dict], now: object) -> list[list[Span]]:
+    pending = ["验证", "确认"]
+    lines = []
+    for row in _timeline_events({"workspaces": workspaces}, now):
+        kind = row["event_type"]
+        if kind not in _HANDOFF_EVENTS:
+            continue
+        category, label = _HANDOFF_EVENTS[kind]
+        if category not in pending:
+            continue
+        pending.remove(category)
+        ticket = "  " + _record_text(row["ticket"]) if row["ticket"] else ""
+        lines.append([
+            Span(f"{_record_time(row['timestamp'])} UTC  ", "muted"),
+            Span(f"{label}  ", EVENT_STYLES[kind]),
+            Span(_record_text(row["workspace"]) + ticket),
+        ])
+        if not pending:
+            break
+    for category in pending:
+        lines.append([Span(f"{category} 未记录", "muted")])
+    lines[0].insert(0, Span("最近变化  ", "accent"))
+    lines[1].insert(0, Span("          "))
+    return lines
+
+
 def _overview_lines(
     data: dict, selected_slug: str | None, width: int, height: int,
     error: str | None, now: object,
@@ -3889,6 +3934,8 @@ def _overview_lines(
             + [Span(_record_time(timestamp), "muted")]
         )
     lines.extend(_context_lines(workspaces[selected]))
+    if _show_recent_changes(height):
+        lines.extend(_recent_changes(all_items, now))
     return lines
 
 
