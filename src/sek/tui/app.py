@@ -395,6 +395,7 @@ def _loop(screen, session: Session) -> int:
                 session.selected_slug,
                 area=session.active_area,
                 width=pane_width,
+                dashboard_height=main_rows,
                 board_selection=session.board_selection(),
                 error=session.error,
                 now=now,

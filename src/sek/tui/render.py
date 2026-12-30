@@ -1926,7 +1926,7 @@ def _feature_flow_spans(
 
 def _delivery_spans(implementation: dict) -> list[Span]:
     integration = sanitize(implementation["integration"])
-    report = sanitize(implementation["confirmation"])
+    report = sanitize(implementation.get("confirmation") or "unknown")
     failed = integration == "failed"
     if report == "awaiting":
         report = "awaiting confirmation"
@@ -3252,18 +3252,20 @@ def dashboard_lines(
 
     slug = sanitize(workspace.get("slug") or "")
     status = str(workspace.get("status") or "unknown")
+    implementation = workspace.get("implementation")
+    has_delivery = isinstance(implementation, dict) and "integration" in implementation
+    status_label = sanitize(f"Planning {status}" if has_delivery else status)
+    slug_width = max(8, width - display_width(status_label) - 5)
     lines.append(
         _dashboard_heading(
-            [Span("◆ ", "bold"), Span(slug, "bold")],
-            [Span(f"● {status}", status_style(status))],
+            [Span("◆ ", "bold"), Span(truncate_text(slug, slug_width), "bold")],
+            [Span(f"● {status_label}", status_style(status))],
             width,
         )
     )
 
-    implementation = workspace.get("implementation")
-    if isinstance(implementation, dict) and "integration" in implementation:
+    if has_delivery:
         progress = [
-            Span(f"Planning {sanitize(status)}   ", "muted"),
             Span(f"{implementation['verified']}/{implementation['total']} verified", "bold"),
         ]
         delivery = _delivery_spans(implementation)
@@ -3408,6 +3410,15 @@ def dashboard_lines(
     selected = next(
         ticket for ticket in tickets if str(ticket.get("id") or "") == selected_id
     )
+    lines.extend(_selected_ticket_details(selected, workspace, tickets, width))
+    return [clip_spans(line, width) for line in lines]
+
+
+def _selected_ticket_details(
+    selected: dict, workspace: dict, tickets: list[dict], width: int
+) -> list[list[Span]]:
+    lines = []
+    selected_id = selected.get("id") or ""
     selected_title = sanitize(selected.get("title") or "")
     lines.append([Span(f"{sanitize(selected_id)}  ·  {selected_title}", "bold")])
 
@@ -3559,12 +3570,89 @@ def workspace_context_line(workspace: dict | None, width: int) -> list[Span]:
     return clip_spans(spans, width)
 
 
+def _workflow_rail(item: dict, width: int, boxed: bool) -> list[list[Span]]:
+    labels = ("需求", "方案", "规格", "工单", "终检", "实施", "验证")
+    statuses = workflow.stage_statuses(item)
+    count = len(labels)
+    gap = 2 if width >= 82 else 1
+    cell, extra = divmod(width - gap * (count - 1), count)
+    boxed = boxed and cell >= 8
+    top, middle, bottom = [], [], []
+    for index, (stage, label) in enumerate(zip(workflow.STAGES, labels, strict=True)):
+        size = cell + int(index < extra)
+        status = statuses[stage]
+        glyph, style = stage_glyph(status)
+        border = "divider" if status == "pending" else style
+        if index:
+            top.append(Span(" " * gap))
+            bottom.append(Span(" " * gap))
+            middle.append(Span("─▶" if gap == 2 else "→", "divider"))
+        if size < 6:
+            middle.append(Span(glyph if size < 5 else glyph + label, style))
+            continue
+        padding = size - 6 - 2 * boxed
+        if boxed:
+            edge = "─" * (size - 2)
+            top.append(Span(f"╭{edge}╮", border))
+            bottom.append(Span(f"╰{edge}╯", border))
+            middle.append(Span("│", border))
+        content = " " * (padding // 2) + f"{glyph} {label}" + " " * ((padding + 1) // 2)
+        middle.append(Span(content, "selected_strong" if status == "in-progress" else style))
+        if boxed:
+            middle.append(Span("│", border))
+    return [top, middle, bottom] if boxed else [middle]
+
+
+def _workflow_summary(
+    item: dict, selected_ticket: str | None, width: int, height: int
+) -> list[list[Span]]:
+    tickets = metrics.workspace_tickets(item)
+    index = next((i for i, t in enumerate(tickets) if t.get("id") == selected_ticket), 0)
+    percent = metrics.display_percent(item)
+    lines = []
+    if height >= 3:
+        basis = "工单验证" if metrics.implementation_progress(item) is not None else "规划进度"
+        lines.append(_dashboard_heading(
+            [Span(f"工作流 · {basis}  ", "accent"), *progress_spans(percent, 12),
+             Span(f" {percent}%", "bold")],
+            [Span("✓ 完成   ◐ 进行中   ○ 待办   ! 异常", "muted")], width,
+        ))
+    lines.extend(_workflow_rail(item, width, boxed=height >= 5))
+    if len(lines) >= height:
+        return lines
+    if not tickets:
+        return lines + [[Span("暂无工单", "muted")]]
+    if height - len(lines) >= 3:
+        lines.append(_dashboard_heading(
+            [Span(f"工单  {index + 1}/{len(tickets)}", "accent")],
+            [Span("Tab 切换焦点   PgDn 详细流程", "muted")], width,
+        ))
+    slots = min(len(tickets), height - len(lines))
+    start = max(0, min(index - slots // 2, len(tickets) - slots))
+    for i in range(start, start + slots):
+        ticket = tickets[i]
+        selected = i == index
+        label = metrics.ticket_status_label(ticket, item)
+        style = "selected_strong" if selected else "plain"
+        marker = "▌ " if selected else "  "
+        title = f"{marker}{_record_text(ticket.get('id'))}  {_record_text(ticket.get('title'))}"
+        status = "selected" if selected else _ticket_status_style(ticket, item)
+        lines.append(clip_spans([Span(title, style)], max(1, width - 14))
+                     + [_field(label, 14, status)])
+    if height - len(lines) >= 2:
+        lines.append(_divider_line(width))
+        details = _selected_ticket_details(tickets[index], item, tickets, width)
+        lines.extend(details[:height - len(lines)])
+    return lines
+
+
 def view_body_lines(
     data: dict | None,
     selected_slug: str | None,
     *,
     area: str = "portfolio",
     width: int = 80,
+    dashboard_height: int = 0,
     board_selection: tuple[int, int] | None = None,
     error: str | None = None,
     now: object = None,
@@ -3575,16 +3663,20 @@ def view_body_lines(
     if error:
         lines.extend(_error_lines())
     if area == "dashboard":
-        lines.extend(
-            dashboard_lines(
-                payload,
-                selected_slug,
-                selected_ticket=selected_ticket,
-                error=None,
-                width=width,
-                now=now,
-            )
+        if not selected_slug:
+            items = metrics.sidebar_workspaces(payload, now)
+            selected_slug = items[0].get("slug") if items else None
+        item = _workspace(payload, selected_slug)
+        details = dashboard_lines(
+            payload, selected_slug, selected_ticket=selected_ticket, width=width, now=now,
         )
+        if item and 0 < dashboard_height < len(details):
+            # Keep expanded cards on the next page unless a tall pane has room for a full stage.
+            summary = _workflow_summary(item, selected_ticket, width, dashboard_height)
+            lines.extend(summary)
+            if dashboard_height - len(summary) < 10:
+                lines.extend([] for _ in range(dashboard_height - len(summary)))
+        lines.extend(details)
     elif area == "run":
         lines.extend(
             run_lines(
@@ -3725,6 +3817,7 @@ def _pane_lines(
             selected_slug,
             area=area,
             width=width,
+            dashboard_height=height,
             board_selection=board_selection,
             error=error,
             now=now,
@@ -3848,15 +3941,17 @@ def _show_recent_changes(rows: int) -> bool:
 
 
 def _dashboard_fixed_height(rows: int) -> int:
-    return 13 if _show_recent_changes(rows) else 11
+    return 12 if _show_recent_changes(rows) else 10
 
 
 def dashboard_list_height(count: int, rows: int) -> int:
-    return min(count, max(1, min(rows // 3, rows - _dashboard_fixed_height(rows))))
+    workflow_rows = 5 if rows >= 18 else 2
+    available = rows - _dashboard_fixed_height(rows) - workflow_rows
+    return min(count, max(1, min(rows // 3, available)))
 
 
 def dashboard_pane_height(count: int, rows: int) -> int:
-    # Header, two project rows, two risk rows, columns, four details, optional events and footer.
+    # Header, two project rows, two risk rows, columns, three details, optional events and footer.
     return max(0, rows - _dashboard_fixed_height(rows) - dashboard_list_height(count, rows))
 
 
@@ -3904,15 +3999,16 @@ def _risk_lines(workspaces: list[dict]) -> list[list[Span]]:
                    Span(f"  · {slug}", "muted")]]
 
 
-def _context_lines(item: dict) -> list[list[Span]]:
+def _context_lines(item: dict, width: int) -> list[list[Span]]:
     integration = (item.get("implementation") or {}).get("integration")
     result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
     paths = [path for stage in item.get("stages") or [] if isinstance(stage, dict)
              for path in stage.get("artifacts") or [] if isinstance(path, str)]
     docs = f".sek/planning/{item.get('slug')}/" + " · ".join(paths) if paths else None
+    goal = truncate_text(_record_text(item.get("goal")), width - 24)
     return [
-        [Span("目标 ", "accent"), Span(_record_text(item.get("goal")))],
-        [Span("结果 ", "accent"), Span(result)],
+        clip_spans([Span("目标 ", "accent"), Span(goal)], max(1, width - 18))
+        + [Span("结果 ", "accent"), Span(result)],
         [Span("问题 ", "accent"), Span(_problem(item))],
         [Span("文档 ", "accent"), Span(_record_text(docs))],
     ]
@@ -4001,7 +4097,7 @@ def _overview_lines(
     }
     name_width = max(8, width - 40)
     if height >= 6:
-        lines.append(clip_spans([Span("当前工作 · WORKSPACES", "accent")], name_width)
+        lines.append(clip_spans([Span(f"当前工作 · WORKSPACES  {len(workspaces)}", "accent")], name_width)
                      + [Span("进度      状态        更新时间 (UTC)", "muted")])
     selected = next((i for i, item in enumerate(workspaces) if item.get("slug") == selected_slug), 0)
     size = dashboard_list_height(len(workspaces), height)
@@ -4013,13 +4109,14 @@ def _overview_lines(
         style = "selected" if index == selected else "plain"
         marker = "▌ ●" if index == selected else "  ○"
         (done, count), label, timestamp = by_slug[slug]
+        name = truncate_text(f"{marker} {slug} · {title}", name_width - 1)
         lines.append(
-            clip_spans([Span(f"{marker} {slug} · {title}", style)], name_width)
+            clip_spans([Span(name, style)], name_width - 1) + [Span(" ")]
             + clip_spans([Span(f"{done}/{count}", style)], 10)
             + clip_spans([Span(label, "red" if label == "集成失败" else style)], 12)
             + [Span(_record_time(timestamp), "muted")]
         )
-    lines.extend(_context_lines(workspaces[selected]))
+    lines.extend(_context_lines(workspaces[selected], width))
     if _show_recent_changes(height):
         lines.extend(_recent_changes(all_items, now))
     return lines
