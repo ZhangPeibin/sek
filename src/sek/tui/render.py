@@ -7,6 +7,7 @@ Styles are semantic token names mapped to terminal colours by ``theme.py``.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -3750,7 +3751,76 @@ def _frame_lines(
 
 
 def dashboard_list_height(count: int, rows: int) -> int:
-    return min(count, max(1, rows // 3))
+    return min(count, max(1, min(rows // 3, rows - 11)))
+
+
+def dashboard_pane_height(count: int, rows: int) -> int:
+    # Header, two project rows, two risk rows, columns, four details and footer.
+    return max(0, rows - 11 - dashboard_list_height(count, rows))
+
+
+def _record_text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return "未记录"
+    if re.search(
+        r"(?i)(?:token|password|secret|api[_-]?key|authorization|密码)\s*['\"]?\s*[:=]"
+        r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+        value,
+    ):
+        return "已隐藏"
+    return sanitize(value.strip())
+
+
+def _problem(item: dict) -> str:
+    implementation = item.get("implementation") or {}
+    attention = item.get("attention") or {}
+    if attention.get("message"):
+        return _record_text(attention["message"])
+    for source in (item, implementation):
+        problems = source.get("problems")
+        if isinstance(problems, list) and problems:
+            return _record_text(problems[0])
+    if implementation.get("integration") == "failed":
+        return "集成失败"
+    for phase, label in (("failed", "失败"), ("blocked", "阻塞")):
+        entries = metrics.execution_tickets(item, phase)
+        if entries:
+            entry = entries[0]
+            return f"{_record_text(entry.get('id'))} {label} {_record_text(entry.get('note'))}"
+        for ticket in item.get("tickets") or []:
+            if metrics.ticket_phase(ticket, item) == phase:
+                return f"{_record_text(ticket.get('id'))} {label}"
+        if implementation.get("status") == phase:
+            return f"执行{label}"
+    return "待确认" if metrics.awaiting_confirmation(item) else "未记录"
+
+
+def _risk_lines(workspaces: list[dict]) -> list[list[Span]]:
+    blocker = metrics.dashboard_blocker(workspaces)
+    owner = blocker or workspaces[0]
+    slug = _record_text(owner.get("slug"))
+    next_id = (metrics.execution_summary(owner) or {}).get("next")
+    if blocker:
+        risk = [Span(f"! 当前阻塞 {slug}  ", "red"), Span("Home 定位  ", "muted"),
+                Span(_problem(blocker), "bold")]
+    else:
+        risk = [Span("当前阻塞 暂无", "muted")]
+    return [risk, [Span("→ 下一步 ", "accent"), Span(_record_text(next_id)),
+                   Span(f"  · {slug}", "muted")]]
+
+
+def _context_lines(item: dict) -> list[list[Span]]:
+    integration = (item.get("implementation") or {}).get("integration")
+    result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
+    paths = [path for stage in item.get("stages") or [] if isinstance(stage, dict)
+             for path in stage.get("artifacts") or [] if isinstance(path, str)]
+    docs = f".sek/planning/{item.get('slug')}/" + " · ".join(paths) if paths else None
+    return [
+        [Span("目标 ", "accent"), Span(_record_text(item.get("goal")))],
+        [Span("结果 ", "accent"), Span(result)],
+        [Span("问题 ", "accent"), Span(_problem(item))],
+        [Span("文档 ", "accent"), Span(_record_text(docs))],
+    ]
 
 
 def _record_time(value: datetime | None) -> str:
@@ -3765,48 +3835,60 @@ def _overview_lines(
         hint = "status script not installed" if "status script is not installed" in error else "按 r 重试"
         return [[Span(f"读取错误 · Status error · {hint}", "error")]]
     workspaces = metrics.sidebar_workspaces(data, now)
-    goal = data.get("project_goal") or "未记录"
-    version = data.get("project_version") or "未记录"
-    times = [metrics.parse_time(item.get("updated_at")) for item in workspaces]
+    all_items = workspaces
+    if "all_workspaces" in data:
+        all_items = metrics.sidebar_workspaces({"workspaces": data["all_workspaces"]}, now)
+    goal = _record_text(data.get("project_goal"))
+    version = _record_text(data.get("project_version"))
+    times = [metrics.parse_time(item.get("updated_at")) for item in all_items]
     latest = max(filter(None, times), default=None)
     lines = [
         clip_spans([Span(f"项目目标 {goal}", "bold")], max(1, width - 24))
         + [Span(f"当前版本 {version}", "accent")],
         [Span(f"记录更新 {_record_time(latest)} UTC", "muted")],
     ]
-    if not workspaces:
+    if not all_items:
         return lines + [[Span("WORKSPACES · 暂无规划记录 · No planning workspaces", "muted")]]
     counts = [
         metrics.implementation_progress(item) or (0, len(item.get("tickets") or []))
-        for item in workspaces
+        for item in all_items
     ]
     verified = sum(pair[0] for pair in counts)
     total = sum(pair[1] for pair in counts)
-    labels = [metrics.delivery_label(item, now) for item in workspaces]
+    labels = [metrics.delivery_label(item, now) for item in all_items]
     complete = labels.count("已完成")
     lines[1].append(Span(
-        f"    工单验证 {verified}/{total}    工作区完成 {complete}/{len(workspaces)}", "bold"
+        f"    工单验证 {verified}/{total}    工作区完成 {complete}/{len(all_items)}", "bold"
     ))
+    risk = _risk_lines(all_items)
+    lines = lines + risk if height >= 8 else risk[:max(1, height - 3)]
+    if not workspaces:
+        return lines + [[Span("当前工作 · 无匹配工作区", "muted")]]
+    by_slug = {
+        item.get("slug"): (count, label, timestamp)
+        for item, count, label, timestamp in zip(all_items, counts, labels, times)
+    }
     name_width = max(8, width - 40)
-    lines.append(clip_spans([Span("当前工作 · WORKSPACES", "accent")], name_width)
-                 + [Span("进度      状态        更新时间 (UTC)", "muted")])
+    if height >= 6:
+        lines.append(clip_spans([Span("当前工作 · WORKSPACES", "accent")], name_width)
+                     + [Span("进度      状态        更新时间 (UTC)", "muted")])
     selected = next((i for i, item in enumerate(workspaces) if item.get("slug") == selected_slug), 0)
     size = dashboard_list_height(len(workspaces), height)
     start = max(0, min(selected - size // 2, len(workspaces) - size))
     for index in range(start, start + size):
         item = workspaces[index]
         slug = item.get("slug")
-        title = item.get("title") or "未记录"
+        title = _record_text(item.get("title"))
         style = "selected" if index == selected else "plain"
         marker = "▌ ●" if index == selected else "  ○"
-        done, count = counts[index]
-        label = labels[index]
+        (done, count), label, timestamp = by_slug[slug]
         lines.append(
             clip_spans([Span(f"{marker} {slug} · {title}", style)], name_width)
             + clip_spans([Span(f"{done}/{count}", style)], 10)
             + clip_spans([Span(label, "red" if label == "集成失败" else style)], 12)
-            + [Span(_record_time(times[index]), "muted")]
+            + [Span(_record_time(timestamp), "muted")]
         )
+    lines.extend(_context_lines(workspaces[selected]))
     return lines
 
 
@@ -3842,6 +3924,9 @@ def _screen_lines(
     footer = clip_spans(footer_spans, width)
     if height == 1:
         return [footer]
+    if height == 2 and active_area == "dashboard":
+        rows = _overview_lines(payload, selected_slug, width, height, error, now)
+        return [clip_spans(row, width) for row in (rows + [footer])[:2]]
     if height == 2:
         header = clip_spans(
             header_line(
@@ -3855,7 +3940,7 @@ def _screen_lines(
         lines = _overview_lines(payload, selected_slug, width, height, error, now)
         if height >= 10 and not error:
             lines.insert(0, header_line(payload, project, width, loaded_at=loaded_at, now=now))
-        remaining = height - len(lines) - 2
+        remaining = dashboard_pane_height(len(payload.get("workspaces") or []), height)
         if remaining > 0 and payload.get("workspaces") and not error:
             lines.extend(_pane_lines(
                 payload, selected_slug, area=active_area, width=width, height=remaining,

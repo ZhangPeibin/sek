@@ -190,6 +190,8 @@ def _map_key(key: int) -> str | None:
         return "left"
     if key in (curses.KEY_RIGHT, ord("l"), ord("L")):
         return "right"
+    if key == curses.KEY_HOME:
+        return "home"
     if key == curses.KEY_PPAGE:
         return "page-up"
     if key == curses.KEY_NPAGE:
@@ -309,7 +311,7 @@ def _loop(screen, session: Session) -> int:
             pane_width = right_width if left_width else inner_width
             if session.active_area == "dashboard":
                 pane_width = inner_width
-                main_rows -= render.dashboard_list_height(len(data["workspaces"]), inner_height)
+                main_rows = render.dashboard_pane_height(len(data["workspaces"]), inner_height)
             body = render.view_body_lines(
                 data,
                 session.selected_slug,
@@ -414,6 +416,8 @@ def _loop(screen, session: Session) -> int:
                     session.toggle_focus()
                 else:
                     session.cycle_area(-1)
+            elif action == "home":
+                session.focus_blocker()
             elif action == "down":
                 session.move_vertical(1)
             elif action == "up":

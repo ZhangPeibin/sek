@@ -454,3 +454,57 @@ def test_load_error_does_not_log_credentials(tmp_path, caplog) -> None:
     session = Session(tmp_path, fail)
     assert "读取错误" in overview(session.data, error=session.error)
     assert "example-private" not in caplog.text
+
+
+def test_dashboard_scrolling_and_home_keep_blocker_in_view(tmp_path) -> None:
+    risk = workspace("checkout", attention={"kind": "verification", "message": "Spec failed"},
+                     execution={"next": "T001"}, goal="Secure payments")
+    others = [
+        workspace(f"work{i}", goal=f"Goal {i}", title=f"Work {i}",
+                  implementation={"integration": "passed", "verified": 1, "total": 1},
+                  problems=[f"Problem {i}"],
+                  stages=[{"id": "requirement", "artifacts": ["requirement-brief.md"]}])
+        for i in range(9)
+    ]
+    session = Session(tmp_path, lambda _: payload(risk, *others))
+
+    def screen() -> str:
+        return overview(session.visible_data(), selected_slug=session.selected_slug,
+                        width=90, height=18)
+
+    for i in [*range(9), 7]:
+        session.move_vertical(-1 if session.selected_slug == "work8" else 1)
+        view = screen()
+        assert "当前阻塞 checkout" in view and "Spec failed" in view
+        assert "下一步 T001" in view and "Home" in view
+        row = next(line for line in view.splitlines() if "▌ ●" in line)
+        assert f"work{i}" in row and "1/1" in row and "11:00" in row
+        assert f"目标 Goal {i}" in view and "结果 集成通过" in view
+        assert f"问题 Problem {i}" in view
+        assert f".sek/planning/work{i}/requirement-brief.md" in view
+
+    session.focus_blocker()
+    assert session.selected_slug == "checkout"
+    assert "目标 Secure payments" in screen() and "结果 未记录" in screen()
+
+
+def test_dashboard_missing_next_and_sensitive_reason() -> None:
+    data = payload(workspace(attention={"kind": "invalid", "message": "token=example-private"}))
+    view = overview(data)
+    assert "下一步 未记录" in view and "example-private" not in view
+    small = overview(data, height=6, width=65)
+    assert "当前阻塞" in small and "▌ ● payment-retries" in small
+
+
+def test_dashboard_home_reveals_blocker_outside_filter(tmp_path) -> None:
+    risk = workspace("risk", implementation={
+        "integration": "failed", "status": "failed", "verified": 8, "total": 8,
+    })
+    session = Session(tmp_path, lambda _: payload(workspace("other"), risk))
+    session.start_filter()
+    session.input_text = "other"
+    session.submit_input()
+    view = overview(session.visible_data(), selected_slug=session.selected_slug)
+    assert "当前阻塞 risk" in view and "集成失败" in view
+    session.focus_blocker()
+    assert session.selected_slug == "risk" and session.filter == ""

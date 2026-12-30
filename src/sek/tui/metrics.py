@@ -831,3 +831,20 @@ def delivery_label(workspace: dict, now: object = None) -> str:
         "Invalid": "记录无效",
         "Needs attention": "需关注",
     }[group]
+
+
+def dashboard_blocker(workspaces: list[dict]) -> dict | None:
+    """Prefer a recorded failure over a pending approval or an idle workspace."""
+    for item in workspaces:
+        implementation = item.get("implementation") or {}
+        attention = item.get("attention") or {}
+        if (
+            implementation.get("integration") == "failed"
+            or implementation.get("status") in ("failed", "blocked", "unknown")
+            or has_failed_or_blocked_work(item)
+            or item.get("status") in ("invalid", "invalid-done")
+            or (attention and attention.get("kind") != "approval")
+        ):
+            return item
+    return next((item for item in workspaces if item.get("attention")
+                 or awaiting_confirmation(item)), None)

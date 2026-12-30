@@ -164,6 +164,8 @@ class Session:
 
         visible = [item for item in workspaces if isinstance(item, dict) and matches(item)]
         result = dict(data)
+        if self.active_area == "dashboard":
+            result["all_workspaces"] = workspaces
         result["workspaces"] = visible
         return result
 
@@ -284,6 +286,19 @@ class Session:
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
         selected = move_slug(slugs, self.selected_slug, delta)
+        self._select_workspace(selected)
+
+    def focus_blocker(self) -> None:
+        if self.active_area != "dashboard":
+            return
+        blocker = metrics.dashboard_blocker(metrics.sidebar_workspaces(self.data, self.now))
+        if blocker:
+            if blocker not in self.visible_data()["workspaces"]:
+                self.clear_filter()
+            self.focus = "workspace"
+            self._select_workspace(blocker["slug"])
+
+    def _select_workspace(self, selected: str | None) -> None:
         if selected != self.selected_slug:
             self.selected_slug = selected
             self.reset_board()

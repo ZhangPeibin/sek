@@ -527,9 +527,10 @@ def test_pty_help_filter_and_command_palette(tmp_path: Path) -> None:
         os.write(master, b"/")
         assert b"Filter:" in read_until(master, b"Filter:")
         os.write(master, b"nope\r")
-        assert b"No planning workspaces" in read_until(
-            master, b"No planning workspaces"
-        )
+        no_matches = "无匹配工作区".encode()
+        filtered = read_until(master, no_matches)
+        assert no_matches in filtered
+        assert b"No planning workspaces" not in filtered
         os.write(master, b"\x1b")
         assert b"login" in read_until(master, b"login")
         os.write(master, b":board\r")
@@ -606,6 +607,28 @@ def test_pty_dashboard_expanded_flow_view(tmp_path: Path) -> None:
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
+    finally:
+        close_pty(master)
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_pty_home_returns_to_dashboard_blocker(tmp_path: Path) -> None:
+    login = build_workspace(tmp_path)
+    blocked = login.parent / "blocked"
+    blocked.mkdir()
+    (blocked / "requirement-brief.md").write_text(
+        "# Missing workflow\n\n## Business Goal\n\nRestore checkout\n", encoding="utf-8"
+    )
+    proc, master = spawn(tmp_path, rows=18, cols=100)
+    try:
+        assert b"Restore checkout" in read_until(master, b"q quit")
+        os.write(master, b"\x1bOB")
+        assert b"Users can sign in" in read_until(master, b"Users can sign in")
+        os.write(master, b"\x1bOH")
+        assert b"Restore checkout" in read_until(master, b"Restore checkout")
+        os.write(master, b"q")
+        assert wait_exit(proc, master)[0] == 0
     finally:
         close_pty(master)
         if proc.poll() is None:

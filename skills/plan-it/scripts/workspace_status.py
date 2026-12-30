@@ -843,6 +843,7 @@ def workspace_status(workspace: Path) -> dict:
     result = {
         "slug": workspace.name,
         "title": _title(brief),
+        "goal": _safe_text(section(brief, "Business Goal").strip()),
         "requirement": _requirement(brief),
         "workflow": workflow,
         "publish": str(state.get("publish", "") or ""),
