@@ -386,3 +386,71 @@ def test_dashboard_flow_boxes_start_in_one_column() -> None:
             continue
         columns.add(render.display_width(rendered.split("╭", 1)[0]))
     assert columns == {2, 9}
+
+
+def overview(data: dict, **options) -> str:
+    return text(render.render_screen(
+        data, project="/tmp/project", active_area="dashboard", now=NOW,
+        loaded_at=NOW, **options,
+    ))
+
+
+def test_bare_cli_distinguishes_verification_from_delivery(cli, monkeypatch) -> None:
+    failed = workspace(status="done", implementation={
+        "verified": 8, "total": 8, "status": "failed", "integration": "failed",
+        "confirmation": "unconfirmed",
+    })
+    screens = []
+
+    def launch(project: Path) -> int:
+        session = Session(project, lambda _: payload(failed))
+        screens.append(text(render.render_screen(
+            session.data, project=project, active_area=session.active_area,
+            selected_slug=session.selected_slug, now=NOW,
+        )))
+        return 0
+
+    monkeypatch.setattr("sek.tui.interactive", lambda: True)
+    monkeypatch.setattr("sek.tui.launch", launch)
+    assert cli.run() == 0
+    screen, = screens
+    assert "工单验证 8/8" in screen and "工作区完成 0/1" in screen
+    row = next(line for line in screen.splitlines() if "Payment retries" in line)
+    assert "8/8" in row and "集成失败" in row and "11:00" in row
+    assert "记录更新 2026-12-22 11:00" in screen
+
+
+def test_dashboard_distinguishes_missing_fields_empty_and_error() -> None:
+    screen = overview(payload(workspace(updated_at=None)))
+    assert "项目目标 未记录" in screen and "当前版本 未记录" in screen
+    assert "记录更新 未记录" in screen
+    assert "当前工作" in screen and "Payment retries" in screen
+    empty = overview(payload())
+    assert "暂无规划记录" in empty and "0/0" not in empty
+    error = overview(payload(), error="token=example-private")
+    assert "读取错误" in error and "example-private" not in error
+    assert "暂无规划记录" not in error and "工作区完成" not in error
+
+
+def test_overview_uses_recorded_project_fields_and_latest_workspace() -> None:
+    data = payload(
+        workspace("current", status="done", implementation={
+            "status": "completed", "verified": 2, "total": 2,
+            "integration": "passed", "confirmation": "confirmed",
+        }),
+        workspace("older", updated_at="2026-12-21T12:00:00Z"),
+    )
+    data.update(project_goal="Safe checkout", project_version="v2")
+    screen = overview(data)
+    assert "项目目标 Safe checkout" in screen and "当前版本 v2" in screen
+    assert "记录更新 2026-12-22 11:00 UTC" in screen
+    assert "工单验证 8/11" in screen and "工作区完成 1/2" in screen
+
+
+def test_load_error_does_not_log_credentials(tmp_path, caplog) -> None:
+    def fail(project: Path) -> dict:
+        raise OSError("token=example-private")
+
+    session = Session(tmp_path, fail)
+    assert "读取错误" in overview(session.data, error=session.error)
+    assert "example-private" not in caplog.text

@@ -307,6 +307,9 @@ def _loop(screen, session: Session) -> int:
             data = session.visible_data()
             left_width, right_width = render.column_widths(inner_width)
             pane_width = right_width if left_width else inner_width
+            if session.active_area == "dashboard":
+                pane_width = inner_width
+                main_rows -= render.dashboard_list_height(len(data["workspaces"]), inner_height)
             body = render.view_body_lines(
                 data,
                 session.selected_slug,

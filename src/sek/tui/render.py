@@ -3749,6 +3749,67 @@ def _frame_lines(
     return framed
 
 
+def dashboard_list_height(count: int, rows: int) -> int:
+    return min(count, max(1, rows // 3))
+
+
+def _record_time(value: datetime | None) -> str:
+    return value.strftime("%Y-%m-%d %H:%M") if value else "未记录"
+
+
+def _overview_lines(
+    data: dict, selected_slug: str | None, width: int, height: int,
+    error: str | None, now: object,
+) -> list[list[Span]]:
+    if error:
+        hint = "status script not installed" if "status script is not installed" in error else "按 r 重试"
+        return [[Span(f"读取错误 · Status error · {hint}", "error")]]
+    workspaces = metrics.sidebar_workspaces(data, now)
+    goal = data.get("project_goal") or "未记录"
+    version = data.get("project_version") or "未记录"
+    times = [metrics.parse_time(item.get("updated_at")) for item in workspaces]
+    latest = max(filter(None, times), default=None)
+    lines = [
+        clip_spans([Span(f"项目目标 {goal}", "bold")], max(1, width - 24))
+        + [Span(f"当前版本 {version}", "accent")],
+        [Span(f"记录更新 {_record_time(latest)} UTC", "muted")],
+    ]
+    if not workspaces:
+        return lines + [[Span("WORKSPACES · 暂无规划记录 · No planning workspaces", "muted")]]
+    counts = [
+        metrics.implementation_progress(item) or (0, len(item.get("tickets") or []))
+        for item in workspaces
+    ]
+    verified = sum(pair[0] for pair in counts)
+    total = sum(pair[1] for pair in counts)
+    labels = [metrics.delivery_label(item, now) for item in workspaces]
+    complete = labels.count("已完成")
+    lines[1].append(Span(
+        f"    工单验证 {verified}/{total}    工作区完成 {complete}/{len(workspaces)}", "bold"
+    ))
+    name_width = max(8, width - 40)
+    lines.append(clip_spans([Span("当前工作 · WORKSPACES", "accent")], name_width)
+                 + [Span("进度      状态        更新时间 (UTC)", "muted")])
+    selected = next((i for i, item in enumerate(workspaces) if item.get("slug") == selected_slug), 0)
+    size = dashboard_list_height(len(workspaces), height)
+    start = max(0, min(selected - size // 2, len(workspaces) - size))
+    for index in range(start, start + size):
+        item = workspaces[index]
+        slug = item.get("slug")
+        title = item.get("title") or "未记录"
+        style = "selected" if index == selected else "plain"
+        marker = "▌ ●" if index == selected else "  ○"
+        done, count = counts[index]
+        label = labels[index]
+        lines.append(
+            clip_spans([Span(f"{marker} {slug} · {title}", style)], name_width)
+            + clip_spans([Span(f"{done}/{count}", style)], 10)
+            + clip_spans([Span(label, "red" if label == "集成失败" else style)], 12)
+            + [Span(_record_time(times[index]), "muted")]
+        )
+    return lines
+
+
 def _screen_lines(
     data: dict | None,
     *,
@@ -3789,6 +3850,22 @@ def _screen_lines(
             width,
         )
         return [header, footer]
+
+    if active_area == "dashboard":
+        lines = _overview_lines(payload, selected_slug, width, height, error, now)
+        if height >= 10 and not error:
+            lines.insert(0, header_line(payload, project, width, loaded_at=loaded_at, now=now))
+        remaining = height - len(lines) - 2
+        if remaining > 0 and payload.get("workspaces") and not error:
+            lines.extend(_pane_lines(
+                payload, selected_slug, area=active_area, width=width, height=remaining,
+                scroll=scroll, board_selection=board_selection, error=None, now=now,
+                selected_ticket=selected_ticket,
+            ))
+        lines = [clip_spans(line, width) for line in lines[:height - 1]]
+        while len(lines) < height - 1:
+            lines.append(clip_spans([], width))
+        return lines + [footer]
 
     chrome = _chrome_lines(
         payload, project, width, height, loaded_at=loaded_at, now=now

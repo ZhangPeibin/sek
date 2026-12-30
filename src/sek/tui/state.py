@@ -178,7 +178,11 @@ class Session:
         try:
             data = self._loader(self.project)
         except Exception as exc:  # boundary: keep the TUI usable and show the error
-            LOGGER.exception("failed to load planning status for %s", self.project)
+            # Loader messages and tracebacks can include untrusted subprocess output.
+            LOGGER.error(
+                "failed to load planning status (%s)", type(exc).__name__,
+                exc_info=(SekError, SekError(1, "planning status unavailable"), None),
+            )
             self.error = str(exc) or exc.__class__.__name__
             return False
         if not isinstance(data, dict) or not isinstance(data.get("workspaces"), list):

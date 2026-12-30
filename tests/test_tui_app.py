@@ -568,7 +568,7 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
     (workspace_path / "tickets/T002-second.md").write_text(second, encoding="utf-8")
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
-        initial = read_until(master, b"Password login")
+        initial = read_until(master, b"q quit")
         assert b"TICKETS" in initial
         assert b"Password login" in initial
         os.write(master, b"\t")
