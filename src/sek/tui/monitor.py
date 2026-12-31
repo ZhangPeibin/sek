@@ -23,6 +23,10 @@ def problem(item: dict) -> str:
         return _ticket_problem(item, {})
     implementation = item.get("implementation") or {}
     attention = item.get("attention") or {}
+    if implementation.get("integration_reason"):
+        return record_text(implementation["integration_reason"])
+    if implementation.get("report") in ("conflict", "unavailable"):
+        return _REPORT_LABELS[implementation["report"]]
     if attention.get("message"):
         return record_text(attention["message"])
     for source in (item, implementation):
@@ -202,7 +206,7 @@ def _summary(items: list[dict], width: int, height: int, now: object) -> list[Li
         rows.append(_field(f"{label} {value}", 18, "bold") + _meter(width - 18, a, b, colors))
     blocker = metrics.dashboard_blocker(items)
     owner = blocker or items[0]
-    next_id = (metrics.execution_summary(owner) or {}).get("next")
+    next_id = next_action(owner)
     if height > 6:
         rows.append([])
     if blocker:
@@ -383,23 +387,42 @@ def _rail(item: dict, width: int, selected_stage: str | None) -> list[Line]:
     return [line, position]
 
 
+_REPORT_LABELS = {"generated": "报告已生成", "conflict": "报告冲突", "unavailable": "报告不可用"}
+_CONFIRM_LABELS = {"not-entered": "确认未进入", "awaiting": "等待确认", "confirmed": "已确认"}
+
+
+def next_action(item: dict) -> str | None:
+    if not item.get("selected_feature"):
+        action = (item.get("implementation") or {}).get("integration_next")
+        if action:
+            return action
+    return (metrics.execution_summary(item) or {}).get("next")
+
+
 def _overview(item: dict, tickets: list[dict], width: int) -> list[Line]:
     feature = item.get("selected_feature")
     progress = metrics.implementation_progress(item)
     if feature or progress is None:
         progress = sum(metrics.ticket_phase(t, item) == "verified" for t in tickets), len(tickets)
-    integration = (item.get("implementation") or {}).get("integration")
+    implementation = item.get("implementation") or {}
+    integration = implementation.get("integration")
     result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "集成未记录")
     goal = "目标 " + record_text(item.get("goal"))
     if feature:
         goal = ("目标 " + record_text(feature["goal"])) if feature.get("goal") else "工作区" + goal
         result = "工作区" + result
+    report = implementation.get("report")
+    outcome = [Span(result, "red" if integration == "failed" else "muted")]
+    if report:
+        confirmation = _CONFIRM_LABELS.get(implementation.get("confirmation"), "确认未记录")
+        outcome += [Span(" " + _REPORT_LABELS[report], "muted" if report == "generated" else "red"),
+                    Span(" " + confirmation, "muted")]
     reason = problem(item)
-    next_id = (metrics.execution_summary(item) or {}).get("next")
+    next_id = next_action(item)
     return [
         _field(goal, width),
         _pair([Span(f"已验证 {progress[0]}/{progress[1]}", "bold")],
-              [Span(result, "red" if integration == "failed" else "muted")], width),
+              outcome, width),
         _field("阻塞 " + reason, width, "muted" if reason == "未记录" else "yellow"),
         _field("下一步 " + record_text(next_id), width, "plain" if next_id else "muted"),
     ]
@@ -597,7 +620,12 @@ def _verification(workspace: dict, item: dict, tickets: list[dict], width: int) 
         reason = attention.get("message") if attention.get("kind") == "integration" else None
         if reason == "Integration failed after all tickets were verified":
             reason = None
+        if implementation.get("report"):
+            reason = problem(workspace)
         rows.append(_field("工作区集成原因 " + record_text(reason), width, "red"))
+    if implementation.get("integration_next"):
+        prefix = "工作区" if item.get("selected_feature") else ""
+        rows.append(_field(prefix + "下一步 " + record_text(implementation["integration_next"]), width))
     local = _ticket_problem(item, {})
     if local != "未记录":
         rows.append(_field(local, width, "yellow"))

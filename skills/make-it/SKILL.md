@@ -171,7 +171,10 @@ Supply `verification` as lists keyed by `passed`, `failed`, and `not_run`. Use
 exact command strings for passes and `command: reason` for other outcomes.
 Supply `review="passed"` only
 for a successful aggregate review, a description for findings, or `None` for
-missing review. The helper saves state and writes the current report to
+missing review. Include the actual final verifier's name in `integration_actor`
+and any recorded remediation or follow-up in `next_step`. Omit either optional
+argument when unknown. Use single-line entries without credentials or control
+characters throughout the report. The helper saves state and writes the current report to
 `reports/implementation-report.md` with ticket phases, commits, and passed/failed/not run outcomes.
 
 1. Read the newly written report and present it in full to the user. On

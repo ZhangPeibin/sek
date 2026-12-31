@@ -1236,3 +1236,27 @@ def test_report_save_preserves_linked_approved_files(tmp_path, link):
         assert not saved["awaiting_confirmation"] and "report_sha256" not in saved
         assert implementation_state.main([str(workspace), "confirm"]) == 1
     assert approved.read_bytes() == original
+
+
+@pytest.mark.parametrize("field", ["integration_actor", "next_step", "review", "verification"])
+@pytest.mark.parametrize("value", [
+    "token=private-value", "run checks --password private-value",
+    "run checks --access-token private-value", "run checks --API_KEY 'private-value'",
+])
+def test_integration_rejects_sensitive_evidence_before_writing(tmp_path, field, value):
+    workspace = build_workspace(tmp_path)
+    evidence = {"failed": [value]} if field == "verification" else value
+    with pytest.raises(implementation_state.StateError) as error:
+        _integrate(workspace, _verified_state(), **{field: evidence})
+    assert "private-value" not in str(error.value)
+    assert not (workspace / report.REPORT_PATH).exists()
+
+
+def test_integration_rejects_sensitive_commits_before_saving_state(tmp_path):
+    workspace = build_workspace(tmp_path)
+    state = _verified_state()
+    state["tickets"]["T001"]["commit"] = "run checks --token private-value"
+    with pytest.raises(implementation_state.StateError, match="sensitive"):
+        _integrate(workspace, state)
+    assert not implementation_state.state_path(workspace).exists()
+    assert not (workspace / report.REPORT_PATH).exists()

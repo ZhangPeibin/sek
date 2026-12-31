@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from check_state import check as check_state_workspace, parse_state
+from delivery_evidence import read_delivery
 from planning_common import (
     FEATURE,
     SENSITIVE_EVIDENCE,
@@ -935,6 +936,7 @@ def workspace_status(workspace: Path) -> dict:
             implementation["integration"], implementation["confirmation"] = _delivery(
                 implementation, implementation_data.get("events")
             )
+            implementation.update(read_delivery(workspace, implementation, implementation_data))
     result = {
         "slug": workspace.name,
         "title": _title(brief),
@@ -1033,6 +1035,8 @@ def render_text(data: dict) -> str:
                     f" integration={implementation['integration']}"
                     f" confirmation={implementation['confirmation']}"
                 )
+                if implementation.get("report"):
+                    line += f" report={implementation['report']}"
             if problems:
                 line += " problems: " + "; ".join(
                     _safe_text(problem) for problem in problems

@@ -463,7 +463,7 @@ def test_role_checks_reject_unsafe_input_without_recording(cli):
     ):
         record = path / target
         before = record.read_bytes() if record.exists() else None
-        for value in ("token=private-value", "abc\x1b[2J", "  "):
+        for value in ("token=private-value", "check --token private-value", "abc\x1b[2J", "  "):
             output = _record(path, script, *args, value, success=False)
             assert "private-value" not in output
             assert (record.read_bytes() if record.exists() else None) == before
@@ -567,3 +567,170 @@ def test_verify_preserves_ticket_scope_and_legacy_integration_without_an_actor(c
     for frame in (first, second):
         assert "▸ 工作区 集成验证者" in frame and "状态 失败" in frame
         assert "执行者 未记录" in frame and "ExportQA" not in frame and "Lin" not in frame
+
+
+LEGACY_REPORT = """# Implementation Report
+
+**Workspace:** `.sek/planning/login/`
+
+## Status
+- Overall status: `failed`
+- Confirmation: pending
+
+## Verification
+### Passed
+- T001 — local test only
+- 全量 uv run pytest 通过 678 项。
+- 规则检查通过 20 条规则。
+### Failed
+- T007 首轮失败，重试已修复并通过。
+- 最终集成复核未通过。T001 / T006 重复预览错误报告清单更新。
+- 来源 URL 查询参数中的 Token 未从脱敏结果移除。
+### Not Run
+- Remote CI
+
+## Blockers and Conflicts
+- 最终集成检查失败。需修复来源脱敏与幂等比较，增加回归用例并重新验证。
+
+## Next Step
+集成验证失败，当前不进入完成确认。
+"""
+
+
+def _legacy_workspace(project):
+    import json
+    from test_plan_it_checks import TICKET, build_workspace
+
+    workspace = build_workspace(project)
+    tickets = {}
+    for i in range(1, 9):
+        key = f"T{i:03}"
+        (workspace / f"tickets/{key}-login.md").write_text(TICKET.replace("T001", key))
+        tickets[key] = {"status": "verified", "verified_by": "TicketReviewer"}
+    (workspace / "metadata/implementation.json").write_text(json.dumps({
+        "status": "failed", "tickets": tickets, "awaiting_confirmation": False,
+    }))
+    return workspace / "reports/implementation-report.md"
+
+
+def test_legacy_delivery_keeps_checks_and_remediation_separate_from_ticket_results(cli, monkeypatch):
+    from sek import status
+
+    report = _legacy_workspace(cli.project)
+    report.write_text(LEGACY_REPORT)
+    frames = status_frames(cli, monkeypatch, status.collect(cli.project), "]]]v" + "j" * 8 + "\n" * 8,
+                           size=(24, 80))
+    for frame in (frames[0], frames[3], frames[12]):
+        assert all(word in frame for word in ("已验证 8/8", "集成失败", "报告已生成", "确认未进入",
+                                              "脱敏", "修复 T001、T006 后重新集成验证"))
+    assert "▸ 工作区 集成验证者" in frames[12]
+    assert "执行者 未记录" in frames[12] and "状态 失败" in frames[12]
+    checks = "".join(frame.split("执行者 ")[1] for frame in frames[12:])
+    assert all(word in checks for word in ("通过", "pytest", "规则检查", "失败", "重复预览",
+                                           "URL", "Token", "脱敏", "Remote", "CI"))
+    assert "TicketReviewer" not in checks and "local test" not in checks and "首轮" not in checks
+    assert report.read_text() == LEGACY_REPORT
+
+
+@pytest.mark.parametrize("issue", ["unreadable", "damaged", "conflict", "linked", "sensitive", "flag"])
+def test_report_problem_preserves_ticket_progress_and_never_exposes_raw_data(cli, monkeypatch, issue):
+    from sek import status
+
+    report = _legacy_workspace(cli.project)
+    if issue == "linked":
+        target = cli.project / "outside"
+        target.write_text(LEGACY_REPORT)
+        report.symlink_to(target)
+    else:
+        report.write_bytes({
+            "damaged": b"# Implementation Report\n## Verification\n### Passed\n- pytest",
+            "unreadable": b"\xff",
+            "conflict": LEGACY_REPORT.replace("### Passed", "### Passed\n- pytest").replace(
+                "### Failed", "### Failed\n- pytest: mismatch").encode(),
+            "flag": LEGACY_REPORT.replace("Remote CI", "run checks --api-key private-value").encode(),
+            "sensitive": LEGACY_REPORT.replace("Remote CI", "Bearer private-value\x1b[2J").encode(),
+        }[issue])
+    data = status.collect(cli.project)
+    frames = status_frames(cli, monkeypatch, data, "]]]v" + "j" * 8)
+    for frame in (frames[0], frames[3], frames[-1]):
+        assert "已验证 8/8" in frame and "集成通过" not in frame
+        assert ("冲突" if issue == "conflict" else "不可用") in frame
+    assert "private-value" not in str(data) and "private-value" not in "".join(frames)
+    assert "pytest" not in frames[-1].split("执行者 ")[1]
+
+
+def test_status_hides_secret_flags_in_integration_fields_before_rendering(cli, monkeypatch):
+    item = workspace(
+        tickets=[ticket("T001", "Index", phase="verified")],
+        implementation={"status": "failed", "verified": 1, "total": 1, "integration": "failed",
+                        "report": "generated", "confirmation": "not-entered",
+                        "integration_actor": "check --access-token private-value",
+                        "integration_reason": "check --api-key private-value",
+                        "integration_next": "check --token private-value",
+                        "integration_checks": "run checks --password private-value"},
+    )
+    frames = status_frames(cli, monkeypatch, payload(item), "]]]vj", size=(24, 80))
+    assert "private-value" not in "".join(frames)
+    assert "执行者 已隐藏" in frames[-1] and "检查 已隐藏" in frames[-1]
+
+
+def test_generated_failure_records_integration_actor_and_next_action(cli, monkeypatch):
+    from sek import status
+    from test_implement_workflow import _integrate, _verified_state
+    from test_plan_it_checks import build_workspace
+
+    workspace = build_workspace(cli.project)
+    assert _integrate(workspace, _verified_state(), integration_actor="FinalReviewer",
+                      next_step="Repair cache and retry", review="Cache mismatch") == "failed"
+    frames = status_frames(cli, monkeypatch, status.collect(cli.project), "]]]vj")
+    for frame in (frames[0], frames[3], frames[-1]):
+        assert all(label in frame for label in ("报告已生成", "确认未进入", "集成失败",
+                                               "Cache mismatch", "Repair cache and retry"))
+    assert "执行者 FinalReviewer" in frames[-1] and "pytest" in frames[-1]
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_confirmed_legacy_report_allows_optional_unrun_checks_but_not_conflicts(cli, monkeypatch, mismatch):
+    import json
+    from sek import status
+
+    report = _legacy_workspace(cli.project)
+    state_path = report.parents[1] / "metadata/implementation.json"
+    state = json.loads(state_path.read_text())
+    state.update(status="completed", events=[{"type": "report_confirmed"}])
+    state_path.write_text(json.dumps(state))
+    text = LEGACY_REPORT.split("### Failed")[0].replace("`failed`", "`completed`").replace(
+        "Confirmation: pending", "Confirmation: confirmed")
+    text += "### Failed\n" + ("- pytest: failure\n" if mismatch else "- None.\n")
+    report.write_text(text + "### Not Run\n- Optional external publishing\n")
+    data = status.collect(cli.project)
+    view = status_frames(cli, monkeypatch, data, "]]]")[-1]
+    assert "已验证 8/8" in view
+    if mismatch:
+        assert "报告冲突" in view and "集成通过" not in view
+    else:
+        assert "集成通过 报告已生成 已确认" in view
+
+
+@pytest.mark.parametrize("step", ["written", "presented", "confirmed", "tampered"])
+def test_generated_report_tracks_confirmation_separately(cli, monkeypatch, step):
+    from sek import status
+    from test_implement_workflow import _integrate, _verified_state
+    from test_plan_it_checks import build_workspace
+
+    workspace = build_workspace(cli.project)
+    state = _verified_state()
+    assert _integrate(workspace, state) == "present-report"
+    if step != "written":
+        _record(workspace, SET_PHASE, "presented", state["report_sha256"])
+    if step == "confirmed":
+        _record(workspace, SET_PHASE, "confirm")
+    elif step == "tampered":
+        report = workspace / "reports/implementation-report.md"
+        report.write_text(report.read_text().replace("pytest", "other"))
+    view = status_frames(cli, monkeypatch, status.collect(cli.project), "]]]")[-1]
+    if step == "tampered":
+        assert "报告冲突" in view and "集成通过" not in view
+    else:
+        confirmation = {"written": "确认未进入", "presented": "等待确认", "confirmed": "已确认"}
+        assert f"集成通过 报告已生成 {confirmation[step]}" in view

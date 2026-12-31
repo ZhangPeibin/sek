@@ -60,9 +60,16 @@ DEFAULT_PHASE_EVENTS = {
     "blocked": "ticket_block",
 }
 TICKET_RE = re.compile(r"\bT\d{3}\b")
+_SENSITIVE_KEY = (
+    r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
+    r"|session(?:[_-]?id)?|\bsid)"
+)
 SENSITIVE_EVIDENCE = re.compile(
-    r"""(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
-    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY", re.I
+    rf"""{_SENSITIVE_KEY}(?:\s*['"])?\s*[:=]"""
+    # Whitespace separates values only for flags, not prose such as "Token rotation".
+    rf"""|(?<![\w-])-{{1,2}}(?:[a-z0-9]+[-_])*{_SENSITIVE_KEY}['"]?\s+\S"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+    re.IGNORECASE,
 )
 
 
@@ -70,7 +77,7 @@ class StateError(ValueError):
     """Invalid implementation state or transition."""
 
 
-def _validate_evidence(*values: str | None) -> None:
+def validate_evidence(*values: str | None) -> None:
     for value in values:
         if value is not None and (
             not isinstance(value, str) or not value.strip() or len(value) > 2048
@@ -90,7 +97,7 @@ def _validate_reviewers(reviewers: object, tickets: dict) -> None:
         if not isinstance(reviewer, dict) or set(reviewer) != {"name", "ticket", "duty", "attempts"}:
             raise StateError("invalid reviewer configuration")
         name, ticket, duty = reviewer["name"], reviewer["ticket"], reviewer["duty"]
-        _validate_evidence(name, ticket, duty)
+        validate_evidence(name, ticket, duty)
         if not name or not duty or (ticket is not None and ticket not in tickets):
             raise StateError("invalid reviewer name, duty or ticket")
         if (name, ticket) in seen:
@@ -102,7 +109,7 @@ def _validate_reviewers(reviewers: object, tickets: dict) -> None:
             if (not isinstance(attempt, dict) or attempt.get("status") not in REVIEW_STATUSES
                     or set(attempt) - {"status", "actor", "note", "next_step"}):
                 raise StateError("invalid review attempt")
-            _validate_evidence(attempt.get("actor"), attempt.get("note"), attempt.get("next_step"))
+            validate_evidence(attempt.get("actor"), attempt.get("note"), attempt.get("next_step"))
             if attempt["status"] == "not-entered" and attempt.get("actor"):
                 raise StateError("an unstarted review cannot have an actor")
 
@@ -119,7 +126,7 @@ def _update_reviewer(state: dict, args: argparse.Namespace) -> None:
         return
     if args.duty is not None or args.phase not in REVIEW_STATUSES:
         raise StateError("record-review requires a result of passed, failed or not-entered")
-    _validate_evidence(args.agent, args.model)
+    validate_evidence(args.agent, args.model)
     for reviewer in reviewers:
         if reviewer["name"] == name and reviewer["ticket"] == args.ticket:
             attempt = {"status": args.phase, "actor": _agent_label(args.agent, args.model),
@@ -308,6 +315,10 @@ def validate_state(state: object) -> list[str]:
                 value = entry.get(field)
                 if value is not None and not _valid_timestamp(value):
                     problems.append(f"invalid {field} for {ticket_id}: {value!r}")
+            try:
+                validate_evidence(entry.get("commit"))
+            except StateError:
+                problems.append(f"invalid or sensitive commit for {ticket_id}")
             for field in ("implemented_by", "verified_by", "implementation_check"):
                 value = entry.get(field)
                 if value is not None and (
@@ -454,7 +465,7 @@ def set_ticket_phase(
         raise StateError("; ".join(problems))
     if phase not in TICKET_PHASES:
         raise StateError(f"invalid ticket phase: {phase}")
-    _validate_evidence(implementation_check, note, agent, model)
+    validate_evidence(commit, implementation_check, note, agent, model)
     if implementation_check is not None and phase != "verifying":
         raise StateError("--implementation-check requires a handoff to verifying")
     if event_type is not None and event_type not in EVENT_TYPES:
@@ -468,6 +479,8 @@ def set_ticket_phase(
     entry = state["tickets"][ticket_id]
     now = _now()
     state.pop("report_sha256", None)
+    if "integration_report_sha256" in state:
+        state["integration_report_sha256"] = None
     if state.get("awaiting_confirmation"):
         state["awaiting_confirmation"] = False
     if state["status"] == "completed":

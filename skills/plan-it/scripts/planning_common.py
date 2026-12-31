@@ -85,9 +85,16 @@ AC_CHECKBOX = re.compile(r"[-*]\s+\[[ xX]\]\s+(AC-\d+)")
 
 STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
 
+_SENSITIVE_KEY = (
+    r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
+    r"|session(?:[_-]?id)?|\bsid)"
+)
 SENSITIVE_EVIDENCE = re.compile(
-    r"""(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
-    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY", re.I
+    rf"""{_SENSITIVE_KEY}(?:\s*['"])?\s*[:=]"""
+    # Whitespace separates values only for flags, not prose such as "Token rotation".
+    rf"""|(?<![\w-])-{{1,2}}(?:[a-z0-9]+[-_])*{_SENSITIVE_KEY}['"]?\s+\S"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+    re.IGNORECASE,
 )
 
 

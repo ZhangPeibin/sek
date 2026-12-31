@@ -1756,7 +1756,9 @@ def _delivery_spans(implementation: dict) -> list[Span]:
     integration = sanitize(implementation["integration"])
     report = sanitize(implementation.get("confirmation") or "unknown")
     failed = integration == "failed"
-    if report == "awaiting":
+    if implementation.get("report"):
+        report = f"{sanitize(implementation['report'])}   Confirm {report}"
+    elif report == "awaiting":
         report = "awaiting confirmation"
     return [
         Span(("! " if failed else "") + f"Integration {integration}", "red" if failed else "bold"),
@@ -3803,7 +3805,7 @@ def _risk_lines(workspaces: list[dict]) -> list[list[Span]]:
     blocker = metrics.dashboard_blocker(workspaces)
     owner = blocker or workspaces[0]
     slug = monitor.record_text(owner.get("slug"))
-    next_id = (metrics.execution_summary(owner) or {}).get("next")
+    next_id = monitor.next_action(owner)
     if blocker:
         risk = [Span(f"! 当前阻塞 {slug}  ", "red"), Span("Home 定位  ", "muted"),
                 Span(monitor.problem(blocker), "bold")]

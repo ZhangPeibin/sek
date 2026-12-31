@@ -210,8 +210,13 @@ def _validate_implementation(item: dict) -> None:
     if "integration" in implementation or "confirmation" in implementation:
         if implementation.get("integration") not in ("pending", "failed", "passed", "unknown"):
             raise SekError(3, "invalid workspace status output: implementation.integration")
-        if implementation.get("confirmation") not in ("unconfirmed", "awaiting", "confirmed", "unknown"):
+        if implementation.get("confirmation") not in ("unconfirmed", "awaiting", "confirmed", "unknown", "not-entered"):
             raise SekError(3, "invalid workspace status output: implementation.confirmation")
+    if implementation.get("report") not in (None, "generated", "unavailable", "conflict"):
+        raise SekError(3, "invalid workspace status output: implementation.report")
+    for key in ("integration_actor", "integration_checks", "integration_next", "integration_reason"):
+        if key in implementation and not isinstance(implementation[key], str):
+            raise SekError(3, f"invalid workspace status output: implementation.{key}")
     reviewers = implementation.get("reviewers", [])
     if not isinstance(reviewers, list):
         raise SekError(3, "invalid workspace status output: expected reviewer list")
@@ -465,6 +470,8 @@ def render_text(data: dict) -> str:
                     f" integration={implementation['integration']}"
                     f" confirmation={implementation['confirmation']}"
                 )
+                if implementation.get("report"):
+                    line += f" report={implementation['report']}"
             if problems:
                 line += " problems: " + "; ".join(_sanitize(problem) for problem in problems)
             lines.append(line)

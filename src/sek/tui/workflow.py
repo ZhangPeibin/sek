@@ -442,7 +442,7 @@ def _attempt_roles(label: str, duty: str, attempts: list[dict]) -> list[Role]:
 def _workspace_reviews(workspace: dict) -> list[Role]:
     implementation = workspace.get("implementation") or {}
     status = _agent_text(implementation.get("integration"))
-    rows = [Role("工作区 集成验证者", "执行整体检查并审查跨工单影响",
+    rows = [Role("工作区 集成验证者", "整体检查与跨工单审查",
                  _agent_text(implementation.get("integration_actor")),
                  _REVIEW_RESULTS.get(status, ""),
                  _agent_text(implementation.get("integration_checks")))]
@@ -581,10 +581,13 @@ def _delivery_steps(workspace: dict) -> tuple[str, str, str]:
             "confirmed": "verified",
             "awaiting": "awaiting-approval",
             "unconfirmed": "pending",
+            "not-entered": "pending",
         }.get(confirmation, "needs-attention")
         return "verified", "verified", confirm
     if integration in ("failed", "unknown"):
-        return "needs-attention", "pending", "pending"
+        report = {"generated": "verified", "unavailable": "needs-attention",
+                  "conflict": "needs-attention"}.get(implementation.get("report"), "pending")
+        return "needs-attention", report, "pending"
     return "pending", "pending", "pending"
 
 

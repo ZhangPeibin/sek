@@ -26,6 +26,8 @@ def render_report(
     verification: dict[str, Iterable[object]] | None = None,
     blockers: Iterable[object] | None = None,
     limitations: Iterable[object] | None = None,
+    integration_actor: str | None = None,
+    next_step: str | None = None,
 ) -> str:
     lines = [
         "# Implementation Report",
@@ -45,6 +47,10 @@ def render_report(
             "- Confirmation: "
             + ("confirmed" if state.get("status") == "completed" else "pending")
         )
+    if integration_actor:
+        lines.append(f"- Integration verifier: {integration_actor}")
+    if next_step:
+        lines.append(f"- Next step: {next_step}")
     lines.extend(["", "## Tickets", "", "| Ticket | Phase | Commit |", "|---|---|---|"])
     tickets = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
     for ticket_id in sorted(tickets):
