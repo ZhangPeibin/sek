@@ -403,6 +403,7 @@ def _hierarchy(
     owners: dict[str, str] = {}
     spec_paths: dict[str, Path] = {}
     spec_titles: dict[str, str] = {}
+    spec_goals: dict[str, str] = {}
     for path in specs(workspace):
         text = read(path)
         match = FEATURE.search(path.name)
@@ -415,6 +416,9 @@ def _hierarchy(
             continue
         spec_paths[feature_id] = path
         spec_titles[feature_id] = _spec_title(text, feature_id)
+        goal = section(text, "Goal").strip()
+        if goal:
+            spec_goals[feature_id] = _safe_text(goal)
 
     features: list[dict] = []
     by_feature: dict[str, dict] = {}
@@ -429,6 +433,8 @@ def _hierarchy(
             "spec_ready": bool(spec_path and _spec_ready(workspace, feature_id, spec_path)),
             "tickets": [],
         }
+        if feature_id in spec_goals:
+            feature["goal"] = spec_goals[feature_id]
         features.append(feature)
         by_feature[feature_id] = feature
 
@@ -448,8 +454,11 @@ def _hierarchy(
         text = read(path)
         parent = ticket_parent(text) or ""
         declared = ticket_spec(text)
-        if declared and owners.get(declared, parent) != parent:
-            parent = ""
+        if declared:
+            # Missing files can still contradict the declared parent by name.
+            match = FEATURE.match(Path(declared).name)
+            if owners.get(declared, parent) != parent or (match and match[0] != parent):
+                parent = ""
         owners[path.relative_to(workspace).as_posix()] = parent
         progress = _checkbox_progress(text)
         entry = {
@@ -722,10 +731,19 @@ def _implementation(
     if not isinstance(raw_tickets, dict):
         problems.append("implementation tickets must be an object")
         raw_tickets = {}
+    if problems:
+        return (
+            {"status": "unknown", "verified": 0, "total": len(ticket_ids),
+             "problems": problems, "awaiting_confirmation": False},
+            {key: {"status": "unknown"} for key in ticket_ids},
+            None,
+        )
+    _ticket_reviews(data.get("events"), ticket_entries)
     details: dict[str, dict] = {}
-    for ticket_id in ticket_ids:
+    for ticket in ticket_entries:
+        ticket_id = ticket["id"]
         raw_entry = raw_tickets.get(ticket_id)
-        if raw_entry is None:
+        if ticket_id not in raw_tickets:
             details[ticket_id] = {"status": "pending"}
             continue
         phase = raw_entry.get("status") if isinstance(raw_entry, dict) else None
@@ -733,6 +751,13 @@ def _implementation(
             problems.append(_safe_text(f"invalid implementation phase for {ticket_id}: {phase!r}"))
             details[ticket_id] = {"status": "unknown"}
             continue
+        attempts = ticket.get("verification_attempts")
+        expected = {"verified": "passed", "failed": "failed"}.get(phase)
+        if attempts and expected and attempts[-1]["status"] != expected:
+            # Reconcile before progress, dependency readiness and delivery are computed.
+            problems.append(f"{ticket_id} 验证记录冲突")
+            ticket["verification_conflict"] = True
+            phase = "unknown"
         detail: dict = {"status": phase}
         commit = raw_entry.get("commit")
         if isinstance(commit, str) and commit.strip():
@@ -753,31 +778,14 @@ def _implementation(
                 detail[field] = timestamp
         details[ticket_id] = detail
     if problems:
-        return (
-            {
-                "status": "unknown",
-                "verified": 0,
-                "total": len(ticket_ids),
-                "problems": problems,
-                "awaiting_confirmation": False,
-            },
-            {
-                ticket_id: {"status": "unknown"}
-                for ticket_id in ticket_ids
-            },
-            None,
-        )
-    phases = {
-        ticket_id: str(details[ticket_id]["status"])
-        for ticket_id in ticket_ids
-    }
-    verified = sum(1 for ticket_id in ticket_ids if phases.get(ticket_id) == "verified")
+        status = "unknown"
+        data["awaiting_confirmation"] = False
     return (
         {
             "status": status,
-            "verified": verified,
+            "verified": sum(details[key]["status"] == "verified" for key in ticket_ids),
             "total": len(ticket_ids),
-            "problems": [],
+            "problems": problems,
             "awaiting_confirmation": data.get("awaiting_confirmation") is True,
         },
         details,
@@ -925,7 +933,6 @@ def workspace_status(workspace: Path) -> dict:
                 if detail.get(field):
                     ticket[f"implementation_{field}"] = detail[field]
         if implementation_data is not None:
-            _ticket_reviews(implementation_data.get("events"), ticket_entries)
             if "reviewers" in implementation_data:
                 reviewers = _reviewers(implementation_data["reviewers"], set(details))
                 if reviewers is None:

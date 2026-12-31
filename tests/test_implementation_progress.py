@@ -1068,3 +1068,52 @@ def test_workspace_delivery_across_status_outputs(
     else:
         assert (item["attention"] or {}).get("kind") != "integration"
     assert {p: p.read_bytes() for p in workspace.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("bad_phase", ["invalid", None])
+def test_bad_phase_keeps_other_verified_results(cli: Runner, capsys, bad_phase):
+    workspace = build_workspace(cli.project)
+    for n in range(2, 7):
+        (workspace / f"tickets/T00{n}-extra.md").write_text(TICKET.replace("T001", f"T00{n}"))
+    tickets = {f"T00{n}": {"status": "verified"} for n in range(1, 7)}
+    tickets["T001"] = {"status": bad_phase}
+    _write_state(workspace, {"status": "completed", "tickets": tickets})
+    assert cli.run("status", "--json") == 0
+    [item] = json.loads(capsys.readouterr().out)["workspaces"]
+    assert item["implementation"]["verified"] == 5
+    assert item["implementation"]["problems"]
+    assert item["implementation"]["status"] == "unknown"
+    assert [t["implementation"] for t in item["tickets"]] == ["unknown"] + ["verified"] * 5
+
+
+def test_bad_verification_encoding_only_invalidates_affected_evidence(cli: Runner, capsys):
+    workspace = build_workspace(cli.project)
+    (workspace / "metadata/verification/specs/F001.md").write_bytes(b"\xff")
+    _write_state(workspace, {"status": "completed", "tickets": {"T001": {"status": "verified"}}})
+    assert cli.run("status", "--json") == 0
+    [item] = json.loads(capsys.readouterr().out)["workspaces"]
+    assert item["status"] == "invalid-done"
+    assert item["implementation"]["verified"] == 1
+    assert item["stages"][2]["verification"]["problems"]
+    assert item["stages"][0]["status"] == "approved"
+
+
+@pytest.mark.parametrize(("phase", "outcome"), [
+    ("verified", "verification_failure"), ("failed", "verification_pass"),
+])
+def test_conflicting_result_never_counts_as_passed(cli: Runner, capsys, phase, outcome):
+    workspace = build_workspace(cli.project)
+    _write_state(workspace, {
+        "status": "completed", "tickets": {"T001": {"status": phase}},
+        "events": [{"type": outcome, "ticket": "T001", "timestamp": "2026-12-31T05:00:00Z"},
+                   {"type": "report_confirmed", "timestamp": "2026-12-31T05:01:00Z"}],
+    })
+    assert cli.run("status", "--json") == 0
+    [item] = json.loads(capsys.readouterr().out)["workspaces"]
+    assert metrics.implementation_progress(item) == (0, 1)
+    assert item["implementation"]["integration"] != "passed"
+    assert item["tickets"][0]["implementation"] == "unknown"
+    assert any("T001" in message for message in item["implementation"]["problems"])
+    for stage in ("implement", "verify"):
+        roles = workflow.stage_roles(item, stage)
+        assert next(r for r in roles if r.label == "T001 验证者").status == "记录冲突"

@@ -478,6 +478,10 @@ def stage_roles(workspace: dict, key: str) -> list[Role]:
         attempts = ticket.get("verification_attempts") if key == "verify" else None
         if attempts:
             roles.extend(_attempt_roles(label, duty, attempts))
+            if ticket.get("verification_conflict"):
+                latest = roles[-1]
+                roles[-1] = Role(latest.label, duty, latest.actor, "记录冲突", latest.checks)
+                continue
             if phase in ("verified", "failed"):
                 latest = roles[-1]
                 if latest.status != result:
@@ -487,6 +491,8 @@ def stage_roles(workspace: dict, key: str) -> list[Role]:
                 continue
             if phase != "verifying":
                 continue
+        if ticket.get("verification_conflict"):
+            result = "记录冲突"
         roles.append(Role(label, duty, actor, result, note))
     if key == "verify":
         roles.extend(_workspace_reviews(workspace))
@@ -645,6 +651,8 @@ def _verify_stage_status(workspace: dict, counts: dict[str, int]) -> str:
     if not isinstance(implementation, dict):
         return "pending"
     impl_status = str(implementation.get("status") or "pending")
+    if any(ticket.get("verification_conflict") for ticket in metrics.workspace_tickets(workspace)):
+        return "needs-attention"
     final, _, confirm = _delivery_steps(workspace)
     if "needs-attention" in (final, confirm):
         return "needs-attention"

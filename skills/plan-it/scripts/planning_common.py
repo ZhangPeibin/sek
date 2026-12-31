@@ -101,7 +101,7 @@ SENSITIVE_EVIDENCE = re.compile(
 def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 

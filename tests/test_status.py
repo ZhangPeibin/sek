@@ -32,6 +32,7 @@ def test_status_json_lists_workspaces(cli: Runner, capsys) -> None:
         {
             "id": "F001",
             "title": "Password login",
+            "goal": "A user can sign in with email and password.",
             "spec_ready": True,
             "tickets": ["T001"],
         }

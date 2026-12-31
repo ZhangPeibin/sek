@@ -42,6 +42,9 @@ def problem(item: dict) -> str:
 
 
 def _ticket_problem(item: dict, implementation: dict) -> str:
+    for ticket in metrics.workspace_tickets(item):
+        if ticket.get("verification_conflict"):
+            return f"{record_text(ticket['id'])} 验证记录冲突"
     for phase, label in (("failed", "失败"), ("blocked", "阻塞")):
         entries = metrics.execution_tickets(item, phase)
         if entries:
@@ -435,6 +438,8 @@ _PHASES = {
 
 
 def _phase(ticket: dict, workspace: dict) -> Span:
+    if ticket.get("verification_conflict"):
+        return Span("! 记录冲突", "error")
     phase = metrics.ticket_phase(ticket, workspace)
     glyph, color = stage_glyph(phase)
     name = "规划中" if phase == "in-progress" and not metrics.uses_implementation(workspace) else _PHASES.get(phase, "未知")
@@ -587,7 +592,7 @@ def _history(item: dict, rows: list[Line], index: int, width: int, height: int) 
     for i in _window(len(events), index, (height - len(rows)) // 2):
         time, event = events[i]
         stamp = time.strftime("%m-%d %H:%M:%S") if time else "时间未记录"
-        ticket = record_text(event.get("ticket")) if event.get("ticket") else "工作区"
+        ticket = record_text(event.get("ticket") or event.get("feature") or "工作区")
         kind = record_text(event.get("type"))
         label = HANDOFF_EVENTS[kind][1] if kind in HANDOFF_EVENTS else {
             "workspace_start": "工作区启动", "workspace_resume": "工作区恢复",

@@ -118,7 +118,10 @@ def scoped_workspace(workspace: dict, feature_id: str | None) -> dict:
                 else:
                     conflict = True
             elif entry.get("feature") == feature_id:
-                conflict = True
+                if field == "ticket" and field not in entry:
+                    execution[key].append(entry)
+                else:
+                    conflict = True
     next_id = (execution_summary(workspace) or {}).get("next")
     if isinstance(next_id, str) and next_id in ids:
         execution["next"] = next_id

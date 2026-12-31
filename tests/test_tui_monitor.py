@@ -734,3 +734,39 @@ def test_generated_report_tracks_confirmation_separately(cli, monkeypatch, step)
     else:
         confirmation = {"written": "确认未进入", "presented": "等待确认", "confirmed": "已确认"}
         assert f"集成通过 报告已生成 {confirmation[step]}" in view
+
+
+def test_feature_only_events_and_goal_use_the_declared_scope(cli, monkeypatch):
+    import json
+    from sek import status
+    from test_plan_it_checks import build_workspace
+
+    path = build_workspace(cli.project)
+    (path / "metadata/implementation.json").write_text(json.dumps({
+        "status": "in-progress", "tickets": {},
+        "events": [
+            {"feature": "F001", "type": "verification_start", "note": "feature review",
+             "timestamp": NOW.isoformat()},
+            {"feature": "F001", "type": "verification_start", "note": "undated review"},
+            {"feature": "F002", "type": "verification_start", "note": "other feature"},
+        ],
+    }))
+    data = status.collect(cli.project)
+    _, feature, history = status_frames(cli, monkeypatch, data, "f[")
+    assert "目标 A user can sign in with email and password." in feature
+    assert "F001  开始验证" in history and "归属" not in history
+    assert "other feature" not in history
+    assert history.index("feature review") < history.index("undated review")
+
+
+def test_missing_spec_name_cannot_override_conflicting_parent(cli, monkeypatch):
+    from sek import status
+    from test_plan_it_checks import build_workspace
+
+    path = build_workspace(cli.project)
+    ticket = path / "tickets/T001-login.md"
+    ticket.write_text(ticket.read_text().replace("F001-login.md", "F002-missing.md"))
+    data = status.collect(cli.project)
+    assert data["workspaces"][0]["tickets"][0]["feature"] == ""
+    _, feature, tickets = status_frames(cli, monkeypatch, data, "f]")
+    assert "归属" in feature and "暂无工单" in tickets
