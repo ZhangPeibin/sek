@@ -45,7 +45,7 @@ def _ticket_problem(item: dict, implementation: dict) -> str:
             return f"{record_text(entry.get('id'))} {label} {record_text(entry.get('note'))}"
         for ticket in item.get("tickets") or []:
             if metrics.ticket_phase(ticket, item) == phase:
-                return f"{record_text(ticket.get('id'))} {label}"
+                return f"{record_text(ticket.get('id'))} {label} {record_text(ticket.get('implementation_note'))}"
         if implementation.get("status") == phase:
             return f"执行{label}"
     return "未记录"
@@ -496,53 +496,164 @@ def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
                   _tag(commit, tone) if commit else [], [], [])
 
 
-def _tickets(item: dict, times: dict[str, metrics.TicketTiming], width: int, height: int,
-             selected: str | None, focused: bool, by_time: bool, show_docs: bool,
-             document_index: int, rail: list[Line]) -> list[Line]:
+def _tabs(active: str, width: int) -> Line:
+    labels = [
+        Span(f"[{label}]" if key == active else f" {label} ",
+             "tab_active" if key == active else "tab")
+        for key, label in metrics.DETAIL_TABS.items()
+    ]
+    return _pair(labels, [Span("[ ] 切页", "muted")], width)
+
+
+def _documents(item: dict, rows: list[Line], index: int, width: int, height: int,
+               *, focused: bool = True) -> Line:
+    paths = metrics.workspace_documents(item)
+    rows.append(_field(".sek/planning/" + record_text(item.get("slug")) + "/", width, "accent"))
+    if not paths:
+        rows.append([Span("暂无文档", "muted")])
+        return []
+    index = min(index, len(paths) - 1)
+    for i in _window(len(paths), index, height - len(rows)):
+        path = paths[i]
+        shared = path in metrics.SHARED_DOCUMENTS
+        prefix = "工作区  " if shared and item.get("selected_feature") else ""
+        rows.append(_field(prefix + path, width, "monitor_focus" if focused and i == index else "plain"))
+    return _tag(f"{index + 1} / {len(paths)}", "area_flow")
+
+
+def _history(item: dict, rows: list[Line], index: int, width: int, height: int) -> Line:
+    events = metrics.activity_events(item)
+    if not events:
+        rows.append([Span("暂无动态", "muted")])
+        return []
+    index = min(index, len(events) - 1)
+    for i in _window(len(events), index, (height - len(rows)) // 2):
+        time, event = events[i]
+        stamp = time.strftime("%m-%d %H:%M:%S") if time else "时间未记录"
+        ticket = record_text(event.get("ticket")) if event.get("ticket") else "工作区"
+        kind = record_text(event.get("type"))
+        label = HANDOFF_EVENTS[kind][1] if kind in HANDOFF_EVENTS else {
+            "workspace_start": "工作区启动", "workspace_resume": "工作区恢复",
+            "ticket_start": "开始实施", "verification_start": "开始验证",
+            "ticket_block": "工单阻塞", "ticket_pending_reset": "重置为待办",
+        }.get(kind, kind)
+        rows.append(_field(f"{stamp}  {ticket}  {label}", width,
+                           "monitor_focus" if i == index else "plain"))
+        note = record_text(event.get("note") or event.get("commit"))
+        rows.append(_field("  " + note, width, "muted"))
+    return _tag(f"UTC  {index + 1} / {len(events)}", "area_flow")
+
+
+def _stage_reason(stage: dict) -> str:
+    for source, key in ((stage.get("verification"), "problems"), (stage, "checks"),
+                        (stage.get("approval"), "problems")):
+        reasons = source.get(key) if isinstance(source, dict) else None
+        if isinstance(reasons, list):
+            for reason in reasons:
+                if isinstance(reason, str) and reason.strip():
+                    return record_text(reason)
+    return "未记录"
+
+
+def _verification(workspace: dict, item: dict, tickets: list[dict], width: int) -> list[Line]:
+    rows = [_overview(item, tickets, width)[1]]
+    implementation = workspace.get("implementation") or {}
+    if implementation.get("integration") == "failed":
+        attention = workspace.get("attention") or {}
+        reason = attention.get("message") if attention.get("kind") == "integration" else None
+        if reason == "Integration failed after all tickets were verified":
+            reason = None
+        rows.append(_field("工作区集成原因 " + record_text(reason), width, "red"))
+    local = _ticket_problem(item, {})
+    if local != "未记录":
+        rows.append(_field(local, width, "yellow"))
+    if len(rows) < 3:
+        rows.append([Span("工作区阶段", "bold")])
+    stages = {s["id"]: s for s in workspace.get("stages") or []
+              if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    for key, status in workflow.stage_statuses(workspace).items():
+        stage = stages.get(key, {})
+        glyph, tone = stage_glyph(status)
+        label = {
+            "verified": "已验证", "approved": "已通过", "needs-attention": "需关注",
+            "in-progress": "进行中", "pending": "待处理", "awaiting-approval": "待确认",
+            "failed": "失败", "blocked": "阻塞",
+        }.get(status, "未记录")
+        if not stage and (key not in ("implement", "verify") or not implementation):
+            label = "未记录"
+        reason = ""
+        if stage and status in ("needs-attention", "failed", "blocked"):
+            reason = "  " + _stage_reason(stage)
+        rows.append(_field(workflow.STAGE_LABELS[key], 13) + _field(
+            f"{glyph} {label}{reason}", width - 13, tone))
+    return rows
+
+
+def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTiming],
+                  width: int, height: int, selected: str | None, focused: bool,
+                  by_time: bool, tab: str, document_index: int, rail: list[Line]) -> list[Line]:
     tone = "area_flow"
     inner = width - 4
     tickets = metrics.monitor_tickets(item, by_time, times)
     index = next((i for i, t in enumerate(tickets) if t["id"] == selected), 0)
     feature = item.get("selected_feature")
-    rows = rail + _overview(item, tickets, inner)
-    if show_docs or not tickets:
-        if not tickets:
-            rows.append([Span("暂无工单", "muted")])
-        extra = _tag("文档", tone)
-        paths = metrics.workspace_documents(item)
-        index = min(document_index, len(paths) - 1) if show_docs else 0
-        rows.extend([[], [Span("工作区文档", "bold")]])
-        rows.append(_field(".sek/planning/" + record_text(item.get("slug")) + "/", inner, "accent"))
-        for i in _window(len(paths), index, height - len(rows) - 2):
-            style = "monitor_focus" if focused and i == index else "plain"
-            rows.append(_field(paths[i], inner, style))
-        if not paths:
-            rows.append([Span("文档未记录", "muted")])
-        tail = _tag(f"{index + 1} / {len(paths)}", tone) if paths else []
+    rows = rail + [_tabs(tab, inner)]
+    if tab == "overview":
+        rows += _overview(item, tickets, inner)
+    warnings = []
+    if item.get("ownership_conflict"):
+        warnings.append("部分归属不可用")
+    if (item.get("implementation") or {}).get("problems"):
+        warnings.append("执行记录不可用")
+    if item.get("status") in ("invalid", "invalid-done"):
+        warnings.append("规划记录异常")
+    if warnings:
+        rows.append(_field("! " + " · ".join(warnings), inner, "yellow"))
+    extra, tail = [], []
+    if tab == "documents":
+        tail = _documents(item, rows, document_index, inner, height - 2)
+    elif tab == "activity":
+        tail = _history(item, rows, document_index, inner, height - 2)
+    elif tab == "verification":
+        rows += _verification(workspace, item, tickets, inner)
+    elif not tickets:
+        rows.append([Span("暂无工单", "muted")])
+        if tab == "overview":
+            _documents(item, rows, 0, inner, height - 2, focused=False)
     else:
         extra = _tag("耗时↓" if by_time else "编号↑", tone, "s ")
         tail = _tag(f"{index + 1} / {len(tickets)}", tone)
-        detail_height = 8 if inner >= 64 and height >= 21 else 3
-        slots = height - len(rows) - detail_height - 4
-        rows.extend(_table(item, tickets, times, inner, slots, index, focused))
-        gap = height - 2 - len(rows) - detail_height
-        rows.extend([[]] * gap)
+        detail_height = 8 if inner >= 64 and height - len(rows) >= 15 else 3
         current = tickets[index]
-        rows.extend(_details(item, current, times.get(current["id"]), inner, detail_height))
+        detail = _details(item, current, times.get(current["id"]), inner, detail_height)
+        if tab == "tickets" and detail_height == 3:
+            actor = "实施 " + record_text(current.get("implemented_by"))
+            reviewer = "验证 " + record_text(current.get("verified_by"))
+            detail.append(_field(actor, inner // 2, "green") + _field(reviewer, inner // 2, "check"))
+        if tab == "tickets" and current.get("implementation_note"):
+            detail.append(_field(record_text(current["implementation_note"]), inner, "yellow"))
+        slots = height - len(rows) - len(detail) - 3
+        rows.extend(_table(item, tickets, times, inner, slots, index, focused))
+        rows.extend([[]] * (height - 2 - len(rows) - len(detail)))
+        rows.extend(detail)
 
-    scope = "工作区概览"
+    scope = "工作区概览" if tab == "overview" else "工作区"
     if feature:
         scope = record_text(feature["id"]) + " " + record_text(feature.get("title"))
     title = _tag(truncate_text(scope, width - _size(extra) - 16), tone, "⁴")
     slug = truncate_text(item.get("slug"), width - _size(title) - _size(extra) - 8)
     title += _tag(slug, tone)
-    action = "返回" if show_docs else ("文档" if focused else "进入")
-    footer = _tag("选择", tone, "↑↓ ") + _tag(action, tone, "Enter ")
+    action = {"overview": "进入", "tickets": "文档", "documents": "返回"}.get(tab, "概览")
+    footer = _tag("选择", tone, "↑↓ ") if tab != "verification" else []
+    if tab != "overview":
+        footer += _tag("概览", tone, "Esc ")
+    elif feature:
+        footer = _tag("整体", tone, "Esc ")
     if metrics.feature_choices(item):
         footer += _tag("功能", tone, "f ")
-    if feature:
-        footer = _tag("功能", tone, "f ") + _tag("整体", tone, "Esc ") + _tag(action, tone, "Enter ")
-    if _size(footer) + _size(tail) + 14 <= width:
+    if tab in ("overview", "tickets", "documents"):
+        footer += _tag(action, tone, "Enter ")
+    if _size(footer) + _size(tail) + 16 <= width:
         footer += _tag("流程", tone, "PgDn ")
     return _panel(width, height, tone, rows, title, extra, footer, tail)
 
@@ -555,7 +666,7 @@ def enabled(data: dict | None, width: int, height: int, error: str | None) -> bo
 
 
 def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
-           focus: str, selected_ticket: str | None, sort_by_time: bool, show_docs: bool,
+           focus: str, selected_ticket: str | None, sort_by_time: bool, detail_tab: str,
            events: list[dict], document_index: int, scoped: dict,
            selected_stage: str | None) -> list[Line]:
     items = metrics.sidebar_workspaces(data, now)
@@ -575,12 +686,11 @@ def screen(data: dict, selected_slug: str | None, *, width: int, height: int, no
     activity = "工作区动态" if len(all_items) > 1 else "项目动态"
     rail = _rail(current, width - left - 4, selected_stage)
     if scoped.get("selected_feature"):
-        current = scoped
-        timings = metrics.ticket_timings(current)
+        timings = metrics.ticket_timings(scoped)
         activity = "功能动态"
     sidebar += _activity(events, left, bottom - workspace_rows, activity)
-    table = _tickets(current, timings, width - left, bottom, selected_ticket,
-                     focus == "tickets", sort_by_time, show_docs, document_index, rail)
+    table = _detail_panel(current, scoped, timings, width - left, bottom, selected_ticket,
+                          focus == "tickets", sort_by_time, detail_tab, document_index, rail)
     return _top(data, all_items, samples, width, top, now) + [
         a + b for a, b in zip(sidebar, table, strict=True)
     ]

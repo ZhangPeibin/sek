@@ -95,7 +95,7 @@ def _validate_event(event: object) -> None:
         raise SekError(
             3, "invalid workspace status output: malformed execution event"
         )
-    for key in ("ticket", "commit", "note"):
+    for key in ("ticket", "commit", "note", "feature"):
         if event.get(key) is not None and not isinstance(event.get(key), str):
             raise SekError(
                 3, f"invalid workspace status output: execution event {key} must be a string"
@@ -165,7 +165,9 @@ def _validate_execution(item: dict) -> None:
         raise SekError(
             3, "invalid workspace status output: execution.ready must be a list of ticket ids"
         )
-    for key in ("recent_events", "events"):
+    for key in ("recent_events", "events", "undated_events"):
+        if key == "undated_events" and key not in execution:
+            continue
         events = execution.get(key)
         if not isinstance(events, list):
             raise SekError(
@@ -213,6 +215,9 @@ def _validate_implementation(item: dict) -> None:
 
 def _validate_hierarchy(item: dict) -> None:
     _validate_implementation(item)
+    owners = item.get("document_owners", {})
+    if not isinstance(owners, dict) or not all(isinstance(value, str) for value in owners.values()):
+        raise SekError(3, "invalid workspace status output: malformed document owners")
     features = item.get("features")
     entries = item.get("tickets")
     if not isinstance(features, list) or not isinstance(entries, list):

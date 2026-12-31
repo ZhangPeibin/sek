@@ -53,6 +53,7 @@ from planning_common import (
     ticket_blocked_by,
     ticket_id,
     ticket_parent,
+    ticket_spec,
     tickets,
 )
 
@@ -387,16 +388,21 @@ def _spec_ready(workspace: Path, feature_id: str, spec_path: Path) -> bool:
     return True
 
 
-def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], list[dict]]:
+def _hierarchy(
+    workspace: Path, published: dict | None,
+) -> tuple[list[dict], list[dict], dict[str, str]]:
     rows = feature_rows(read(workspace / "code-plan.md"))
+    owners: dict[str, str] = {}
     spec_paths: dict[str, Path] = {}
     spec_titles: dict[str, str] = {}
     for path in specs(workspace):
         text = read(path)
-        feature_id = spec_feature(text)
-        if not feature_id:
-            match = FEATURE.search(path.name)
-            feature_id = match.group(0) if match else ""
+        match = FEATURE.search(path.name)
+        filename_id = match.group(0) if match else ""
+        feature_id = spec_feature(text) or filename_id
+        if filename_id and filename_id != feature_id:
+            feature_id = ""
+        owners[path.relative_to(workspace).as_posix()] = feature_id
         if not feature_id or feature_id in spec_paths:
             continue
         spec_paths[feature_id] = path
@@ -433,6 +439,10 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
             continue
         text = read(path)
         parent = ticket_parent(text) or ""
+        declared = ticket_spec(text)
+        if declared and owners.get(declared, parent) != parent:
+            parent = ""
+        owners[path.relative_to(workspace).as_posix()] = parent
         progress = _checkbox_progress(text)
         entry = {
             "id": ticket,
@@ -451,7 +461,7 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
     ticket_entries.sort(key=lambda item: item["id"])
     for feature in features:
         feature["tickets"].sort()
-    return features, ticket_entries
+    return features, ticket_entries, owners
 
 
 def _safe_text(value: object) -> str:
@@ -489,9 +499,12 @@ def _execution_events(raw_events: object) -> list[dict]:
             continue
         event_type = raw.get("type")
         timestamp = _clean_timestamp(raw.get("timestamp"))
-        if not isinstance(event_type, str) or not event_type.strip() or timestamp is None:
+        if not isinstance(event_type, str) or not event_type.strip():
             continue
-        event: dict = {"type": _safe_text(event_type.strip()), "timestamp": timestamp}
+        event: dict = {"type": _safe_text(event_type.strip()), "timestamp": timestamp or ""}
+        if "feature" in raw:
+            feature = raw["feature"]
+            event["feature"] = _safe_text(feature.strip()) if isinstance(feature, str) else ""
         ticket = raw.get("ticket")
         if isinstance(ticket, str) and ticket.strip():
             event["ticket"] = _safe_text(ticket.strip())
@@ -561,7 +574,8 @@ def _execution(
                 for blocker in ticket.get("blocked_by") or []
             ):
                 ready.append(ticket_id)
-    events = _execution_events(data.get("events"))
+    records = _execution_events(data.get("events"))
+    events = [event for event in records if event["timestamp"]]
     return {
         "started_at": _clean_timestamp(data.get("started_at")),
         "developing": developing,
@@ -572,6 +586,7 @@ def _execution(
         "failed": failed,
         "blocked": blocked,
         "awaiting_confirmation": data.get("awaiting_confirmation") is True,
+        "undated_events": [event for event in records if not event["timestamp"]],
         "recent_events": list(reversed(events)),
         "events": events,
     }
@@ -585,7 +600,7 @@ def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
         return "pending", "unconfirmed"
     if status == "failed":
         return "failed", "unconfirmed"
-    # Untimed events still determine delivery even when omitted from the timeline.
+    # Untimed events still determine delivery in recorded order.
     events = raw_events if isinstance(raw_events, list) else []
     last_event = events[-1].get("type") if events and isinstance(events[-1], dict) else None
     if status == "completed":
@@ -814,7 +829,7 @@ def workspace_status(workspace: Path) -> dict:
     )
     brief = read(workspace / "requirement-brief.md")
     published = _published(workspace)
-    features, ticket_entries = _hierarchy(workspace, published)
+    features, ticket_entries, owners = _hierarchy(workspace, published)
     implementation, details, implementation_data = _implementation(
         workspace, ticket_entries
     )
@@ -854,6 +869,8 @@ def workspace_status(workspace: Path) -> dict:
         "stages": stages,
         "features": features,
         "tickets": ticket_entries,
+        "document_owners": owners,
+        "ownership_conflict": any(not owner for owner in owners.values()),
         "published": published,
         "updated_at": _updated_at(workspace),
     }

@@ -137,7 +137,7 @@ class Session:
         self.focus = "workspace"
         self.sort_by_time = True
         self.document_index = 0
-        self.show_docs = False
+        self.detail_tab = "overview"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
         self.loaded_at: datetime | None = None
@@ -282,9 +282,7 @@ class Session:
     def reset_ticket(self, feature_id: str | None = None) -> None:
         self.feature_id = feature_id
         self.selected_stage = None
-        self.document_index = 0
-        self.scroll = 0
-        self.show_docs = False
+        self.switch_tab("overview")
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
 
@@ -308,13 +306,27 @@ class Session:
             max(0, min(len(ids) - 1, index + delta))
         ]
 
+    @property
+    def show_docs(self) -> bool:
+        return self.detail_tab == "documents"
+
+    def switch_tab(self, tab: str) -> None:
+        self.detail_tab = tab
+        self.focus = "workspace" if tab == "overview" else "tickets"
+        self.document_index = 0
+        self.scroll = 0
+
+    def cycle_tab(self, delta: int) -> None:
+        tabs = tuple(metrics.DETAIL_TABS)
+        self.switch_tab(tabs[(tabs.index(self.detail_tab) + delta) % len(tabs)])
+
     def toggle_focus(self) -> None:
         if self.active_area != "dashboard":
             return
-        self.scroll = 0
-        self.focus = "tickets" if self.focus == "workspace" else "workspace"
-        self.show_docs = self.focus == "tickets" and not self.selected_ticket_id
-        self.document_index = 0
+        if self.focus == "workspace":
+            self.switch_tab("tickets" if self.selected_ticket_id else "documents")
+        else:
+            self.switch_tab("overview")
 
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
@@ -328,7 +340,7 @@ class Session:
         if blocker:
             if blocker not in self.visible_data()["workspaces"]:
                 self.clear_filter()
-            self.show_docs = False
+            self.detail_tab = "overview"
             self.scroll = 0
             self.focus = "workspace"
             self._select_workspace(blocker["slug"])
@@ -414,9 +426,12 @@ class Session:
                 self.scroll = 0
         elif self.active_area == "run":
             self.move_board(0, delta)
-        elif self.active_area == "dashboard" and self.show_docs:
-            paths = metrics.workspace_documents(self.selected_workspace() or {})
-            self.document_index = max(0, min(self.document_index + delta, len(paths) - 1))
+        elif self.active_area == "dashboard" and self.detail_tab in ("documents", "activity"):
+            item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
+            rows = metrics.workspace_documents(item) if self.show_docs else metrics.activity_events(item)
+            self.document_index = max(0, min(self.document_index + delta, len(rows) - 1))
+        elif self.active_area == "dashboard" and self.detail_tab == "verification":
+            return
         elif self.active_area == "dashboard" and self.focus == "tickets":
             self.move_ticket(delta)
         else:
@@ -439,7 +454,7 @@ class Session:
             self.previous_area = self.active_area
         self.scroll = 0
         self.active_area = area
-        self.show_docs = False
+        self.detail_tab = "overview"
         if area != "dashboard":
             if self.feature_id:
                 self.reset_ticket()
@@ -472,11 +487,12 @@ class Session:
     def open_selection(self) -> None:
         if self.active_area == "dashboard" and self.selected_slug:
             self.scroll = 0
-            if self.focus == "workspace" or not self.selected_ticket_id:
-                self.toggle_focus()
+            if self.detail_tab == "tickets":
+                self.switch_tab("documents")
+            elif self.show_docs and self.selected_ticket_id:
+                self.switch_tab("tickets")
             else:
-                self.document_index = 0
-                self.show_docs = not self.show_docs
+                self.toggle_focus()
             return
         if self.active_area == "agents" and self.agent_id:
             self.agent_detail = not self.agent_detail

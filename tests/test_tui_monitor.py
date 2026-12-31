@@ -271,3 +271,123 @@ def test_feature_excludes_conflicting_owners_and_clears_removed_selection(tmp_pa
     item["features"].pop(0)
     session.refresh(NOW)
     assert session.feature_id is None and session.selected_ticket_id == "T002"
+
+
+@pytest.mark.parametrize("size", [(24, 80), (34, 120)])
+def test_status_tabs_keep_scope_stage_and_display_scoped_records(cli, monkeypatch, size):
+    item = workspace(
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T002"]}],
+        tickets=[dict(ticket("T001", "Index", phase="verified"), implemented_by="Builder",
+                      verified_by="Reviewer", implementation_commit="abcdef1234"),
+                 dict(ticket("T002", "Download", phase="verified"), feature="F002")],
+        implementation={"status": "failed", "verified": 2, "total": 2, "integration": "failed"},
+        attention={"kind": "integration", "message": "Duplicate imports"},
+        execution={"events": [
+            {"type": "ticket_start", "ticket": "T001", "note": "undated"},
+            dict(event("T001", "ticket_start", 60), note="first change"),
+            dict(event("T001", "verification_pass", 120), note="final review"),
+            dict(event("T002", "ticket_start", 180), note="outside"),
+        ]},
+    )
+    item["stages"][0]["artifacts"] = ["requirement-brief.md"]
+    item["stages"][1]["artifacts"] = ["code-plan.md"]
+    item["stages"][2].update(artifacts=["specs/F001-index.md", "specs/F002-export.md"],
+                             status="needs-attention", verification={"problems": ["Stale spec"]})
+    item["stages"][3]["artifacts"] = ["tickets/T001-index.md", "tickets/T002-export.md"]
+    frames = status_frames(cli, monkeypatch, payload(item), "fl]]]]][", size)
+    home, tickets, docs, verification, activity, back, reverse = frames[2:]
+    for page in frames[2:]:
+        assert "F001 Search" in page and "←→ 浏览 Requirement" in page
+        assert "Download" not in page and "outside" not in page
+        assert all(render.display_width(row) == size[1] for row in page.splitlines())
+    assert "[概览]" in home and "切页" in home
+    assert all(word in tickets for word in ("[工单]", "Index", "Builder", "Reviewer", "abcdef1"))
+    assert all(word in docs for word in ("[文档]", "requirement-brief.md", "code-plan.md",
+                                         "specs/F001-index.md", "tickets/T001-index.md"))
+    assert "F002-export" not in docs and "T002-export" not in docs
+    assert all(word in verification for word in ("[验证]", "已验证 1/1", "工作区集成失败",
+                                                 "Duplicate imports", "Specs", "Stale spec"))
+    assert "[动态]" in activity and "时间未记录" in activity
+    assert activity.index("final review") < activity.index("first change") < activity.index("undated")
+    assert "[概览]" in back and reverse == activity
+
+
+def test_status_verification_keeps_each_stage_reason_alongside_integration(cli, monkeypatch):
+    item = workspace(
+        implementation={"status": "failed", "verified": 4, "total": 4, "integration": "failed"},
+        attention={"kind": "integration", "message": "Duplicate imports"},
+    )
+    for index, approval_id in ((0, "A001"), (3, "A004")):
+        item["stages"][index].update(
+            status="needs-attention", checks=[], verification={"problems": []},
+            approval={"problems": [f"approval {approval_id} is missing"]},
+        )
+    item["stages"][1].update(status="needs-attention", checks=["Invalid plan"])
+    item["stages"][2].update(status="needs-attention")
+
+    frame = status_frames(cli, monkeypatch, payload(item), "]]]", size=(24, 80))[-1]
+    assert "工作区集成原因 Duplicate imports" in frame
+    for stage, reason in (("Requirement", "approval A001 is missing"),
+                          ("Tickets", "approval A004 is missing"),
+                          ("Code Plan", "Invalid plan"), ("Specs", "未记录")):
+        assert any(stage in line and "需关注" in line and reason in line for line in frame.splitlines())
+
+
+def test_status_tabs_empty_conflict_and_unavailable_records(cli, monkeypatch):
+    item = workspace(
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T001"]}],
+        tickets=[ticket("T001", "Ambiguous")],
+        implementation={"status": "unknown", "problems": ["token=private-value"]},
+        execution={"events": [event("T001", "verification_pass", 60)]},
+    )
+    item["stages"][0]["artifacts"] = ["requirement-brief.md"]
+    item["stages"][1]["artifacts"] = ["password=private-value", "code-plan.md\x1b[2J"]
+    frames = status_frames(cli, monkeypatch, payload(item), "f]]]]", size=(24, 80))
+    _, home, tickets, docs, verify, activity = frames
+    assert "目标 未记录" in home and "下一步 未记录" in home
+    assert "归属" in tickets and "暂无工单" in tickets
+    assert "requirement-brief.md" in docs
+    assert "不可用" in verify and "暂无动态" in activity
+    for frame in frames[1:]:
+        assert all(text not in frame for text in ("Ambiguous", "12:01", "private-value", "\x1b"))
+
+
+def test_status_activity_keeps_undated_events_out_of_recent_history(cli, monkeypatch, tmp_path):
+    import json
+    from test_plan_it_checks import build_workspace
+    from sek import status
+
+    path = build_workspace(tmp_path)
+    (path / "metadata" / "implementation.json").write_text(json.dumps({
+        "status": "in-progress", "tickets": {"T001": {"status": "in-progress"}},
+        "events": [{"type": "ticket_start", "ticket": "T001", "note": "without clock"},
+                   dict(event("T001", "verification_start", 60), note="with clock"),
+                   dict(event("T001", "ticket_start", 90), feature="F002", note="wrong owner"),
+                   dict(event("T001", "ticket_start", 95), note="Bearer private-value\x1b[2J")],
+    }))
+    data = status.collect(tmp_path)
+    frame = status_frames(cli, monkeypatch, data, "f[")[-1]
+    assert "时间未记录" in frame and frame.index("with clock") < frame.index("without clock")
+    assert "wrong owner" not in frame and "归属" in frame
+    assert "private-value" not in frame and "\x1b" not in frame
+
+
+def test_status_keeps_valid_documents_when_metadata_or_ownership_is_broken(
+    cli, monkeypatch, tmp_path
+):
+    from test_plan_it_checks import build_workspace
+    from sek import status
+
+    path = build_workspace(tmp_path)
+    (path / "metadata/implementation.json").write_bytes(b"{")
+    (path / "specs/F002-other.md").write_text("**Feature:** F002")
+    record = path / "tickets/T001-login.md"
+    record.write_text(record.read_text().replace("specs/F001-login.md", "specs/F002-other.md"))
+    data = status.collect(tmp_path)
+    _, feature, tickets, docs = status_frames(cli, monkeypatch, data, "f]]", size=(24, 80))
+    assert "执行记录不可用" in feature and "归属" in feature
+    assert "暂无工单" in tickets
+    assert "code-plan.md" in docs and "specs/F001-login.md" in docs
+    assert "T001-login" not in docs and "F002-other" not in docs

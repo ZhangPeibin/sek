@@ -2603,6 +2603,7 @@ HELP_SECTIONS = (
             ("Tab", "switch focus between workspaces and tickets"),
             ("f / Esc", "cycle features / return to workspace"),
             ("←/→ or h/l", "browse workflow stages"),
+            ("[ / ]", "switch detail tabs within the selected scope"),
             ("s", "sort by recorded duration or ticket ID"),
             ("Enter / Esc", "enter tickets, toggle documents / return"),
             ("Home", "jump to the project blocker"),
@@ -4092,6 +4093,7 @@ def render_screen(
     feature_id: str | None = None,
     selected_stage: str | None = None,
     show_docs: bool = False,
+    detail_tab: str = "overview",
     document_index: int = 0,
 ) -> list[list[Span]]:
     width = max(1, int(width))
@@ -4118,7 +4120,8 @@ def render_screen(
         scoped = metrics.scoped_workspace(active, feature_id)
         lines = monitor.screen(
             data, selected_slug, width=width, height=height, now=moment, focus=focus,
-            selected_ticket=selected_ticket, sort_by_time=sort_by_time, show_docs=show_docs,
+            selected_ticket=selected_ticket, sort_by_time=sort_by_time,
+            detail_tab="documents" if show_docs else detail_tab,
             events=_timeline_events({"workspaces": [scoped]}, moment, handoffs_only=True),
             document_index=document_index, scoped=scoped, selected_stage=selected_stage,
         )
