@@ -65,6 +65,17 @@ event. When marking `in-progress`, pass the implementer's agent name and model
 with `--agent <name> --model <model>`; when marking `verifying`, pass the
 verifier's. If the host does not expose the model, pass the agent name only.
 
+When the project already specifies specialist reviews, record each configured
+role once with `python3 scripts/implementation_state.py <workspace> configure-reviewer <role> --duty "<responsibility>"`.
+For each actual outcome, append
+`python3 scripts/implementation_state.py <workspace> record-review <role> <passed|failed|not-entered>`.
+Add `--agent <name>`, `--model <model>`, `--note "<checks and findings>"` and
+`--next-step "<action>"` only where supported by the evidence. Use
+`not-entered` without an actor only when non-entry is explicit. Leave roles
+without evidence unrecorded after configuration. For a ticket-specific review,
+include `--ticket TNNN` on both commands. Omit it for workspace reviews.
+These commands record evidence only and do not schedule reviews or change gates.
+
 If no state exists, initialize it with all planning ticket ids. On resume, keep
 `verified` tickets, reset every non-verified ticket including `verifying` to
 `pending` with zero attempts, preserve the workspace start time and existing
@@ -114,6 +125,10 @@ Route approved artifact changes through plan-it’s
    acceptance criteria, changed behavior, and actual test evidence and returns
    pass or fail without fixing code. Mark the ticket `verifying` with the
    verifier's `--agent <name> --model <model>` before applying its verdict.
+   Include the implementer’s actual focused checks and outcomes in `--implementation-check`
+   at this handoff. Record the verifier’s own acceptance checks and outcomes
+   with `--note` on the result transition or `note` in `apply_ticket_verification`.
+   Omit missing evidence and credentials.
 6. On pass, commit the ticket changes separately on the task branch. On fail,
    start a new fresh implementer for one retry; if verification fails again,
    mark the ticket and overall status `failed`, stop, and report.
@@ -156,7 +171,10 @@ Supply `verification` as lists keyed by `passed`, `failed`, and `not_run`. Use
 exact command strings for passes and `command: reason` for other outcomes.
 Supply `review="passed"` only
 for a successful aggregate review, a description for findings, or `None` for
-missing review. The helper saves state and writes the current report to
+missing review. Include the actual final verifier's name in `integration_actor`
+and any recorded remediation or follow-up in `next_step`. Omit either optional
+argument when unknown. Use single-line entries without credentials or control
+characters throughout the report. The helper saves state and writes the current report to
 `reports/implementation-report.md` with ticket phases, commits, and passed/failed/not run outcomes.
 
 1. Read the newly written report and present it in full to the user. On

@@ -33,8 +33,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from check_state import check as check_state_workspace, parse_state
+from delivery_evidence import read_delivery
 from planning_common import (
     FEATURE,
+    SENSITIVE_EVIDENCE,
     STAGES,
     check_all,
     check_brief,
@@ -53,6 +55,7 @@ from planning_common import (
     ticket_blocked_by,
     ticket_id,
     ticket_parent,
+    ticket_spec,
     tickets,
 )
 
@@ -142,8 +145,12 @@ def _verification(workspace: Path, stage: str) -> dict:
         records.append(
             {
                 "path": path.relative_to(workspace).as_posix(),
-                "verdict": parsed["verdict"],
-                "verifier": parsed["verifier"],
+                "verdict": _safe_text(parsed["verdict"]),
+                "verifier": _safe_text(parsed["verifier"]),
+                "feature": _safe_text(parsed["feature"]),
+                "stage": _safe_text(parsed["stage"]),
+                "checked": _safe_text(parsed["checked"]),
+                "findings": _safe_text(parsed["findings"]),
             }
         )
     return {
@@ -253,9 +260,11 @@ def _stage_status(workspace: Path, state: dict, stage: str) -> dict:
         "verification": verification,
         "verification_failed": verification_failed,
         "stale": stale,
-        "written_by": str(raw_stage.get("written_by", "") or ""),
-        "checked_by": str(raw_stage.get("checked_by", "") or ""),
+        "written_by": _safe_text(raw_stage.get("written_by")),
+        "checked_by": _safe_text(raw_stage.get("checked_by")),
     }
+    if raw_stage.get("written_check"):
+        result["written_check"] = _safe_text(raw_stage["written_check"])
     if stage == "requirement":
         result["source"] = (workspace / "metadata" / "requirement-source.md").is_file()
     return result
@@ -387,20 +396,29 @@ def _spec_ready(workspace: Path, feature_id: str, spec_path: Path) -> bool:
     return True
 
 
-def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], list[dict]]:
+def _hierarchy(
+    workspace: Path, published: dict | None,
+) -> tuple[list[dict], list[dict], dict[str, str]]:
     rows = feature_rows(read(workspace / "code-plan.md"))
+    owners: dict[str, str] = {}
     spec_paths: dict[str, Path] = {}
     spec_titles: dict[str, str] = {}
+    spec_goals: dict[str, str] = {}
     for path in specs(workspace):
         text = read(path)
-        feature_id = spec_feature(text)
-        if not feature_id:
-            match = FEATURE.search(path.name)
-            feature_id = match.group(0) if match else ""
+        match = FEATURE.search(path.name)
+        filename_id = match.group(0) if match else ""
+        feature_id = spec_feature(text) or filename_id
+        if filename_id and filename_id != feature_id:
+            feature_id = ""
+        owners[path.relative_to(workspace).as_posix()] = feature_id
         if not feature_id or feature_id in spec_paths:
             continue
         spec_paths[feature_id] = path
         spec_titles[feature_id] = _spec_title(text, feature_id)
+        goal = section(text, "Goal").strip()
+        if goal:
+            spec_goals[feature_id] = _safe_text(goal)
 
     features: list[dict] = []
     by_feature: dict[str, dict] = {}
@@ -415,6 +433,8 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
             "spec_ready": bool(spec_path and _spec_ready(workspace, feature_id, spec_path)),
             "tickets": [],
         }
+        if feature_id in spec_goals:
+            feature["goal"] = spec_goals[feature_id]
         features.append(feature)
         by_feature[feature_id] = feature
 
@@ -433,6 +453,13 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
             continue
         text = read(path)
         parent = ticket_parent(text) or ""
+        declared = ticket_spec(text)
+        if declared:
+            # Missing files can still contradict the declared parent by name.
+            match = FEATURE.match(Path(declared).name)
+            if owners.get(declared, parent) != parent or (match and match[0] != parent):
+                parent = ""
+        owners[path.relative_to(workspace).as_posix()] = parent
         progress = _checkbox_progress(text)
         entry = {
             "id": ticket,
@@ -451,11 +478,13 @@ def _hierarchy(workspace: Path, published: dict | None) -> tuple[list[dict], lis
     ticket_entries.sort(key=lambda item: item["id"])
     for feature in features:
         feature["tickets"].sort()
-    return features, ticket_entries
+    return features, ticket_entries, owners
 
 
 def _safe_text(value: object) -> str:
     text = "" if value is None else str(value)
+    if SENSITIVE_EVIDENCE.search(text):
+        return "已隐藏"
     return "".join(
         " "
         if ord(char) < 32 or ord(char) == 127 or 0x80 <= ord(char) <= 0x9F
@@ -489,9 +518,12 @@ def _execution_events(raw_events: object) -> list[dict]:
             continue
         event_type = raw.get("type")
         timestamp = _clean_timestamp(raw.get("timestamp"))
-        if not isinstance(event_type, str) or not event_type.strip() or timestamp is None:
+        if not isinstance(event_type, str) or not event_type.strip():
             continue
-        event: dict = {"type": _safe_text(event_type.strip()), "timestamp": timestamp}
+        event: dict = {"type": _safe_text(event_type.strip()), "timestamp": timestamp or ""}
+        if "feature" in raw:
+            feature = raw["feature"]
+            event["feature"] = _safe_text(feature.strip()) if isinstance(feature, str) else ""
         ticket = raw.get("ticket")
         if isinstance(ticket, str) and ticket.strip():
             event["ticket"] = _safe_text(ticket.strip())
@@ -561,7 +593,8 @@ def _execution(
                 for blocker in ticket.get("blocked_by") or []
             ):
                 ready.append(ticket_id)
-    events = _execution_events(data.get("events"))
+    records = _execution_events(data.get("events"))
+    events = [event for event in records if event["timestamp"]]
     return {
         "started_at": _clean_timestamp(data.get("started_at")),
         "developing": developing,
@@ -572,9 +605,74 @@ def _execution(
         "failed": failed,
         "blocked": blocked,
         "awaiting_confirmation": data.get("awaiting_confirmation") is True,
+        "undated_events": [event for event in records if not event["timestamp"]],
         "recent_events": list(reversed(events)),
         "events": events,
     }
+
+
+def _reviewers(raw: object, ticket_ids: set[str]) -> list[dict] | None:
+    """Read optional specialist evidence independently of ticket and delivery gates."""
+    if not isinstance(raw, list):
+        return None
+    seen = set()
+    for role in raw:
+        if not isinstance(role, dict) or set(role) != {"name", "ticket", "duty", "attempts"}:
+            return None
+        ticket = role["ticket"]
+        if ticket is not None and (not isinstance(ticket, str) or ticket not in ticket_ids):
+            return None
+        fields = [role["name"], role["duty"]]
+        if not isinstance(role["attempts"], list):
+            return None
+        for attempt in role["attempts"]:
+            if not isinstance(attempt, dict) or attempt.get("status") not in ("passed", "failed", "not-entered"):
+                return None
+            if set(attempt) - {"status", "actor", "note", "next_step"}:
+                return None
+            if attempt["status"] == "not-entered" and "actor" in attempt:
+                return None
+            fields.extend(attempt.values())
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 2048
+               or not value.isprintable() or SENSITIVE_EVIDENCE.search(value) for value in fields):
+            return None
+        key = role["name"], ticket
+        if key in seen:
+            return None
+        seen.add(key)
+    return raw
+
+
+def _ticket_reviews(events: object, tickets: list[dict]) -> None:
+    """Pair each verdict only with its own ticket's open verification, in event order."""
+    if not isinstance(events, list):
+        return
+    owners = {ticket["id"]: ticket for ticket in tickets}
+    active = {}
+    outcomes = {"verification_retry": "failed", "verification_failure": "failed",
+                "verification_pass": "passed"}
+    for event in events:
+        if not isinstance(event, dict) or not isinstance(event.get("ticket"), str):
+            continue
+        key = event["ticket"]
+        ticket = owners.get(key)
+        if not ticket or event.get("feature", ticket.get("feature")) != ticket.get("feature"):
+            continue
+        kind = event.get("type")
+        if kind in ("ticket_start", "ticket_pending_reset", "ticket_block"):
+            active.pop(key, None)
+            continue
+        actor = " / ".join(_safe_text(event[field].strip()) for field in ("agent", "model")
+                           if isinstance(event.get(field), str) and event[field].strip())
+        if kind == "verification_start":
+            active[key] = actor
+        elif isinstance(kind, str) and kind in outcomes:
+            started = active.pop(key, "")
+            note = event.get("note")
+            ticket.setdefault("verification_attempts", []).append({
+                "status": outcomes[kind], "actor": actor or started,
+                "note": _safe_text(note) if isinstance(note, str) else "",
+            })
 
 
 def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
@@ -585,7 +683,7 @@ def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
         return "pending", "unconfirmed"
     if status == "failed":
         return "failed", "unconfirmed"
-    # Untimed events still determine delivery even when omitted from the timeline.
+    # Untimed events still determine delivery in recorded order.
     events = raw_events if isinstance(raw_events, list) else []
     last_event = events[-1].get("type") if events and isinstance(events[-1], dict) else None
     if status == "completed":
@@ -633,10 +731,19 @@ def _implementation(
     if not isinstance(raw_tickets, dict):
         problems.append("implementation tickets must be an object")
         raw_tickets = {}
+    if problems:
+        return (
+            {"status": "unknown", "verified": 0, "total": len(ticket_ids),
+             "problems": problems, "awaiting_confirmation": False},
+            {key: {"status": "unknown"} for key in ticket_ids},
+            None,
+        )
+    _ticket_reviews(data.get("events"), ticket_entries)
     details: dict[str, dict] = {}
-    for ticket_id in ticket_ids:
+    for ticket in ticket_entries:
+        ticket_id = ticket["id"]
         raw_entry = raw_tickets.get(ticket_id)
-        if raw_entry is None:
+        if ticket_id not in raw_tickets:
             details[ticket_id] = {"status": "pending"}
             continue
         phase = raw_entry.get("status") if isinstance(raw_entry, dict) else None
@@ -644,6 +751,13 @@ def _implementation(
             problems.append(_safe_text(f"invalid implementation phase for {ticket_id}: {phase!r}"))
             details[ticket_id] = {"status": "unknown"}
             continue
+        attempts = ticket.get("verification_attempts")
+        expected = {"verified": "passed", "failed": "failed"}.get(phase)
+        if attempts and expected and attempts[-1]["status"] != expected:
+            # Reconcile before progress, dependency readiness and delivery are computed.
+            problems.append(f"{ticket_id} 验证记录冲突")
+            ticket["verification_conflict"] = True
+            phase = "unknown"
         detail: dict = {"status": phase}
         commit = raw_entry.get("commit")
         if isinstance(commit, str) and commit.strip():
@@ -654,7 +768,7 @@ def _implementation(
         note = raw_entry.get("note")
         if isinstance(note, str) and note.strip():
             detail["note"] = _safe_text(note.strip())
-        for field in ("implemented_by", "verified_by"):
+        for field in ("implemented_by", "verified_by", "implementation_check"):
             value = raw_entry.get(field)
             if isinstance(value, str) and value.strip():
                 detail[field] = _safe_text(value.strip())
@@ -664,31 +778,14 @@ def _implementation(
                 detail[field] = timestamp
         details[ticket_id] = detail
     if problems:
-        return (
-            {
-                "status": "unknown",
-                "verified": 0,
-                "total": len(ticket_ids),
-                "problems": problems,
-                "awaiting_confirmation": False,
-            },
-            {
-                ticket_id: {"status": "unknown"}
-                for ticket_id in ticket_ids
-            },
-            None,
-        )
-    phases = {
-        ticket_id: str(details[ticket_id]["status"])
-        for ticket_id in ticket_ids
-    }
-    verified = sum(1 for ticket_id in ticket_ids if phases.get(ticket_id) == "verified")
+        status = "unknown"
+        data["awaiting_confirmation"] = False
     return (
         {
             "status": status,
-            "verified": verified,
+            "verified": sum(details[key]["status"] == "verified" for key in ticket_ids),
             "total": len(ticket_ids),
-            "problems": [],
+            "problems": problems,
             "awaiting_confirmation": data.get("awaiting_confirmation") is True,
         },
         details,
@@ -814,7 +911,7 @@ def workspace_status(workspace: Path) -> dict:
     )
     brief = read(workspace / "requirement-brief.md")
     published = _published(workspace)
-    features, ticket_entries = _hierarchy(workspace, published)
+    features, ticket_entries, owners = _hierarchy(workspace, published)
     implementation, details, implementation_data = _implementation(
         workspace, ticket_entries
     )
@@ -829,17 +926,24 @@ def workspace_status(workspace: Path) -> dict:
                 ticket["implementation_attempts"] = detail["attempts"]
             if detail.get("note"):
                 ticket["implementation_note"] = detail["note"]
-            for field in ("implemented_by", "verified_by"):
+            for field in ("implemented_by", "verified_by", "implementation_check"):
                 if detail.get(field):
                     ticket[field] = detail[field]
             for field in EXECUTION_TIMING_FIELDS:
                 if detail.get(field):
                     ticket[f"implementation_{field}"] = detail[field]
         if implementation_data is not None:
+            if "reviewers" in implementation_data:
+                reviewers = _reviewers(implementation_data["reviewers"], set(details))
+                if reviewers is None:
+                    implementation["problems"].append("invalid specialist review evidence")
+                else:
+                    implementation["reviewers"] = reviewers
             execution = _execution(implementation_data, details, ticket_entries)
             implementation["integration"], implementation["confirmation"] = _delivery(
                 implementation, implementation_data.get("events")
             )
+            implementation.update(read_delivery(workspace, implementation, implementation_data))
     result = {
         "slug": workspace.name,
         "title": _title(brief),
@@ -854,6 +958,8 @@ def workspace_status(workspace: Path) -> dict:
         "stages": stages,
         "features": features,
         "tickets": ticket_entries,
+        "document_owners": owners,
+        "ownership_conflict": any(not owner for owner in owners.values()),
         "published": published,
         "updated_at": _updated_at(workspace),
     }
@@ -936,6 +1042,8 @@ def render_text(data: dict) -> str:
                     f" integration={implementation['integration']}"
                     f" confirmation={implementation['confirmation']}"
                 )
+                if implementation.get("report"):
+                    line += f" report={implementation['report']}"
             if problems:
                 line += " problems: " + "; ".join(
                     _safe_text(problem) for problem in problems

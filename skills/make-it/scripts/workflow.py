@@ -17,6 +17,7 @@ from implementation_state import (
     reject_report as reject_report_state,
     save_state,
     set_ticket_phase,
+    validate_evidence,
     validate_state,
 )
 
@@ -66,9 +67,11 @@ def mark_ticket_verifying(
     *,
     agent: str | None = None,
     model: str | None = None,
+    implementation_check: str | None = None,
 ) -> dict[str, Any]:
     return set_ticket_phase(
-        state, ticket_id, "verifying", agent=agent, model=model
+        state, ticket_id, "verifying", agent=agent, model=model,
+        implementation_check=implementation_check,
     )
 
 
@@ -144,6 +147,8 @@ def apply_final_verification(
     changed_files: list[str],
     blockers: list[str] | None = None,
     limitations: list[str] | None = None,
+    integration_actor: str | None = None,
+    next_step: str | None = None,
 ) -> str:
     """Save this run before the coordinator presents it to the user."""
     problems = validate_state(state)
@@ -162,13 +167,23 @@ def apply_final_verification(
     # Fail closed even if rendering or writing the new report is interrupted.
     state.update(status="failed", awaiting_confirmation=False)
     state.pop("report_sha256", None)
+    state["integration_report_sha256"] = None
     save_state(workspace, state)
+    validate_evidence(workspace.name, integration_actor, next_step, review or None)
+    if not isinstance(verification, dict):
+        raise StateError("invalid project check results")
+    commits = [entry["commit"] for entry in state["tickets"].values() if entry.get("commit")]
+    for values in (required_checks, changed_files, blockers or [], limitations or []):
+        if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+            raise StateError("invalid integration report entries")
+        validate_evidence(*values)
     outcomes = {"passed": [], "failed": [], "not_run": []}
     for key, checks in verification.items():
         if key not in outcomes or not isinstance(checks, list) or any(
             not isinstance(check, str) or not check.strip() for check in checks
         ):
             raise StateError("invalid project check results")
+        validate_evidence(*checks)
         outcomes[key].extend(checks)
     if not required_checks:
         outcomes["not_run"].append("project full checks: required commands unknown")
@@ -194,20 +209,24 @@ def apply_final_verification(
     text = report.render_report(
         workspace.name,
         summary,
-        commits=[entry["commit"] for entry in state["tickets"].values() if entry.get("commit")],
+        commits=commits,
         changed_files=changed_files,
         verification=outcomes,
         blockers=blockers,
         limitations=limitations,
+        integration_actor=integration_actor,
+        next_step=next_step,
     )
     text += f"\nRun: {uuid4()}\n"
     report.write_report(workspace, text)
-    if not passed:
-        return "failed"
-    state["status"] = "in-progress"
-    state["report_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    # Both outcomes have display evidence. Only a pass can authorize presentation.
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    state["integration_report_sha256"] = digest
+    if passed:
+        state["status"] = "in-progress"
+        state["report_sha256"] = digest
     save_state(workspace, state)
-    return "present-report"
+    return "present-report" if passed else "failed"
 
 
 def confirm_report(

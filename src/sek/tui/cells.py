@@ -13,9 +13,14 @@ class Span:
     style: str = "plain"
 
 
-_SENSITIVE_TEXT = re.compile(
+_SENSITIVE_KEY = (
     r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
-    r"""|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
+    r"|session(?:[_-]?id)?|\bsid)"
+)
+_SENSITIVE_TEXT = re.compile(
+    rf"""{_SENSITIVE_KEY}(?:\s*['"])?\s*[:=]"""
+    # Whitespace separates values only for flags, not prose such as "Token rotation".
+    rf"""|(?<![\w-])-{{1,2}}(?:[a-z0-9]+[-_])*{_SENSITIVE_KEY}['"]?\s+\S"""
     r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
     re.IGNORECASE,
 )

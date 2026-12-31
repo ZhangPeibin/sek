@@ -78,6 +78,8 @@ def render_state(state: dict) -> str:
         lines.append(f"    status: {stage.get('status', 'pending')}")
         if stage.get("written_by"):
             lines.append(f"    written_by: {_quote(str(stage['written_by']))}")
+        if stage.get("written_check"):
+            lines.append(f"    written_check: {_quote(str(stage['written_check']))}")
         if stage.get("checked_by"):
             lines.append(f"    checked_by: {_quote(str(stage['checked_by']))}")
         if stage.get("approval_id"):

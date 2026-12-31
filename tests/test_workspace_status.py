@@ -69,6 +69,7 @@ def test_done_workspace_status(tmp_path: Path) -> None:
         {
             "id": "F001",
             "title": "Password login",
+            "goal": "A user can sign in with email and password.",
             "spec_ready": True,
             "tickets": ["T001"],
         }
@@ -291,6 +292,7 @@ def test_hierarchy_features_tickets_statuses_and_published_issues(tmp_path: Path
         {
             "id": "F001",
             "title": "Password login",
+            "goal": "A user can sign in with email and password.",
             "spec_ready": True,
             "tickets": ["T001"],
         },
@@ -335,6 +337,7 @@ def test_missing_code_plan_still_reports_spec_features(tmp_path: Path) -> None:
         {
             "id": "F001",
             "title": "Password login",
+            "goal": "A user can sign in with email and password.",
             "spec_ready": False,
             "tickets": ["T001"],
         }

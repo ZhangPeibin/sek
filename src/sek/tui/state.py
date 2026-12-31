@@ -9,7 +9,7 @@ from typing import Callable
 
 from .. import config, status
 from ..errors import SekError
-from . import controls, metrics, theme
+from . import controls, metrics, theme, workflow
 
 LOGGER = logging.getLogger(__name__)
 
@@ -131,11 +131,14 @@ class Session:
         self._theme_saver = config.save_theme if theme_saver is None else theme_saver
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
+        self.feature_id: str | None = None
+        self.selected_stage: str | None = None
         self.selected_ticket_id: str | None = None
         self.focus = "workspace"
         self.sort_by_time = True
         self.document_index = 0
-        self.show_docs = False
+        self.role_page = 0
+        self.detail_tab = "overview"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
         self.loaded_at: datetime | None = None
@@ -213,7 +216,9 @@ class Session:
         self.selected_slug = choose_slug(
             workspace_slugs(self.visible_data(), self.now), previous
         )
-        if self.selected_slug != previous:
+        if self.selected_slug != previous or (
+            self.feature_id and self.feature_id not in metrics.feature_choices(self.selected_workspace() or {})
+        ):
             self.reset_board()
             self.reset_ticket()
             self.scroll = 0
@@ -262,15 +267,23 @@ class Session:
         workspace = self.selected_workspace()
         if not isinstance(workspace, dict):
             return []
-        return metrics.monitor_tickets(workspace, self.sort_by_time)
+        return metrics.monitor_tickets(metrics.scoped_workspace(workspace, self.feature_id), self.sort_by_time)
+
+    def cycle_feature(self) -> None:
+        choices = list(metrics.feature_choices(self.selected_workspace() or {}))
+        if choices:
+            index = choices.index(self.feature_id) + 1 if self.feature_id in choices else 0
+            self.reset_ticket(choices[index % len(choices)])
 
     def toggle_sort(self) -> None:
         if self.active_area == "dashboard":
             self.sort_by_time = not self.sort_by_time
             self.scroll = 0
 
-    def reset_ticket(self) -> None:
-        self.show_docs = False
+    def reset_ticket(self, feature_id: str | None = None) -> None:
+        self.feature_id = feature_id
+        self.selected_stage = None
+        self.switch_tab("overview")
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
 
@@ -294,13 +307,37 @@ class Session:
             max(0, min(len(ids) - 1, index + delta))
         ]
 
+    @property
+    def show_docs(self) -> bool:
+        return self.detail_tab == "documents"
+
+    def switch_tab(self, tab: str) -> None:
+        self.detail_tab = tab
+        self.focus = "workspace" if tab == "overview" else "tickets"
+        self.document_index = 0
+        self.role_page = 0
+        self.scroll = 0
+
+    def toggle_roles(self) -> None:
+        closing = self.focus == "roles"
+        if self.detail_tab == "verification":
+            self.selected_stage = "verify"
+        self.switch_tab("overview")
+        if not closing:
+            self.focus = "roles"
+            self.selected_stage = self.selected_stage or workflow.delivery_stage(self.selected_workspace() or {})
+
+    def cycle_tab(self, delta: int) -> None:
+        tabs = tuple(metrics.DETAIL_TABS)
+        self.switch_tab(tabs[(tabs.index(self.detail_tab) + delta) % len(tabs)])
+
     def toggle_focus(self) -> None:
         if self.active_area != "dashboard":
             return
-        self.scroll = 0
-        self.focus = "tickets" if self.focus == "workspace" else "workspace"
-        self.show_docs = self.focus == "tickets" and not self.selected_ticket_id
-        self.document_index = 0
+        if self.focus == "workspace":
+            self.switch_tab("tickets" if self.selected_ticket_id else "documents")
+        else:
+            self.switch_tab("overview")
 
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
@@ -314,7 +351,7 @@ class Session:
         if blocker:
             if blocker not in self.visible_data()["workspaces"]:
                 self.clear_filter()
-            self.show_docs = False
+            self.detail_tab = "overview"
             self.scroll = 0
             self.focus = "workspace"
             self._select_workspace(blocker["slug"])
@@ -400,9 +437,17 @@ class Session:
                 self.scroll = 0
         elif self.active_area == "run":
             self.move_board(0, delta)
-        elif self.active_area == "dashboard" and self.show_docs:
-            paths = metrics.workspace_documents(self.selected_workspace() or {})
-            self.document_index = max(0, min(self.document_index + delta, len(paths) - 1))
+        elif self.active_area == "dashboard" and self.detail_tab in ("documents", "activity"):
+            item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
+            rows = metrics.workspace_documents(item) if self.show_docs else metrics.activity_events(item)
+            self.document_index = max(0, min(self.document_index + delta, len(rows) - 1))
+        elif self.active_area == "dashboard" and self.detail_tab == "verification":
+            return
+        elif self.active_area == "dashboard" and self.focus == "roles":
+            item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
+            roles = workflow.stage_roles(item, self.selected_stage or workflow.delivery_stage(item))
+            self.document_index = max(0, min(self.document_index + delta, len(roles) - 1))
+            self.role_page = 0
         elif self.active_area == "dashboard" and self.focus == "tickets":
             self.move_ticket(delta)
         else:
@@ -411,6 +456,14 @@ class Session:
     def move_horizontal(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(delta, 0)
+        elif self.active_area == "dashboard" and not self.scroll:
+            workspace = self.selected_workspace()
+            if workspace:
+                stages = workflow.STAGES
+                current = self.selected_stage or workflow.delivery_stage(workspace)
+                self.selected_stage = stages[(stages.index(current) + delta) % len(stages)]
+                if self.focus == "roles":
+                    self.document_index = self.role_page = 0
 
     def set_area(self, area: str) -> None:
         if area not in AREAS and area not in ("dashboard", "flow"):
@@ -419,8 +472,10 @@ class Session:
             self.previous_area = self.active_area
         self.scroll = 0
         self.active_area = area
-        self.show_docs = False
+        self.detail_tab = "overview"
         if area != "dashboard":
+            if self.feature_id:
+                self.reset_ticket()
             self.focus = "workspace"
         if area == "run":
             self.clamp_board()
@@ -450,11 +505,14 @@ class Session:
     def open_selection(self) -> None:
         if self.active_area == "dashboard" and self.selected_slug:
             self.scroll = 0
-            if self.focus == "workspace" or not self.selected_ticket_id:
-                self.toggle_focus()
+            if self.focus == "roles":
+                self.role_page += 1
+            elif self.detail_tab == "tickets":
+                self.switch_tab("documents")
+            elif self.show_docs and self.selected_ticket_id:
+                self.switch_tab("tickets")
             else:
-                self.document_index = 0
-                self.show_docs = not self.show_docs
+                self.toggle_focus()
             return
         if self.active_area == "agents" and self.agent_id:
             self.agent_detail = not self.agent_detail

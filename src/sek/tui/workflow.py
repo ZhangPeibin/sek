@@ -362,6 +362,143 @@ def _agent_text(value: object) -> str:
     return value.strip() if isinstance(value, str) and value.strip() else ""
 
 
+@dataclass(frozen=True)
+class Role:
+    label: str
+    duty: str
+    actor: str = ""
+    status: str = ""
+    checks: str = ""
+
+
+_PLANNING_DUTIES = {
+    "requirement": ("编写需求简报", "独立审查需求与原始输入"),
+    "code-plan": ("编写功能边界与依赖", "独立审查需求覆盖与依赖"),
+    "specs": ("编写规格与验收标准", "独立审查规格与功能边界"),
+    "tickets": ("拆分工单和依赖", "独立审查工单与验收覆盖"),
+    "final-check": ("汇总一致性报告", "核对覆盖、矛盾与范围"),
+}
+
+
+def _planning_roles(workspace: dict, key: str) -> list[Role]:
+    stage = _stage_map(workspace).get(key, {})
+    author, reviewer = _PLANNING_DUTIES[key]
+    writer = _agent_text(stage.get("written_by"))
+    checker = _agent_text(stage.get("checked_by"))
+    shared = "工作区 " if workspace.get("selected_feature") else ""
+    roles = [Role(shared + "编写者", author, writer, "已编写" if writer else "",
+                  _agent_text(stage.get("written_check")))]
+    records, problems = _verification(stage)
+    feature = (workspace.get("selected_feature") or {}).get("id")
+    per_feature = key in ("specs", "tickets")
+    # A stage-wide actor cannot identify several independent feature reviews.
+    if checker and per_feature and (len(metrics.feature_choices(workspace)) > 1 or len(records) > 1):
+        roles.append(Role("工作区 审查者", reviewer, checker))
+        checker = ""
+    for record in records:
+        path = _agent_text(record.get("path"))
+        match = FEATURE_RECORD.search(path)
+        owner = match[1] if match else ""
+        if per_feature and (not owner or (feature and owner != feature)):
+            continue
+        if record.get("stage", key) != key or (per_feature and record.get("feature", owner) != owner):
+            continue
+        label = (owner + " " if owner else shared) + "审查者"
+        verifier = _agent_text(record.get("verifier"))
+        if verifier.lower() == "subagent (fresh)":
+            verifier = ""
+        verdict = _agent_text(record.get("verdict"))
+        result = {"pass": "通过", "fix": "需修复", "escalate": "需决策"}.get(verdict, "")
+        if verdict == "pass" and any(p.startswith(path + ":") for p in problems):
+            result = "记录不可用"
+        checks = _agent_text(record.get("checked"))
+        findings = _agent_text(record.get("findings"))
+        if findings and findings.lower() not in ("none", "none."):
+            checks += "  " + findings
+        roles.append(Role(label, reviewer, verifier or checker, result, checks))
+    if len(roles) == 1:
+        roles.append(Role(shared + "审查者", reviewer, checker))
+    return roles
+
+
+_REVIEW_RESULTS = {"passed": "通过", "failed": "失败", "not-entered": "未进入"}
+
+
+def _attempt_roles(label: str, duty: str, attempts: list[dict]) -> list[Role]:
+    rows = []
+    for index, attempt in enumerate(attempts, 1):
+        note = _agent_text(attempt.get("note"))
+        followup = _agent_text(attempt.get("next_step"))
+        if followup:
+            note = (note or "未记录") + "  下一步 " + followup
+        suffix = f" 第{index}次" if len(attempts) > 1 else ""
+        if suffix and index == len(attempts):
+            suffix += " 最新"
+        rows.append(Role(label + suffix, duty, _agent_text(attempt.get("actor")),
+                         _REVIEW_RESULTS.get(attempt.get("status"), ""), note))
+    return rows or [Role(label, duty)]
+
+
+def _workspace_reviews(workspace: dict) -> list[Role]:
+    implementation = workspace.get("implementation") or {}
+    status = _agent_text(implementation.get("integration"))
+    rows = [Role("工作区 集成验证者", "整体检查与跨工单审查",
+                 _agent_text(implementation.get("integration_actor")),
+                 _REVIEW_RESULTS.get(status, ""),
+                 _agent_text(implementation.get("integration_checks")))]
+    tickets = {t["id"] for t in metrics.workspace_tickets(workspace)}
+    for reviewer in implementation.get("reviewers", []):
+        ticket = reviewer["ticket"]
+        if ticket is not None and ticket not in tickets:
+            continue
+        label = (ticket or "工作区") + " " + reviewer["name"]
+        rows.extend(_attempt_roles(label, reviewer["duty"], reviewer["attempts"]))
+    return rows
+
+
+def stage_roles(workspace: dict, key: str) -> list[Role]:
+    """Keep configured duties visible even before the first execution record."""
+    if key in _PLANNING_DUTIES:
+        return _planning_roles(workspace, key)
+    roles = []
+    for ticket in metrics.workspace_tickets(workspace):
+        prefix = ticket["id"] + " "
+        phase = _agent_text(ticket.get("implementation"))
+        builder = _agent_text(ticket.get("implemented_by"))
+        check = _agent_text(ticket.get("implementation_check"))
+        if key == "implement":
+            status = {"in-progress": "实施中", "blocked": "阻塞"}.get(phase, "")
+            if check and phase in ("verifying", "verified", "failed"):
+                status = "已交接"
+            roles.append(Role(prefix + "实施者", "实现工单并执行针对性检查", builder, status, check))
+        result = {"verified": "通过", "failed": "失败", "verifying": "验证中"}.get(phase, "")
+        note = _agent_text(ticket.get("implementation_note")) if result else ""
+        label, duty = prefix + "验证者", "独立核对验收标准"
+        actor = _agent_text(ticket.get("verified_by"))
+        attempts = ticket.get("verification_attempts") if key == "verify" else None
+        if attempts:
+            roles.extend(_attempt_roles(label, duty, attempts))
+            if ticket.get("verification_conflict"):
+                latest = roles[-1]
+                roles[-1] = Role(latest.label, duty, latest.actor, "记录冲突", latest.checks)
+                continue
+            if phase in ("verified", "failed"):
+                latest = roles[-1]
+                if latest.status != result:
+                    roles[-1] = Role(latest.label, duty, status="记录冲突")
+                else:
+                    roles[-1] = Role(latest.label, duty, latest.actor or actor, result, latest.checks or note)
+                continue
+            if phase != "verifying":
+                continue
+        if ticket.get("verification_conflict"):
+            result = "记录冲突"
+        roles.append(Role(label, duty, actor, result, note))
+    if key == "verify":
+        roles.extend(_workspace_reviews(workspace))
+    return roles
+
+
 def implement_rows(workspace: dict) -> list[ImplementRow]:
     uses_implementation = metrics.uses_implementation(workspace)
     rows: list[ImplementRow] = []
@@ -450,10 +587,13 @@ def _delivery_steps(workspace: dict) -> tuple[str, str, str]:
             "confirmed": "verified",
             "awaiting": "awaiting-approval",
             "unconfirmed": "pending",
+            "not-entered": "pending",
         }.get(confirmation, "needs-attention")
         return "verified", "verified", confirm
     if integration in ("failed", "unknown"):
-        return "needs-attention", "pending", "pending"
+        report = {"generated": "verified", "unavailable": "needs-attention",
+                  "conflict": "needs-attention"}.get(implementation.get("report"), "pending")
+        return "needs-attention", report, "pending"
     return "pending", "pending", "pending"
 
 
@@ -511,6 +651,8 @@ def _verify_stage_status(workspace: dict, counts: dict[str, int]) -> str:
     if not isinstance(implementation, dict):
         return "pending"
     impl_status = str(implementation.get("status") or "pending")
+    if any(ticket.get("verification_conflict") for ticket in metrics.workspace_tickets(workspace)):
+        return "needs-attention"
     final, _, confirm = _delivery_steps(workspace)
     if "needs-attention" in (final, confirm):
         return "needs-attention"
@@ -566,6 +708,28 @@ def stage_actors(workspace: dict) -> dict[str, tuple[str, str]]:
             )
         actors[stage_id] = (written, checked)
     return actors
+
+
+def delivery_stage(workspace: dict) -> str:
+    """Locate delivery beyond the planning script's final 'done' marker."""
+    progress = metrics.implementation_progress(workspace)
+    if progress is not None:
+        verified, total = progress
+        implementation = workspace["implementation"]
+        if (implementation.get("integration") in ("failed", "passed")
+                or metrics.awaiting_confirmation(workspace)
+                or implementation.get("status") == "completed"
+                or (total > 0 and verified == total)):
+            return "verify"
+        return "implement"
+    current = workspace.get("current_stage")
+    if current in STAGES:
+        return current
+    if current == "done":
+        return "implement"
+    stages = _stage_map(workspace)
+    return next((key for key in STAGES if _stage_status(stages.get(key)) not in DONE_STAGE_STATUSES),
+                "implement")
 
 
 def stage_statuses(workspace: dict) -> dict[str, str]:

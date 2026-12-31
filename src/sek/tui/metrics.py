@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from ..status import ticket_phase, uses_implementation
 
+DETAIL_TABS = {
+    "overview": "概览", "tickets": "工单", "documents": "文档", "verification": "验证", "activity": "动态",
+}
 STAGE_DONE = {"approved", "verified"}
 ACTIVE_TICKET_PHASES = ("in-progress", "verifying")
 STALE_THRESHOLD = timedelta(minutes=10)
@@ -69,12 +74,97 @@ def display_percent(workspace: dict) -> int:
     return workspace_percent(workspace)
 
 
+def feature_choices(workspace: dict) -> dict[str, dict]:
+    features = workspace.get("features")
+    if not isinstance(features, list):
+        return {}
+    entries = [f for f in features if isinstance(f, dict)
+               and isinstance(f.get("id"), str) and f["id"].strip()]
+    counts = Counter(f["id"] for f in entries)
+    return {f["id"]: f for f in entries if counts[f["id"]] == 1}
+
+
+def scoped_workspace(workspace: dict, feature_id: str | None) -> dict:
+    """Keep the shared workflow, limiting ticket records to unambiguous owners."""
+    if feature_id is None:
+        return workspace
+    choices = feature_choices(workspace)
+    feature = choices.get(feature_id)
+    if not feature:
+        return workspace
+    tickets = _tickets(workspace)
+    counts = Counter(t["id"] for t in tickets)
+    claims: dict[str, set[str]] = {}
+    for key, entry in choices.items():
+        if isinstance(entry.get("tickets"), list):
+            for ticket_id in entry["tickets"]:
+                if isinstance(ticket_id, str):
+                    claims.setdefault(ticket_id, set()).add(key)
+    owned = [t for t in tickets if counts[t["id"]] == 1
+             and t.get("feature") == feature_id
+             and claims.get(t["id"], {feature_id}) == {feature_id}]
+    ids = {t["id"] for t in owned}
+    conflict = any(t.get("feature") == feature_id and t["id"] not in ids for t in tickets)
+    conflict |= any(feature_id in owners and key not in ids for key, owners in claims.items())
+    execution = {}
+    for key in ("events", "undated_events", "failed", "blocked"):
+        field = "ticket" if key in ("events", "undated_events") else "id"
+        execution[key] = []
+        for entry in execution_tickets(workspace, key):
+            ticket = entry.get(field)
+            if isinstance(ticket, str) and ticket in ids:
+                if entry.get("feature", feature_id) == feature_id:
+                    execution[key].append(entry)
+                else:
+                    conflict = True
+            elif entry.get("feature") == feature_id:
+                if field == "ticket" and field not in entry:
+                    execution[key].append(entry)
+                else:
+                    conflict = True
+    next_id = (execution_summary(workspace) or {}).get("next")
+    if isinstance(next_id, str) and next_id in ids:
+        execution["next"] = next_id
+    return dict(workspace, tickets=owned, execution=execution, selected_feature=feature,
+                ownership_conflict=conflict or workspace.get("ownership_conflict"))
+
+
+SHARED_DOCUMENTS = ("requirement-brief.md", "code-plan.md", "reports/consistency-report.md")
+
+
 def workspace_documents(workspace: dict) -> list[str]:
-    return [
-        path for stage in _stages(workspace)
-        if isinstance(stage.get("artifacts"), list)
-        for path in stage["artifacts"] if isinstance(path, str) and path.strip()
-    ]
+    feature = workspace.get("selected_feature")
+    ticket_ids = {ticket["id"] for ticket in _tickets(workspace)}
+    owners = workspace.get("document_owners")
+    paths = []
+    for stage in _stages(workspace):
+        if not isinstance(stage.get("artifacts"), list):
+            continue
+        for path in stage["artifacts"]:
+            if not isinstance(path, str) or not path.strip():
+                continue
+            if feature and path not in SHARED_DOCUMENTS:
+                # Older readers expose only the artifact name. Never let a declared
+                # owner override a contradictory ticket or filename.
+                spec = re.fullmatch(r"specs/(F-?\d+)(?:-[^/]*)?\.md", path)
+                ticket = re.fullmatch(r"tickets/(T-?\d+)(?:-[^/]*)?\.md", path)
+                if ticket and ticket[1] not in ticket_ids:
+                    continue
+                if spec and spec[1] != feature["id"]:
+                    continue
+                if isinstance(owners, dict):
+                    if owners.get(path) != feature["id"]:
+                        continue
+                elif not spec and not ticket:
+                    continue
+            paths.append(path)
+    return paths
+
+
+def activity_events(workspace: dict) -> list[tuple[datetime | None, dict]]:
+    events = execution_tickets(workspace, "events") + execution_tickets(workspace, "undated_events")
+    rows = [(parse_time(event.get("timestamp")), event) for event in events]
+    return sorted(rows, key=lambda row: (row[0] is not None, row[0]), reverse=True)
 
 
 def workspace_tickets(workspace: dict) -> list[dict]:
@@ -256,7 +346,10 @@ def parse_time(value: object) -> datetime | None:
         return None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
+    try:
+        return moment.astimezone(timezone.utc)
+    except OverflowError:
+        return None
 
 
 @dataclass(frozen=True)

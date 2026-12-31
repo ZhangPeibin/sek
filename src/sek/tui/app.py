@@ -207,6 +207,12 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
 def _map_key(key: int) -> str | None:
     if key in (ord("q"), ord("Q"), 3):
         return "quit"
+    if key in (ord("["), ord("]")):
+        return "prev-tab" if key == ord("[") else "next-tab"
+    if key == ord("f"):
+        return "feature"
+    if key == ord("v"):
+        return "roles"
     if key == ord("b"):
         return "follow-agent"
     if key in (ord("g"), ord("G")):
@@ -418,7 +424,9 @@ def _loop(screen, session: Session) -> int:
             full_dashboard = dashboard and monitor.enabled(data, width, height, session.error)
             if dashboard:
                 if not full_dashboard:
-                    session.show_docs = False
+                    if session.feature_id or session.focus == "roles":
+                        session.reset_ticket()
+                    session.detail_tab = "overview"
                 pane_width = inner_width
                 main_rows = (inner_height - 2 if full_dashboard
                              else render.dashboard_pane_height(len(data["workspaces"]), inner_height))
@@ -462,7 +470,10 @@ def _loop(screen, session: Session) -> int:
                 selected_ticket=session.selected_ticket_id,
                 focus=session.focus,
                 sort_by_time=session.sort_by_time,
-                show_docs=session.show_docs,
+                feature_id=session.feature_id,
+                selected_stage=session.selected_stage,
+                role_page=session.role_page,
+                detail_tab=session.detail_tab,
                 document_index=session.document_index,
             )
             modal: list[list[render.Span]] | None = None
@@ -573,10 +584,19 @@ def _loop(screen, session: Session) -> int:
                 session.move_horizontal(-1)
             elif action == "right":
                 session.move_horizontal(1)
+            elif action in ("prev-tab", "next-tab") and full_dashboard:
+                session.cycle_tab(1 if action == "next-tab" else -1)
+            elif action == "feature" and full_dashboard:
+                session.cycle_feature()
+            elif action == "roles" and full_dashboard:
+                session.toggle_roles()
             elif action == "sort" and full_dashboard:
                 session.toggle_sort()
             elif action == "page-down":
-                session.show_docs = False
+                if session.feature_id:
+                    session.reset_ticket()
+                if full_dashboard and (session.detail_tab != "overview" or session.focus == "roles"):
+                    session.switch_tab("overview")
                 session.scroll_by(1, 1 if full_dashboard and not session.scroll else main_rows - 1)
             elif action == "page-up":
                 if full_dashboard and session.scroll > 1:
@@ -590,9 +610,12 @@ def _loop(screen, session: Session) -> int:
             elif action == "help":
                 session.show_help()
             elif action == "escape":
-                if dashboard and (session.scroll or session.show_docs):
-                    session.scroll = 0
-                    session.show_docs = False
+                if dashboard and session.focus == "roles":
+                    session.toggle_roles()
+                elif dashboard and (session.scroll or session.detail_tab != "overview"):
+                    session.switch_tab("overview")
+                elif dashboard and session.feature_id:
+                    session.reset_ticket()
                 else:
                     session.clear_filter()
             elif action == "open" and (not dashboard or full_dashboard):

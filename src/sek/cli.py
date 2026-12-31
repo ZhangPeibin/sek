@@ -156,6 +156,8 @@ def _publish_github(args: argparse.Namespace) -> int:
 
 
 def _status(args: argparse.Namespace) -> int:
+    if not args.json and tui.interactive():
+        return tui.launch(Path.cwd())
     data = status.collect(Path.cwd())
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
