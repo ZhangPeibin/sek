@@ -207,6 +207,8 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
 def _map_key(key: int) -> str | None:
     if key in (ord("q"), ord("Q"), 3):
         return "quit"
+    if key == ord("f"):
+        return "feature"
     if key == ord("b"):
         return "follow-agent"
     if key in (ord("g"), ord("G")):
@@ -418,6 +420,8 @@ def _loop(screen, session: Session) -> int:
             full_dashboard = dashboard and monitor.enabled(data, width, height, session.error)
             if dashboard:
                 if not full_dashboard:
+                    if session.feature_id:
+                        session.reset_ticket()
                     session.show_docs = False
                 pane_width = inner_width
                 main_rows = (inner_height - 2 if full_dashboard
@@ -462,6 +466,7 @@ def _loop(screen, session: Session) -> int:
                 selected_ticket=session.selected_ticket_id,
                 focus=session.focus,
                 sort_by_time=session.sort_by_time,
+                feature_id=session.feature_id,
                 show_docs=session.show_docs,
                 document_index=session.document_index,
             )
@@ -573,9 +578,13 @@ def _loop(screen, session: Session) -> int:
                 session.move_horizontal(-1)
             elif action == "right":
                 session.move_horizontal(1)
+            elif action == "feature" and full_dashboard:
+                session.cycle_feature()
             elif action == "sort" and full_dashboard:
                 session.toggle_sort()
             elif action == "page-down":
+                if session.feature_id:
+                    session.reset_ticket()
                 session.show_docs = False
                 session.scroll_by(1, 1 if full_dashboard and not session.scroll else main_rows - 1)
             elif action == "page-up":
@@ -593,6 +602,8 @@ def _loop(screen, session: Session) -> int:
                 if dashboard and (session.scroll or session.show_docs):
                     session.scroll = 0
                     session.show_docs = False
+                elif dashboard and session.feature_id:
+                    session.reset_ticket()
                 else:
                     session.clear_filter()
             elif action == "open" and (not dashboard or full_dashboard):

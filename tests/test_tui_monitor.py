@@ -162,3 +162,64 @@ def test_document_selection_reaches_overflow_without_moving_the_ticket(tmp_path)
     assert session.selected_ticket_id == "T002"
     session.open_selection()
     assert not session.show_docs
+
+
+def test_status_scopes_tickets_and_activity_and_resets_on_workspace_change(cli, monkeypatch):
+    from types import SimpleNamespace
+    from sek.tui import app
+
+    item = workspace(
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T002"]}],
+        tickets=[ticket("T001", "Index", phase="verified"),
+                 dict(ticket("T002", "Download", phase="verified"), feature="F002")],
+        implementation={"status": "failed", "verified": 2, "total": 2, "integration": "failed", "confirmation": "unconfirmed"},
+        execution={"events": [
+            event("T001", "verification_pass", 60),
+            event("T002", "verification_pass", 120),
+            event(None, "report_confirmed", 180),
+            event("T001", "verification_retry", 240),
+        ]},
+    )
+    data = payload(item, workspace("another", tickets=[ticket("T003", "Cleanup")]))
+    frames = []
+    keys = iter(map(ord, "ff\x1bfjq"))
+    screen = SimpleNamespace(keypad=lambda _: None, timeout=lambda _: None,
+                             getmaxyx=lambda: (34, 120), getch=lambda: next(keys))
+    monkeypatch.setattr("sek.tui.interactive", lambda: True)
+    monkeypatch.setattr("sek.status.collect", lambda _: data)
+    monkeypatch.setattr(app.curses, "wrapper", lambda callback: callback(screen))
+    monkeypatch.setattr(app, "_init_attrs", lambda _: {})
+    monkeypatch.setattr(app, "_draw", lambda _, lines, *args: frames.append(render.plain_text(lines)))
+
+    assert cli.run("status") == 0
+    whole, first, second, restored, _, other = frames
+    assert all(value in whole for value in ("工作区概览", "Index", "Download", "报告已确认"))
+    assert all(value in first for value in ("F001 Search", "Index", "12:01", "12:04"))
+    assert "Download" not in first and "12:02" not in first
+    assert all(value in second for value in ("F002 Export", "Download", "12:02"))
+    assert "Index" not in second and "12:01" not in second and "12:04" not in second
+    for view in (first, second):
+        assert "工作区集成失败" in view and "已验证 1/1" in view
+        assert "报告已确认" not in view
+    assert restored == whole
+    assert "工作区概览" in other and "Cleanup" in other and "F001 Search" not in other
+    assert "暂无验证或确认记录" in other
+    assert all(value not in other for value in ("报告已确认", "12:01", "12:02", "12:04"))
+
+
+def test_feature_excludes_conflicting_owners_and_clears_removed_selection(tmp_path):
+    item = timed_workspace()
+    item["features"] = [
+        {"id": "F001", "title": "Search", "tickets": ["T001", "T002"]},
+        {"id": "F002", "title": "Export", "tickets": ["T002", "T003"]},
+    ]
+    session = Session(tmp_path, lambda _: payload(item))
+    session.cycle_feature()
+    view = overview(session.visible_data(), selected_slug=session.selected_slug,
+                    feature_id=session.feature_id, width=100, height=30)
+    assert "安装检查" in view and "环境诊断" not in view and "修复" not in view
+    assert session.selected_ticket_id == "T001"
+    item["features"].pop(0)
+    session.refresh(NOW)
+    assert session.feature_id is None and session.selected_ticket_id == "T002"

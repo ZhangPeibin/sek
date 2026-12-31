@@ -2601,6 +2601,7 @@ HELP_SECTIONS = (
         (
             ("↑/↓ or j/k", "move workspace or ticket"),
             ("Tab", "switch focus between workspaces and tickets"),
+            ("f / Esc", "cycle features / return to workspace"),
             ("s", "sort by recorded duration or ticket ID"),
             ("Enter / Esc", "enter tickets, toggle documents / return"),
             ("Home", "jump to the project blocker"),
@@ -3911,7 +3912,7 @@ def _overview_lines(
         )
     lines.extend(_context_lines(workspaces[selected], width))
     if _show_recent_changes(height):
-        lines.extend(_recent_changes(all_items, now))
+        lines.extend(_recent_changes([workspaces[selected]], now))
     return lines
 
 
@@ -4087,6 +4088,7 @@ def render_screen(
     selected_ticket: str | None = None,
     focus: str = "workspace",
     sort_by_time: bool = True,
+    feature_id: str | None = None,
     show_docs: bool = False,
     document_index: int = 0,
 ) -> list[list[Span]]:
@@ -4096,7 +4098,6 @@ def render_screen(
     inner_width, inner_height = frame_inner_size(width, height)
     moment = _resolve_now(now)
     if active_area == "dashboard" and monitor.enabled(data, width, height, error):
-        project_data = {"workspaces": data.get("all_workspaces", data["workspaces"])}
         footer = prompt_line(*prompt) if prompt else footer_line(
             active_area, filter_text=filter_text, notice=notice, focus=focus
         )
@@ -4106,15 +4107,18 @@ def render_screen(
             body = view_body_lines(data, selected_slug, area="dashboard", width=inner_width,
                                    selected_ticket=selected_ticket, now=moment, sort_by_time=sort_by_time)
             start = min(scroll - 1, max(0, len(body) - rows))
+            project_data = {"workspaces": data.get("all_workspaces", data["workspaces"])}
             risk = _risk_lines(metrics.sidebar_workspaces(project_data, moment))[0]
             page = [risk] + body[start:start + rows]
             page.extend([[]] * (rows + 1 - len(page)))
             return _frame_lines(page + [footer], width, height)
+        active = _workspace(data, selected_slug) or metrics.sidebar_workspaces(data, moment)[0]
+        scoped = metrics.scoped_workspace(active, feature_id)
         lines = monitor.screen(
             data, selected_slug, width=width, height=height, now=moment, focus=focus,
             selected_ticket=selected_ticket, sort_by_time=sort_by_time, show_docs=show_docs,
-            events=_timeline_events(project_data, moment, handoffs_only=True),
-            document_index=document_index,
+            events=_timeline_events({"workspaces": [scoped]}, moment, handoffs_only=True),
+            document_index=document_index, scoped=scoped,
         )
         if notice or prompt or filter_text:
             lines[-1] = clip_spans(footer, width)

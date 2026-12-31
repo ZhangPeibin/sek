@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -67,6 +68,42 @@ def display_percent(workspace: dict) -> int:
         verified, total = progress
         return round(verified * 100 / total) if total > 0 else 0
     return workspace_percent(workspace)
+
+
+def feature_choices(workspace: dict) -> dict[str, dict]:
+    features = workspace.get("features")
+    if not isinstance(features, list):
+        return {}
+    entries = [f for f in features if isinstance(f, dict)
+               and isinstance(f.get("id"), str) and f["id"].strip()]
+    counts = Counter(f["id"] for f in entries)
+    return {f["id"]: f for f in entries if counts[f["id"]] == 1}
+
+
+def scoped_workspace(workspace: dict, feature_id: str | None) -> dict:
+    """Keep the shared workflow, limiting ticket records to unambiguous owners."""
+    if feature_id is None:
+        return workspace
+    choices = feature_choices(workspace)
+    feature = choices.get(feature_id)
+    if not feature:
+        return workspace
+    tickets = _tickets(workspace)
+    counts = Counter(t["id"] for t in tickets)
+    claims: dict[str, set[str]] = {}
+    for key, entry in choices.items():
+        if isinstance(entry.get("tickets"), list):
+            for ticket_id in entry["tickets"]:
+                if isinstance(ticket_id, str):
+                    claims.setdefault(ticket_id, set()).add(key)
+    owned = [t for t in tickets if counts[t["id"]] == 1
+             and t.get("feature") == feature_id
+             and claims.get(t["id"], {feature_id}) == {feature_id}]
+    ids = {t["id"] for t in owned}
+    events = [event for event in execution_tickets(workspace, "events")
+              if isinstance(event.get("ticket"), str) and event["ticket"] in ids
+              and event.get("feature", feature_id) == feature_id]
+    return dict(workspace, tickets=owned, execution={"events": events}, selected_feature=feature)
 
 
 def workspace_documents(workspace: dict) -> list[str]:

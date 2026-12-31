@@ -285,7 +285,7 @@ def _workspaces(items: list[dict], active: int, width: int, height: int,
                   _tag(f"{len(items)} 项", tone), _tag("切换", tone, "Tab "), _tag("更新 UTC", tone))
 
 
-def _activity(events: list[dict], width: int, height: int) -> list[Line]:
+def _activity(events: list[dict], width: int, height: int, title: str) -> list[Line]:
     tone = "area_workspaces"
     inner = width - 4
     # Keep one entry of each kind even on a two-row activity panel.
@@ -342,7 +342,7 @@ def _activity(events: list[dict], width: int, height: int) -> list[Line]:
     if not chosen:
         rows.append([Span("暂无验证或确认记录", "muted")])
     date = chosen[0]["timestamp"].strftime("%m/%d") if same_day else ""
-    return _panel(width, height, tone, rows, _tag("项目动态", tone, "³"),
+    return _panel(width, height, tone, rows, _tag(title, tone, "³"),
                   _tag(date, tone) if date else [], [], _tag("UTC", tone))
 
 
@@ -467,7 +467,12 @@ def _tickets(item: dict, times: dict[str, metrics.TicketTiming], width: int, hei
     goal = record_text(item.get("goal"))
     integration = (item.get("implementation") or {}).get("integration")
     result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
-    if item.get("goal") or show_docs or not tickets:
+    feature = item.get("selected_feature")
+    if feature:
+        verified = sum(metrics.ticket_phase(t, item) == "verified" for t in tickets)
+        rows.append(_pair(_field(f"已验证 {verified}/{len(tickets)}", inner - 20),
+                          [Span("工作区" + result, "red" if integration == "failed" else "muted")], inner))
+    elif item.get("goal") or show_docs or not tickets:
         rows.append(_pair(_field("目标 " + goal, inner - 15),
                           [Span("结果 " + result, "red" if integration == "failed" else "muted")], inner))
     elif height >= 20:
@@ -499,12 +504,19 @@ def _tickets(item: dict, times: dict[str, metrics.TicketTiming], width: int, hei
         current = tickets[index]
         rows.extend(_details(item, current, times.get(current["id"]), inner, detail_height))
 
-    title = _tag("工单", tone, "⁴")
+    scope = "工作区概览"
+    if feature:
+        scope = record_text(feature["id"]) + " " + record_text(feature.get("title"))
+    title = _tag(truncate_text(scope, width - _size(extra) - 16), tone, "⁴")
     slug = truncate_text(item.get("slug"), width - _size(title) - _size(extra) - 8)
     title += _tag(slug, tone)
     action = "返回" if show_docs else ("文档" if focused else "进入")
     footer = _tag("选择", tone, "↑↓ ") + _tag(action, tone, "Enter ")
-    if _size(footer) + _size(tail) + 16 <= width:
+    if metrics.feature_choices(item):
+        footer += _tag("功能", tone, "f ")
+    if feature:
+        footer = _tag("功能", tone, "f ") + _tag("整体", tone, "Esc ") + _tag(action, tone, "Enter ")
+    if _size(footer) + _size(tail) + 14 <= width:
         footer += _tag("流程", tone, "PgDn ")
     return _panel(width, height, tone, rows, title, extra, footer, tail)
 
@@ -518,7 +530,7 @@ def enabled(data: dict | None, width: int, height: int, error: str | None) -> bo
 
 def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
            focus: str, selected_ticket: str | None, sort_by_time: bool, show_docs: bool,
-           events: list[dict], document_index: int) -> list[Line]:
+           events: list[dict], document_index: int, scoped: dict) -> list[Line]:
     items = metrics.sidebar_workspaces(data, now)
     all_items = metrics.sidebar_workspaces({"workspaces": data.get("all_workspaces", items)}, now)
     active = next((i for i, w in enumerate(items) if w.get("slug") == selected_slug), 0)
@@ -533,7 +545,12 @@ def screen(data: dict, selected_slug: str | None, *, width: int, height: int, no
     left = min(50, width - 52, width * 37 // 100)
     workspace_rows = min(bottom - 5, max(12, min(2 * len(items) + 2, bottom * 2 // 3)))
     sidebar = _workspaces(items, active, left, workspace_rows, focus == "workspace", now)
-    sidebar += _activity(events, left, bottom - workspace_rows)
+    activity = "工作区动态" if len(all_items) > 1 else "项目动态"
+    if scoped.get("selected_feature"):
+        current = scoped
+        timings = metrics.ticket_timings(current)
+        activity = "功能动态"
+    sidebar += _activity(events, left, bottom - workspace_rows, activity)
     table = _tickets(current, timings, width - left, bottom, selected_ticket,
                      focus == "tickets", sort_by_time, show_docs, document_index)
     return _top(data, all_items, samples, width, top, now) + [

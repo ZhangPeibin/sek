@@ -538,9 +538,9 @@ def handoff_data() -> dict:
     return dict(payload(receipts, checkout), project_goal="保障支付安全", project_version="v2.1")
 
 
-def test_handoff_keeps_latest_verification_and_confirmation_visible(tmp_path) -> None:
+def test_handoff_scopes_activity_and_keeps_project_blocker_visible(tmp_path) -> None:
     session = Session(tmp_path, lambda _: handoff_data())
-    for width, height in ((100, 24), (120, 30)):
+    for width, height in ((76, 32), (100, 24), (120, 30)):
         session.focus_blocker()
         for goal in ("避免重复扣款", "发送收据"):
             view = overview(session.visible_data(), selected_slug=session.selected_slug,
@@ -549,10 +549,15 @@ def test_handoff_keeps_latest_verification_and_confirmation_visible(tmp_path) ->
                              "工作区完成 1/2", "当前阻塞 checkout", "回调超时", "下一步 T002", goal):
                 assert expected in view
             verification = next(row for row in view.splitlines() if "验证通过" in row)
-            confirmation = next(row for row in view.splitlines() if "报告已确认" in row)
-            assert "10:47" in verification and "checkout" in verification and "T001" in verification
-            assert "10:25" in confirmation and "receipts" in confirmation
-            assert view.index(verification) < view.index(confirmation)
+            if session.selected_slug == "checkout":
+                assert "10:47" in verification and "T001" in verification
+                assert "报告已确认" not in view and "10:00" not in view
+            else:
+                confirmation = next(row for row in view.splitlines() if "报告已确认" in row)
+                assert "10:00" in verification and "T003" in verification
+                assert "10:25" in confirmation and "10:47" not in view
+                if width >= 80:
+                    assert view.index(confirmation) < view.index(verification)
             assert "example-private" not in view
             session.move_vertical(1)
 

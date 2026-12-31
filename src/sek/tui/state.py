@@ -131,6 +131,7 @@ class Session:
         self._theme_saver = config.save_theme if theme_saver is None else theme_saver
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
+        self.feature_id: str | None = None
         self.selected_ticket_id: str | None = None
         self.focus = "workspace"
         self.sort_by_time = True
@@ -213,7 +214,9 @@ class Session:
         self.selected_slug = choose_slug(
             workspace_slugs(self.visible_data(), self.now), previous
         )
-        if self.selected_slug != previous:
+        if self.selected_slug != previous or (
+            self.feature_id and self.feature_id not in metrics.feature_choices(self.selected_workspace() or {})
+        ):
             self.reset_board()
             self.reset_ticket()
             self.scroll = 0
@@ -262,14 +265,23 @@ class Session:
         workspace = self.selected_workspace()
         if not isinstance(workspace, dict):
             return []
-        return metrics.monitor_tickets(workspace, self.sort_by_time)
+        return metrics.monitor_tickets(metrics.scoped_workspace(workspace, self.feature_id), self.sort_by_time)
+
+    def cycle_feature(self) -> None:
+        choices = list(metrics.feature_choices(self.selected_workspace() or {}))
+        if choices:
+            index = choices.index(self.feature_id) + 1 if self.feature_id in choices else 0
+            self.reset_ticket(choices[index % len(choices)])
 
     def toggle_sort(self) -> None:
         if self.active_area == "dashboard":
             self.sort_by_time = not self.sort_by_time
             self.scroll = 0
 
-    def reset_ticket(self) -> None:
+    def reset_ticket(self, feature_id: str | None = None) -> None:
+        self.feature_id = feature_id
+        self.document_index = 0
+        self.scroll = 0
         self.show_docs = False
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
@@ -421,6 +433,8 @@ class Session:
         self.active_area = area
         self.show_docs = False
         if area != "dashboard":
+            if self.feature_id:
+                self.reset_ticket()
             self.focus = "workspace"
         if area == "run":
             self.clamp_board()
