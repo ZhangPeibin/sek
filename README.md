@@ -543,6 +543,25 @@ request:
 
 ### Dashboard controls
 
+Run `sek` in a terminal at least 80 columns wide and 24 rows high for the
+panel view. Smaller terminals use the compact layout. The chart orders
+verified tickets by completion time across the project. Implementation
+appears above verification. Both include retries and exclude time waiting
+between attempts. A dash indicates an incomplete timing record. Ticket
+bars use the longest recorded duration in the selected workspace as their
+scale. The delivery panel tracks workspace completion separately from
+ticket verification.
+
+- Use **↑** and **↓** or **j** and **k** to choose a workspace. **Tab**
+  switches between workspaces and tickets.
+- In the panel view, **s** switches between duration and ID order while
+  keeping the selected ticket. **Enter** moves into tickets, then toggles
+  the workspace document list.
+- Use **/** to filter workspaces and **Home** to locate a project blocker.
+  Filtering leaves project totals and recent activity unchanged.
+- Use **PgDn** for the full workflow, **PgUp** to page back and **Esc**
+  to return to the overview. **?** opens help and **q** quits.
+
 Use the command palette to request an operation. The confirmation shows the
 project and the exact target. Press uppercase **Y** to authorize or **Esc**
 to cancel. Enter alone does not authorize an operation.

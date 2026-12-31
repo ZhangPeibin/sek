@@ -172,16 +172,15 @@ def test_dashboard_selected_workspace_and_ticket_use_selection_styles() -> None:
         now=NOW,
     )
     spans = [span for line in lines for span in line]
-    assert any(span.style == "selected" and "payment-retries" in span.text for span in spans)
-    assert any(span.style == "selected_strong" and "Implement retry policy" in span.text for span in spans)
+    assert any(span.style == "monitor_focus" and "Payment retries" in span.text for span in spans)
+    assert not any(span.style == "monitor_focus" and "T-021" in span.text for span in spans)
     rendered = text(lines)
-    assert "1 Portfolio" not in rendered
-    assert "2 Run" not in rendered
-    for hint in ("↑↓ workspace", "Tab focus", "j/k ticket", "? help", "q quit"):
+    assert "1 Portfolio" not in rendered and "2 Run" not in rendered
+    for hint in ("↑↓ 选择", "Tab 切换", "Enter 进入", "? 帮助", "q 退出"):
         assert hint in rendered
-    assert "● live   updated 0s ago" in rendered
-    assert "WORKSPACES" in rendered
-    assert "NEEDS ATTENTION" not in rendered or "payment-retries" in rendered
+    assert "记录更新 2026-12-22 11:00 UTC" in rendered
+    assert "工作区" in rendered and "payment-retries" in rendered
+    assert "Implement retry policy" in rendered
 
 
 def test_dashboard_ticket_detail_fallbacks_and_empty_tickets() -> None:
@@ -415,8 +414,10 @@ def test_bare_cli_distinguishes_verification_from_delivery(cli, monkeypatch) -> 
     assert cli.run() == 0
     screen, = screens
     assert "工单验证 8/8" in screen and "工作区完成 0/1" in screen
-    row = next(line for line in screen.splitlines() if "Payment retries" in line)
-    assert "8/8" in row and "集成失败" in row and "11:00" in row
+    rows = screen.splitlines()
+    index = next(i for i, line in enumerate(rows) if "Payment retries" in line)
+    assert "8/8" in rows[index]
+    assert "集成失败" in rows[index + 1] and "11:00" in rows[index + 1]
     assert "记录更新 2026-12-22 11:00" in screen
 
 
@@ -424,7 +425,7 @@ def test_dashboard_distinguishes_missing_fields_empty_and_error() -> None:
     screen = overview(payload(workspace(updated_at=None)))
     assert "项目目标 未记录" in screen and "当前版本 未记录" in screen
     assert "记录更新 未记录" in screen
-    assert "当前工作" in screen and "Payment retries" in screen
+    assert "工作区" in screen and "▸ Payment retries" in screen
     empty = overview(payload())
     assert "暂无规划记录" in empty and "0/0" not in empty
     error = overview(payload(), error="token=example-private")
@@ -588,9 +589,12 @@ def test_first_screen_keeps_workflow_and_selected_ticket_visible() -> None:
         rail = next(row for row in rows if "✓ 需求" in row)
         for stage_name in ("✓ 方案", "✓ 规格", "✓ 工单", "○ 终检", "◐ 实施", "◐ 验证"):
             assert stage_name in rail
-        assert "▌ ● work8" in screen
-        assert "▌ T-023  Verify timeout behavior" in screen
-        assert "Verifying" in screen
+        if width < 80:
+            assert "▌ ● work8" in screen and "▌ T-023  Verify timeout behavior" in screen
+            assert "Verifying" in screen
+        else:
+            assert "┤work8├" in screen and "T-023  Verify timeout behavior" in screen
+            assert "T-023  ◐ 验证中" in screen
         assert "Requirement" not in screen
 
 
@@ -599,8 +603,9 @@ def test_workflow_keeps_failed_delivery_visible_and_details_reachable() -> None:
     options = dict(selected_slug="checkout", width=80, height=24)
     screen = overview(data, **options)
     assert "集成失败" in screen and "! 验证" in screen
-    assert "工作流 · 工单验证" in screen and "50%" in screen
-    page = render.dashboard_pane_height(2, render.frame_inner_size(80, 24)[1])
-    details = overview(data, scroll=page - 1, **options)
+    assert "支付重试" in screen and "1/2" in next(r for r in screen.splitlines() if "支付重试" in r)
+    assert "PgDn 流程" in screen
+    details = overview(data, scroll=1, **options)
+    assert "当前阻塞 checkout" in details
     assert "Planning in-progress" in details and "1/2 verified" in details
     assert "Session links: unlinked" in details and "Requirement" in details

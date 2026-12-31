@@ -586,6 +586,7 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
         active_area="dashboard",
         width=140,
         height=180,
+        scroll=1,
         loaded_at=NOW,
         now=NOW,
     )
@@ -595,7 +596,7 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
     assert "Pending" in rendered and "Developing" in rendered
     assert "PgUp/PgDn scroll" in rendered
     assert "1 Portfolio" not in rendered
-    assert "● live   updated 0s ago" in rendered
+    assert "当前阻塞" in rendered
     assert "TICKETS" in rendered
 
     for width in (1, 2, 3, 4, 10, 20, 40, 70, 100):

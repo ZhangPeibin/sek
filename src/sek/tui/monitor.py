@@ -1,0 +1,541 @@
+"""Responsive terminal panels for the planning monitor."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+
+from . import metrics, workflow
+from .cells import Span, clip_spans, display_width, sanitize, stage_glyph, truncate_text
+
+Line = list[Span]
+
+
+def record_text(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return "未记录"
+    return sanitize(value.strip())
+
+
+def problem(item: dict) -> str:
+    implementation = item.get("implementation") or {}
+    attention = item.get("attention") or {}
+    if attention.get("message"):
+        return record_text(attention["message"])
+    for source in (item, implementation):
+        problems = source.get("problems")
+        if isinstance(problems, list) and problems:
+            return record_text(problems[0])
+    if implementation.get("integration") == "failed":
+        return "集成失败"
+    for phase, label in (("failed", "失败"), ("blocked", "阻塞")):
+        entries = metrics.execution_tickets(item, phase)
+        if entries:
+            entry = entries[0]
+            return f"{record_text(entry.get('id'))} {label} {record_text(entry.get('note'))}"
+        for ticket in item.get("tickets") or []:
+            if metrics.ticket_phase(ticket, item) == phase:
+                return f"{record_text(ticket.get('id'))} {label}"
+        if implementation.get("status") == phase:
+            return f"执行{label}"
+    return "待确认" if metrics.awaiting_confirmation(item) else "未记录"
+
+
+def record_time(value: datetime | None) -> str:
+    return value.strftime("%Y-%m-%d %H:%M") if value else "未记录"
+
+
+HANDOFF_EVENTS = {
+    "verification_pass": ("验证", "验证通过"),
+    "verification_failure": ("验证", "验证失败"),
+    "verification_retry": ("验证", "验证重试"),
+    "report_confirmed": ("确认", "报告已确认"),
+    "report_rejected": ("确认", "报告已拒绝"),
+    "awaiting_confirmation": ("确认", "等待确认"),
+}
+
+
+def _size(spans: Line) -> int:
+    return sum(display_width(span.text) for span in spans)
+
+
+def _field(text: object, width: int, style: str = "plain") -> Line:
+    return clip_spans([Span(truncate_text(text, width), style)], width)
+
+
+def _pair(left: Line, right: Line, width: int) -> Line:
+    return clip_spans(left, max(0, width - _size(right))) + right
+
+
+def _tag(label: str, tone: str, key: str = "") -> Line:
+    spans = [Span("┤", tone)]
+    if key:
+        spans.append(Span(key, "red" if key[0].isdigit() else tone))
+    spans.extend([Span(sanitize(label), "bold"), Span("├", tone)])
+    return spans
+
+
+def _edge(width: int, tone: str, left: Line, right: Line, bottom: bool = False) -> Line:
+    start, end = "╰╯" if bottom else "╭╮"
+    room = width - 5 - _size(right)
+    if _size(left) > room:
+        left = clip_spans(left, room)
+    fill = "─" * (width - 4 - _size(left) - _size(right))
+    return [Span(start + "─", tone), *left, Span(fill, tone), *right, Span("─" + end, tone)]
+
+
+def _panel(width: int, height: int, tone: str, body: list[Line],
+           title: Line, extra: Line, footer: Line, tail: Line) -> list[Line]:
+    rows = [_edge(width, tone, title, extra)]
+    for i in range(height - 2):
+        line = body[i] if i < len(body) else []
+        rows.append([Span("│ ", tone), *clip_spans(line, width - 4), Span(" │", tone)])
+    rows.append(_edge(width, tone, footer, tail, bottom=True))
+    return rows
+
+
+def _meter(length: int, used: int, total: int, colors: tuple[str, ...]) -> Line:
+    filled = min(length, max(0, round(length * used / total))) if total else 0
+    return [
+        Span("■", colors[i * len(colors) // length]) if i < filled else Span("▪", "divider")
+        for i in range(length)
+    ]
+
+
+def _trace(values: list[int], width: int, height: int, scale: int, above: bool) -> list[Line]:
+    """Two samples per Braille cell. Keep peaks when the history exceeds the plot."""
+    dots = 2 * width
+    levels = []
+    for i in range(dots):
+        if len(values) == 1:
+            level = values[0] if i in (width, width + 1) else 0
+        elif len(values) > dots:
+            level = max(values[i * len(values) // dots:(i + 1) * len(values) // dots])
+        else:
+            pos = i * (len(values) - 1) / (dots - 1)
+            a = int(pos)
+            level = values[a] + (values[min(a + 1, len(values) - 1)] - values[a]) * (pos - a)
+        levels.append(round(level * height * 4 / scale))
+
+    colors = ("dev_low", "green", "dev_high", "yellow") if above else (
+        "check_low", "check", "area_flow", "check_high"
+    )
+    # Unicode Braille dots 7 and 8 are the bottom row.
+    masks = (64, 4, 2, 1) if above else (1, 2, 4, 64)
+    rows = []
+    for row in range(height):
+        chars = []
+        for x in range(0, dots, 2):
+            bits = 0
+            for k, mask in enumerate(masks):
+                if levels[x] > row * 4 + k:
+                    bits |= mask
+                if levels[x + 1] > row * 4 + k:
+                    bits |= 128 if mask == 64 else mask << 3
+            chars.append(chr(0x2800 + bits) if bits else " ")
+        rows.append([Span("".join(chars), colors[round(row * (len(colors) - 1) / (height - 1))])])
+    return rows[::-1] if above else rows
+
+
+def _chart(samples: list[metrics.TicketTiming], width: int, height: int) -> tuple[list[Line], str]:
+    if not samples:
+        return ([[]] * ((height - 2) // 2) + [
+            [Span("暂无完整耗时记录", "muted")],
+            [Span("完成验证后按时间顺序显示", "muted")],
+        ], "等待记录")
+    samples.sort(key=lambda sample: sample.finished)
+    peak = max(max(t.implementation, t.verification) for t in samples)
+    scale = max(60, ((peak + 59) // 60) * 60)
+    rows = []
+    half = height // 2
+    for above, label, totals, style in (
+        (True, "▲ 实施", [t.implementation for t in samples], "green"),
+        (False, "▼ 验证", [t.verification for t in samples], "check"),
+    ):
+        plot = _trace(totals, width - 10, half, scale, above)
+        total = sum(totals)
+        value = f"{total // 3600}h {total // 60 % 60:02d}m" if total >= 3600 else _clock(total)
+        axis = [[Span(label, style)], [Span(value, "bold")]]
+        pad = [[]] * (half - 2)
+        axis = axis + pad if above else pad + axis
+        rows.extend(clip_spans(a, 10) + line for a, line in zip(axis, plot, strict=True))
+    if height % 2:
+        axis = [Span("完成顺序  ", "muted")]
+        previous = None
+        for i, sample in enumerate(samples):
+            day = sample.finished.date()
+            if day == previous:
+                continue
+            previous = day
+            x = 10 + round(i * (width - 15) / max(1, len(samples) - 1))
+            if x >= _size(axis) and (not i or x + 6 <= width - 5 or day == samples[-1].finished.date()):
+                axis.append(Span(" " * (x - _size(axis)) + day.strftime("%m/%d"), "muted"))
+        rows.append(axis)
+    return rows, f"{len(samples)} 张 · 0–{scale // 60} 分钟"
+
+
+def _summary(items: list[dict], width: int, height: int, now: object) -> list[Line]:
+    progress = [metrics.implementation_progress(w) or (0, len(metrics.workspace_tickets(w)))
+                for w in items]
+    completed = sum(metrics.delivery_label(w, now) == "已完成" for w in items)
+    verified = sum(a for a, _ in progress)
+    total = sum(b for _, b in progress)
+    attempts = [t["implementation_attempts"] for w in items for t in metrics.workspace_tickets(w)
+                if metrics.ticket_phase(t, w) == "verified" and type(t.get("implementation_attempts")) is int]
+    rows = []
+    for label, a, b, colors in (
+        ("工作区完成", completed, len(items), ("grad1", "grad3", "green")),
+        ("工单验证", verified, total, ("dev_low", "green", "dev_high")),
+        ("无重试", attempts.count(0), len(attempts), ("area_flow", "check")),
+    ):
+        value = f"{a}/{b}" if b else "—"
+        rows.append(_field(f"{label} {value}", 18, "bold") + _meter(width - 18, a, b, colors))
+    blocker = metrics.dashboard_blocker(items)
+    owner = blocker or items[0]
+    next_id = (metrics.execution_summary(owner) or {}).get("next")
+    if height > 6:
+        rows.append([])
+    if blocker:
+        rows.append(_field("! 当前阻塞 " + record_text(owner.get("slug")), width, "error"))
+        reason = problem(blocker)
+        if reason == "Integration failed after all tickets were verified":
+            reason = "工单已全部验证，集成失败"
+        rows.append(_field(reason, width, "red"))
+    else:
+        rows.append([Span("当前阻塞 暂无", "muted")])
+    rows.append(_field("下一步 " + record_text(next_id), width, "plain" if next_id else "muted"))
+    return rows
+
+
+def _top(data: dict, items: list[dict], samples: list[metrics.TicketTiming],
+         width: int, height: int, now: object) -> list[Line]:
+    tone = "area_timeline"
+    framed = height >= 10
+    right = min(45, max(34, width // 3))
+    left = width - right - 4
+    times = [metrics.parse_time(w.get("updated_at")) for w in items]
+    latest = max(filter(None, times), default=None)
+    stamp = record_time(latest) + (" UTC" if latest else "")
+    if width >= 90 or not latest:
+        stamp = "记录更新 " + stamp
+    heading = _tag("sek", tone, "¹") + [Span("─", tone)] + _tag("工单耗时", tone)
+    extra = _tag("帮助", tone, "? ") + [Span("─", tone)] + _tag("退出", tone, "q ")
+    if not framed:
+        extra = _tag("交付进度", tone) + [Span("─", tone)] + extra
+    middle = _tag(stamp, tone)
+    gap = min((width - _size(middle)) // 2 - _size(heading) - 2,
+              width - 5 - _size(extra) - _size(heading) - _size(middle))
+    heading += [Span("─" * max(0, gap), tone)] + middle
+
+    rows, axis = _chart(samples, left - 2, height - 2)
+    stats = _summary(items, right - (4 if framed else 2), height - (4 if framed else 2), now)
+    if framed:
+        stats = _panel(right, height - 2, "border", stats, _tag("交付进度", "border"), [], [], [])
+    else:
+        stats = [[Span("│ ", "border")] + line for line in stats]
+        stats += [[Span("│", "border")]] * (height - len(stats) - 2)
+    goal = record_text(data.get("project_goal"))
+    version = record_text(data.get("project_version"))
+    tail = _tag("定位阻塞", tone, "Home ")
+    footer = _tag(axis, tone)
+    if not samples:
+        rows[0] = _field(f"项目目标 {goal}", left - 1, "bold")
+        rows[1] = _field(f"当前版本 {version}", left - 1, "muted")
+    elif data.get("project_goal") or data.get("project_version"):
+        meta = f"项目目标 {goal}  当前版本 {version}"
+        footer += _tag(truncate_text(meta, width - _size(footer) - _size(tail) - 8), tone)
+    body = [clip_spans(rows[i] if i < len(rows) else [], left) + stats[i]
+            for i in range(height - 2)]
+    return _panel(width, height, tone, body, heading, extra, footer, tail)
+
+
+def _window(count: int, index: int, slots: int) -> range:
+    first = max(0, min(index - slots // 2, count - slots))
+    return range(first, min(first + slots, count))
+
+
+def _workspaces(items: list[dict], active: int, width: int, height: int,
+                focused: bool, now: object) -> list[Line]:
+    tone = "area_board"
+    inner = width - 4
+    slots = (height - 2) // 2
+    rows: list[Line] = [[]] if height >= 12 and len(items) < slots else []
+    for index in _window(len(items), active, slots):
+        item = items[index]
+        current = index == active
+        label = metrics.delivery_label(item, now)
+        count = metrics.implementation_progress(item)
+        if count is None:
+            done, total = metrics.stage_counts(item)
+            progress = f"阶段 {done}/{total}"
+        else:
+            progress = f"{count[0]}/{count[1]}"
+        stamp = metrics.parse_time(item.get("updated_at"))
+        name = re.sub(r"^Requirement REQ-\d+[:：]\s*", "", record_text(item.get("title")))
+        marker = "▸ " if current else "  "
+        head = _field(marker + name, inner - len(progress) - 1, "bold" if current else "plain")
+        head += [Span(" " + progress, "green" if label == "已完成" else "bold")]
+        if current and focused:
+            head = [Span("".join(s.text for s in head), "monitor_focus")]
+        rows.append(head)
+        style = "error" if label in ("集成失败", "需关注", "记录无效") else "muted"
+        date = stamp.strftime("%m-%d %H:%M") if stamp else "未记录"
+        rows.append(_pair([Span("  " + date, "muted")], [Span(label, style)], inner))
+    return _panel(width, height, tone, rows, _tag("工作区", tone, "²"),
+                  _tag(f"{len(items)} 项", tone), _tag("切换", tone, "Tab "), _tag("更新 UTC", tone))
+
+
+def _activity(events: list[dict], width: int, height: int) -> list[Line]:
+    tone = "area_workspaces"
+    inner = width - 4
+    # Keep one entry of each kind even on a two-row activity panel.
+    chosen = []
+    for category in ("验证", "确认"):
+        first = next((e for e in events if HANDOFF_EVENTS[e["event_type"]][0] == category), None)
+        if first:
+            chosen.append(first)
+    slots = height - 2
+    latest_pass = next((e for e in events if e["event_type"] == "verification_pass"), None)
+    commit = latest_pass["commit"] if latest_pass else ""
+    if slots >= 9 and commit:
+        slots -= 2
+    else:
+        commit = ""
+    for event in events:
+        if len(chosen) >= min(5, slots):
+            break
+        if event not in chosen:
+            chosen.append(event)
+    rows: list[Line] = []
+    grouped = len({e["workspace"] for e in chosen}) == 1 and slots >= 3
+    if grouped:
+        chosen = chosen[:slots - 1]
+    chosen.sort(key=lambda e: e["timestamp"], reverse=True)
+    if grouped:
+        rows.append(_field(chosen[0]["workspace"], inner, "bold"))
+        if slots > len(chosen) + 1:
+            rows.append([])
+    same_day = len({e["timestamp"].date() for e in chosen}) == 1
+    for event in chosen:
+        kind = event["event_type"]
+        label = HANDOFF_EVENTS[kind][1]
+        style = {"report_confirmed": "green", "verification_pass": "check"}.get(kind, "yellow")
+        if kind in ("verification_failure", "report_rejected"):
+            style = "red"
+        stamp = event["timestamp"].strftime("%H:%M" if same_day else "%m-%d %H:%M")
+        key = sanitize(event["ticket"])
+        fields = [Span(stamp + " ", "muted")]
+        if grouped:
+            if inner >= 32:
+                fields.extend([Span(" ●  ", style), Span(label)])
+            else:
+                fields.append(Span(label, style))
+            rows.append(_pair(fields, [Span(key, style)], inner))
+        else:
+            fields.append(Span(label, style))
+            if key:
+                fields.append(Span(" " + key, "check"))
+            fields += _field(" " + record_text(event["workspace"]), inner - _size(fields), "muted")
+            rows.append(fields)
+    if commit:
+        rows += [[], _pair([Span("最近一次工单验证", "muted")], [Span(commit, "check")], inner)]
+    if not chosen:
+        rows.append([Span("暂无验证或确认记录", "muted")])
+    date = chosen[0]["timestamp"].strftime("%m/%d") if same_day else ""
+    return _panel(width, height, tone, rows, _tag("项目动态", tone, "³"),
+                  _tag(date, tone) if date else [], [], _tag("UTC", tone))
+
+
+def _clock(seconds: int) -> str:
+    if seconds >= 6000:
+        return f"{seconds // 3600}h{seconds // 60 % 60:02d}"
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
+def _rail(item: dict, width: int) -> Line:
+    labels = ("需求", "方案", "规格", "工单", "终检", "实施", "验证")
+    statuses = workflow.stage_statuses(item)
+    line = []
+    for i, (key, label) in enumerate(zip(workflow.STAGES, labels, strict=True)):
+        glyph, style = stage_glyph(statuses[key])
+        if i:
+            gap = round(i * (width - 6) / 6) - _size(line)
+            line.append(Span("─".center(gap) if gap >= 3 else " " * gap, "border"))
+        line.append(Span(glyph + " " + label, style))
+    return line
+
+
+_PHASES = {
+    "in-progress": "实施中", "verifying": "验证中", "pending": "待办",
+    "failed": "失败", "blocked": "阻塞", "verified": "已验证", "done": "已勾选",
+}
+
+
+def _phase(ticket: dict, workspace: dict) -> Span:
+    phase = metrics.ticket_phase(ticket, workspace)
+    glyph, color = stage_glyph(phase)
+    name = "规划中" if phase == "in-progress" and not metrics.uses_implementation(workspace) else _PHASES.get(phase, "未知")
+    return Span(f"{glyph} {name}", color)
+
+
+def _table(item: dict, tickets: list[dict], times: dict[str, metrics.TicketTiming],
+           width: int, slots: int, index: int, focus: bool) -> list[Line]:
+    retry = width >= 63
+    meter = 14 if retry else 8
+    id_width = min(12, max(4, max(display_width(sanitize(t["id"])) for t in tickets))) + 2
+    name = width - id_width - meter - (13 if retry else 7)
+    header = _field("编号", id_width, "muted") + _field("标题", name, "muted")
+    if times:
+        header += _field("实施", meter - 4, "green") + [Span("验证", "check")]
+    else:
+        header += _field("状态", meter, "muted")
+    header.append(Span("   耗时" + ("  重试" if retry else ""), "muted"))
+    lines = [header]
+    peak = max((t.total for t in times.values()), default=0)
+    for i in _window(len(tickets), index, slots):
+        ticket = tickets[i]
+        timing = times.get(ticket["id"])
+        line = _field(ticket["id"], id_width, "area_flow") + _field(ticket.get("title"), name - 1)
+        line.append(Span(" "))
+        if timing:
+            used = round(meter * timing.total / peak) if peak else 0
+            dev = round(meter * timing.implementation / peak) if peak else 0
+            line += [Span("■" * dev, "green"), Span("■" * (used - dev), "check"),
+                     Span("·" * (meter - used), "border"), Span(_clock(timing.total).rjust(7), "bold")]
+        else:
+            line += clip_spans([_phase(ticket, item)], meter) + [Span("      —", "muted")]
+        if retry:
+            attempts = ticket.get("implementation_attempts")
+            label = str(attempts or "·") if type(attempts) is int else "—"
+            line.append(Span(label.rjust(6), "yellow" if attempts else "muted"))
+        if focus and i == index:
+            line = [Span(s.text, {"green": "focus_dev", "check": "focus_check"}.get(s.style, "monitor_focus"))
+                    for s in line]
+        lines.append(line)
+    return lines
+
+
+def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
+             width: int, height: int) -> list[Line]:
+    key = record_text(ticket["id"])
+    commit = sanitize(ticket.get("implementation_commit"))[:7]
+    phase = _phase(ticket, item)
+    dep = "依赖 " + (", ".join(sanitize(d) for d in ticket.get("blocked_by") or []) or "无")
+    if height < 8:
+        heading = [Span(key + "  ", "accent"), phase, Span("  " + commit, "muted")]
+        rows = [_pair(heading, [Span(truncate_text(dep, 15), "muted")], width),
+                _field(ticket.get("title"), width, "bold")]
+        if timing:
+            times = [Span(f"实施 {_clock(timing.implementation)}   ", "green"),
+                     Span(f"验证 {_clock(timing.verification)}", "check")]
+            attempts = ticket.get("implementation_attempts")
+            if type(attempts) is int:
+                times = _pair(times, [Span(f"重试 {attempts} 次", "muted")], width)
+            rows.append(times)
+        else:
+            rows.append(_field(ticket.get("scope") or "暂无完整耗时记录", width, "muted"))
+        return rows
+    tone = "border"
+    inner = width - 4
+    timestamp = timing.finished.strftime("%m-%d %H:%M") if timing else ""
+    rows = [_pair(_field(ticket.get("title"), inner - 12, "bold"), [Span(timestamp, "muted")], inner), []]
+    for label, role, value, colors in (
+        ("实施", "implemented_by", timing.implementation if timing else None, ("dev_low", "green")),
+        ("验证", "verified_by", timing.verification if timing else None, ("check_low", "check")),
+    ):
+        actor = record_text(ticket.get(role)).split(" / ")[0]
+        line = [Span(label + "  ", colors[-1]), *_field(actor, 17)]
+        if value is not None:
+            line += _meter(inner - 31, value, timing.total, colors) + [Span(_clock(value).rjust(8), "bold")]
+        else:
+            line.append(Span("—", "muted"))
+        rows.append(line)
+    rows += [[], _pair(_field(dep, inner - 20, "muted"),
+                       [Span("累计耗时  " + (_clock(timing.total) if timing else "—"), "bold")], inner)]
+    return _panel(width, height, tone, rows, _tag(truncate_text(key, 12), tone) + _tag(phase.text, tone),
+                  _tag(commit, tone) if commit else [], [], [])
+
+
+def _tickets(item: dict, times: dict[str, metrics.TicketTiming], width: int, height: int,
+             selected: str | None, focused: bool, by_time: bool, show_docs: bool,
+             document_index: int) -> list[Line]:
+    tone = "area_flow"
+    inner = width - 4
+    tickets = metrics.monitor_tickets(item, by_time, times)
+    index = next((i for i, t in enumerate(tickets) if t["id"] == selected), 0)
+    rows = [_rail(item, inner)]
+    goal = record_text(item.get("goal"))
+    integration = (item.get("implementation") or {}).get("integration")
+    result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
+    if item.get("goal") or show_docs or not tickets:
+        rows.append(_pair(_field("目标 " + goal, inner - 15),
+                          [Span("结果 " + result, "red" if integration == "failed" else "muted")], inner))
+    elif height >= 20:
+        rows.append([])
+    if show_docs or ((item.get("attention") or item.get("problems")) and integration != "failed"):
+        rows.append(_field("问题 " + problem(item), inner, "yellow"))
+    if show_docs or not tickets:
+        if not tickets:
+            rows.append([Span("暂无工单", "muted")])
+        extra = _tag("文档", tone)
+        paths = metrics.workspace_documents(item)
+        index = min(document_index, len(paths) - 1) if show_docs else 0
+        rows.extend([[], [Span("工作区文档", "bold")]])
+        rows.append(_field(".sek/planning/" + record_text(item.get("slug")) + "/", inner, "accent"))
+        for i in _window(len(paths), index, height - len(rows) - 2):
+            style = "monitor_focus" if focused and i == index else "plain"
+            rows.append(_field(paths[i], inner, style))
+        if not paths:
+            rows.append([Span("文档未记录", "muted")])
+        tail = _tag(f"{index + 1} / {len(paths)}", tone) if paths else []
+    else:
+        extra = _tag("耗时↓" if by_time else "编号↑", tone, "s ")
+        tail = _tag(f"{index + 1} / {len(tickets)}", tone)
+        detail_height = 8 if inner >= 64 and height >= 21 else 3
+        slots = height - len(rows) - detail_height - 4
+        rows.extend(_table(item, tickets, times, inner, slots, index, focused))
+        gap = height - 2 - len(rows) - detail_height
+        rows.extend([[]] * gap)
+        current = tickets[index]
+        rows.extend(_details(item, current, times.get(current["id"]), inner, detail_height))
+
+    title = _tag("工单", tone, "⁴")
+    slug = truncate_text(item.get("slug"), width - _size(title) - _size(extra) - 8)
+    title += _tag(slug, tone)
+    action = "返回" if show_docs else ("文档" if focused else "进入")
+    footer = _tag("选择", tone, "↑↓ ") + _tag(action, tone, "Enter ")
+    if _size(footer) + _size(tail) + 16 <= width:
+        footer += _tag("流程", tone, "PgDn ")
+    return _panel(width, height, tone, rows, title, extra, footer, tail)
+
+
+def enabled(data: dict | None, width: int, height: int, error: str | None) -> bool:
+    if width < 80 or height < 24 or error or not isinstance(data, dict):
+        return False
+    items = data.get("workspaces")
+    return isinstance(items, list) and any(isinstance(item, dict) for item in items)
+
+
+def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
+           focus: str, selected_ticket: str | None, sort_by_time: bool, show_docs: bool,
+           events: list[dict], document_index: int) -> list[Line]:
+    items = metrics.sidebar_workspaces(data, now)
+    all_items = metrics.sidebar_workspaces({"workspaces": data.get("all_workspaces", items)}, now)
+    active = next((i for i, w in enumerate(items) if w.get("slug") == selected_slug), 0)
+    current = items[active]
+    timings = metrics.ticket_timings(current)
+    samples = []
+    for item in all_items:
+        recorded = timings if item is current else metrics.ticket_timings(item)
+        samples.extend(recorded.values())
+    top = min(11, 8 + (height - 24) // 3)
+    bottom = height - top
+    left = min(50, width - 52, width * 37 // 100)
+    workspace_rows = min(bottom - 5, max(12, min(2 * len(items) + 2, bottom * 2 // 3)))
+    sidebar = _workspaces(items, active, left, workspace_rows, focus == "workspace", now)
+    sidebar += _activity(events, left, bottom - workspace_rows)
+    table = _tickets(current, timings, width - left, bottom, selected_ticket,
+                     focus == "tickets", sort_by_time, show_docs, document_index)
+    return _top(data, all_items, samples, width, top, now) + [
+        a + b for a, b in zip(sidebar, table, strict=True)
+    ]
