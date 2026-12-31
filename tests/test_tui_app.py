@@ -120,8 +120,8 @@ def test_pty_opens_tui_and_exits_with_q(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        data = read_until(master, b"WORKSPACES")
-        assert b"WORKSPACES" in data
+        data = read_until(master, "项目动态".encode())
+        assert "项目动态".encode() in data
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -138,7 +138,7 @@ def test_pty_shows_explicit_project_context(tmp_path: Path) -> None:
         stream.write("\n## Project Goal\nSafe payments\n## Project Version\nv2.1\n")
     proc, master = spawn(tmp_path, rows=24, cols=100)
     try:
-        data = read_until(master, b"WORKSPACES")
+        data = read_until(master, "项目动态".encode())
         assert b"Safe payments" in data
         assert b"v2.1" in data
         os.write(master, b"q")
@@ -225,12 +225,12 @@ def test_pty_g_toggles_flow_focus_and_refresh_keeps_it(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
-        dashboard_footer = "↑↓ workspace".encode("utf-8")
-        initial = read_until(master, b"q quit")
+        dashboard_footer = "选择".encode()
+        initial = read_until(master, b"PgDn")
         assert dashboard_footer in initial
-        assert b"Tab focus" in initial
-        assert b"TICKETS" in initial
-        # Enter is a no-op on Dashboard, so toggling Flow afterwards returns here.
+        assert b"Tab" in initial
+        assert "工单耗时".encode() in initial
+        # Enter focuses tickets while retaining the Dashboard as Flow's return view.
         os.write(master, b"\r")
         drain(master, timeout=0.2)
         os.write(master, b"g")
@@ -256,7 +256,7 @@ def test_pty_g_toggles_flow_from_plan_and_restores(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        dashboard_footer = "↑↓ workspace".encode("utf-8")
+        dashboard_footer = "选择".encode()
         assert dashboard_footer in read_until(master, dashboard_footer)
         os.write(master, b"3")
         plan = read_until(master, "Plan · j/k workspace".encode("utf-8"))
@@ -284,7 +284,7 @@ def test_pty_area_focus_keys_and_enter_from_run(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path)
     try:
-        dashboard_footer = "↑↓ workspace".encode("utf-8")
+        dashboard_footer = "选择".encode()
         assert dashboard_footer in read_until(master, dashboard_footer)
         os.write(master, b"2")
         run = read_until(master, b"h/l lane")
@@ -334,11 +334,11 @@ def test_pty_selection_moves_between_groups_and_graph_toggles(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path)
     try:
-        initial = read_until(master, "▌ ● second".encode("utf-8"))
-        assert "▌ ● second".encode("utf-8") in initial
+        initial = read_until(master, "▸ Second workspace".encode())
+        assert "▸ Second workspace".encode() in initial
         os.write(master, b"j")
-        moved = read_until(master, "▌ ● login".encode("utf-8"))
-        assert "▌ ● login".encode("utf-8") in moved
+        moved = read_until(master, "▸ Password login".encode())
+        assert "▸ Password login".encode() in moved
         os.write(master, b"g")
         graph = read_until(master, b"g back")
         assert b"Flow" in graph
@@ -358,7 +358,7 @@ def test_pty_theme_selector_preview_apply_cancel_and_save(tmp_path: Path) -> Non
     config_file = home / ".sek" / "config.toml"
     proc, master = spawn(tmp_path)
     try:
-        assert b"WORKSPACES" in read_until(master, b"WORKSPACES")
+        assert "项目动态".encode() in read_until(master, "项目动态".encode())
         os.write(master, b":themes\r")
         assert b"Themes" in read_until(master, b"Themes")
         os.write(master, b"q")
@@ -399,8 +399,9 @@ def test_pty_renders_implementation_progress_and_ticket_phase(tmp_path: Path) ->
     )
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
-        output = read_until(master, b"1 / 1 verified")
-        assert b"1 / 1 verified" in output
+        output = read_until(master, b"PgDn")
+        assert "工单验证 1/1".encode() in output
+        assert "已验证".encode() in output
         os.write(master, b"3")
         plan = read_until(master, b"1/1 verified")
         assert b"1/1 verified" in plan
@@ -443,27 +444,28 @@ def test_pty_auto_refreshes_active_work_and_manual_refresh_when_idle(
     write_state("in-progress", "in-progress")
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
-        initial = read_until(master, b"q quit")
-        assert b"q quit" in initial
-        assert b"Developing" in initial
+        initial = read_until(master, b"PgDn")
+        assert b"PgDn" in initial
+        assert "实施中".encode() in initial
 
         write_state("in-progress", "verifying")
-        elapsed = read_until(master, b"Verifying", timeout=6.0)
-        assert b"Verifying" in elapsed
+        # Curses can reuse the trailing 中 shared by 实施中 and 验证中.
+        elapsed = read_until(master, "验证".encode(), timeout=6.0)
+        assert "验证".encode() in elapsed
 
         write_state("completed", "verified")
-        completed = read_until(master, b"Verified", timeout=6.0)
-        assert b"Verified" in completed
+        completed = read_until(master, "已验证".encode(), timeout=6.0)
+        assert "已验证".encode() in completed
         drain(master, timeout=0.5)
 
         write_state("completed", "failed")
         while_idle = drain(master, timeout=2.6)
-        assert b"Failed" not in while_idle
+        assert "失败".encode() not in while_idle
         assert proc.poll() is None
 
         os.write(master, b"r")
-        manual = read_until(master, b"Failed", timeout=4.0)
-        assert b"Failed" in manual
+        manual = read_until(master, "失败".encode(), timeout=4.0)
+        assert "失败".encode() in manual
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -512,7 +514,7 @@ def test_pty_timeline_events_filter_and_enter_to_plan(tmp_path: Path) -> None:
     )
     proc, master = spawn(tmp_path)
     try:
-        assert b"WORKSPACES" in read_until(master, b"WORKSPACES")
+        assert "项目动态".encode() in read_until(master, "项目动态".encode())
         os.write(master, b"4")
         timeline = read_until(master, "Timeline · j/k workspace".encode("utf-8"))
         assert "Timeline · j/k workspace".encode("utf-8") in timeline
@@ -592,14 +594,20 @@ def test_pty_dashboard_tab_focus_and_ticket_selection(tmp_path: Path) -> None:
     (workspace_path / "tickets/T002-second.md").write_text(second, encoding="utf-8")
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
-        initial = read_until(master, b"q quit")
-        assert b"TICKETS" in initial
+        initial = read_until(master, b"PgDn")
+        assert "工单耗时".encode() in initial
         assert b"Password login" in initial
         os.write(master, b"\t")
         drain(master, timeout=0.3)
         os.write(master, b"j")
         moved = read_until(master, b"Second ticket")
         assert b"Second ticket" in moved
+        os.write(master, b"s")
+        assert "编号↑".encode() in read_until(master, "编号↑".encode())
+        os.write(master, b"\r")
+        assert b".sek/planning/login/" in read_until(master, b".sek/planning/login/")
+        os.write(master, b"\x1b")
+        assert b"Second ticket" in read_until(master, b"Second ticket")
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0
@@ -613,8 +621,10 @@ def test_pty_dashboard_expanded_flow_view(tmp_path: Path) -> None:
     build_workspace(tmp_path)
     proc, master = spawn(tmp_path, rows=110, cols=140)
     try:
+        initial = read_until(master, b"PgDn")
+        assert b"PgDn" in initial
+        os.write(master, b"\x1b[6~")
         initial = read_until(master, b"q quit")
-        assert b"q quit" in initial
         for heading in (
             b"Requirement",
             b"Code Plan",
@@ -627,6 +637,8 @@ def test_pty_dashboard_expanded_flow_view(tmp_path: Path) -> None:
             assert heading in initial
         assert b"TICKETS" in initial
         assert b"PgUp/PgDn scroll" in initial
+        os.write(master, b"\x1b[5~")
+        assert "工单耗时".encode() in read_until(master, "工单耗时".encode())
         os.write(master, b"q")
         code, _ = wait_exit(proc, master)
         assert code == 0

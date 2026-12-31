@@ -48,6 +48,7 @@ KEY_ACTIONS = {
     "pgup": "page-up",
     "pgdn": "page-down",
     "g": "toggle-flow",
+    "s": "sort",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
@@ -132,6 +133,9 @@ class Session:
         self.selected_slug: str | None = None
         self.selected_ticket_id: str | None = None
         self.focus = "workspace"
+        self.sort_by_time = True
+        self.document_index = 0
+        self.show_docs = False
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
         self.loaded_at: datetime | None = None
@@ -258,12 +262,17 @@ class Session:
         workspace = self.selected_workspace()
         if not isinstance(workspace, dict):
             return []
-        return metrics.workspace_tickets(workspace)
+        return metrics.monitor_tickets(workspace, self.sort_by_time)
+
+    def toggle_sort(self) -> None:
+        if self.active_area == "dashboard":
+            self.sort_by_time = not self.sort_by_time
+            self.scroll = 0
 
     def reset_ticket(self) -> None:
+        self.show_docs = False
         tickets = self.workspace_tickets()
         self.selected_ticket_id = tickets[0]["id"] if tickets else None
-
 
     def clamp_ticket(self) -> None:
         tickets = self.workspace_tickets()
@@ -277,7 +286,6 @@ class Session:
             self.selected_ticket_id = None
             return
         ids = [str(ticket.get("id")) for ticket in tickets]
-        self.clamp_ticket()
         if self.selected_ticket_id not in ids:
             self.selected_ticket_id = ids[0]
             return
@@ -289,7 +297,10 @@ class Session:
     def toggle_focus(self) -> None:
         if self.active_area != "dashboard":
             return
+        self.scroll = 0
         self.focus = "tickets" if self.focus == "workspace" else "workspace"
+        self.show_docs = self.focus == "tickets" and not self.selected_ticket_id
+        self.document_index = 0
 
     def move_selection(self, delta: int) -> None:
         slugs = workspace_slugs(self.visible_data(), self.now)
@@ -303,6 +314,8 @@ class Session:
         if blocker:
             if blocker not in self.visible_data()["workspaces"]:
                 self.clear_filter()
+            self.show_docs = False
+            self.scroll = 0
             self.focus = "workspace"
             self._select_workspace(blocker["slug"])
 
@@ -387,6 +400,9 @@ class Session:
                 self.scroll = 0
         elif self.active_area == "run":
             self.move_board(0, delta)
+        elif self.active_area == "dashboard" and self.show_docs:
+            paths = metrics.workspace_documents(self.selected_workspace() or {})
+            self.document_index = max(0, min(self.document_index + delta, len(paths) - 1))
         elif self.active_area == "dashboard" and self.focus == "tickets":
             self.move_ticket(delta)
         else:
@@ -403,6 +419,7 @@ class Session:
             self.previous_area = self.active_area
         self.scroll = 0
         self.active_area = area
+        self.show_docs = False
         if area != "dashboard":
             self.focus = "workspace"
         if area == "run":
@@ -431,6 +448,14 @@ class Session:
         self.scroll = 0
 
     def open_selection(self) -> None:
+        if self.active_area == "dashboard" and self.selected_slug:
+            self.scroll = 0
+            if self.focus == "workspace" or not self.selected_ticket_id:
+                self.toggle_focus()
+            else:
+                self.document_index = 0
+                self.show_docs = not self.show_docs
+            return
         if self.active_area == "agents" and self.agent_id:
             self.agent_detail = not self.agent_detail
             self.scroll = 0

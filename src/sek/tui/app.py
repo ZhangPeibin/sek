@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import controls, render, theme
+from . import controls, monitor, render, theme
 from .state import Session
 
 LOGGER = logging.getLogger(__name__)
@@ -24,6 +24,9 @@ LOGGER = logging.getLogger(__name__)
 def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
     attrs: dict[str, int] = {
         "plain": 0,
+        "monitor_focus": curses.A_REVERSE | curses.A_BOLD,
+        "focus_dev": curses.A_REVERSE | curses.A_BOLD,
+        "focus_check": curses.A_REVERSE | curses.A_BOLD,
         "bold": curses.A_BOLD,
         "title": curses.A_BOLD,
         "selected": curses.A_REVERSE | curses.A_BOLD,
@@ -164,6 +167,26 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         except curses.error:
             # Selection background is best effort; reverse video still works.
             pass
+        index = selection_index + 1
+        for token, (fallback, shade) in theme.MONITOR_SHADES.items():
+            attrs[token] = attrs[fallback]
+            if supports_256 and chosen.name == "sek_dark":
+                index += 1
+                try:
+                    curses.init_pair(index, theme.color_index(shade), background_color)
+                    attrs[token] = curses.color_pair(index)
+                except curses.error:
+                    continue
+        if supports_256:
+            focus_bg = theme.color_index(chosen.palette["area_workspaces"])
+            for token, shade in theme.MONITOR_SELECTION.items():
+                index += 1
+                fg = theme.color_index(shade) if chosen.name == "sek_dark" else pill_foreground
+                try:
+                    curses.init_pair(index, fg, focus_bg)
+                    attrs[token] = curses.color_pair(index) | curses.A_BOLD
+                except curses.error:
+                    continue
         if background_color != -1:
             base_index = len(theme.TOKENS) + 1
             try:
@@ -188,6 +211,8 @@ def _map_key(key: int) -> str | None:
         return "follow-agent"
     if key in (ord("g"), ord("G")):
         return "toggle-flow"
+    if key in (ord("s"), ord("S")):
+        return "sort"
     if key in (ord("r"), ord("R")):
         return "refresh"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
@@ -243,8 +268,10 @@ def _draw_lines(
         row = start_row + row_offset
         column = start_col
         for span in line:
-            if column >= start_col + width or not span.text:
+            if column >= start_col + width:
                 break
+            if not span.text:
+                continue
             attr = attrs.get(span.style, 0)
             try:
                 screen.addstr(row, column, span.text, attr)
@@ -387,23 +414,31 @@ def _loop(screen, session: Session) -> int:
                 data = dict(data, handoffs=tasks)
             left_width, right_width = render.column_widths(inner_width)
             pane_width = right_width if left_width else inner_width
-            if session.active_area == "dashboard":
+            dashboard = session.active_area == "dashboard"
+            full_dashboard = dashboard and monitor.enabled(data, width, height, session.error)
+            if dashboard:
+                if not full_dashboard:
+                    session.show_docs = False
                 pane_width = inner_width
-                main_rows = render.dashboard_pane_height(len(data["workspaces"]), inner_height)
-            body = render.view_body_lines(
-                data,
-                session.selected_slug,
-                area=session.active_area,
-                width=pane_width,
-                dashboard_height=main_rows,
-                board_selection=session.board_selection(),
-                error=session.error,
-                now=now,
-                selected_ticket=session.selected_ticket_id,
-            )
-            session.clamp_scroll(
-                render.view_rows(main_rows, session.active_area), len(body)
-            )
+                main_rows = (inner_height - 2 if full_dashboard
+                             else render.dashboard_pane_height(len(data["workspaces"]), inner_height))
+            if session.scroll:
+                body = render.view_body_lines(
+                    data,
+                    session.selected_slug,
+                    area=session.active_area,
+                    width=pane_width,
+                    dashboard_height=0 if full_dashboard else main_rows,
+                    sort_by_time=session.sort_by_time,
+                    board_selection=session.board_selection(),
+                    error=session.error,
+                    now=now,
+                    selected_ticket=session.selected_ticket_id,
+                )
+                if full_dashboard:
+                    session.scroll = min(session.scroll, 1 + max(0, len(body) - main_rows))
+                else:
+                    session.clamp_scroll(render.view_rows(main_rows, session.active_area), len(body))
             prompt = (
                 (session.mode, session.input_text)
                 if session.mode in ("filter", "command")
@@ -426,6 +461,9 @@ def _loop(screen, session: Session) -> int:
                 now=now,
                 selected_ticket=session.selected_ticket_id,
                 focus=session.focus,
+                sort_by_time=session.sort_by_time,
+                show_docs=session.show_docs,
+                document_index=session.document_index,
             )
             modal: list[list[render.Span]] | None = None
             confirm_visible = False
@@ -535,10 +573,16 @@ def _loop(screen, session: Session) -> int:
                 session.move_horizontal(-1)
             elif action == "right":
                 session.move_horizontal(1)
+            elif action == "sort" and full_dashboard:
+                session.toggle_sort()
             elif action == "page-down":
-                session.scroll_by(1, max(1, main_rows - 1))
+                session.show_docs = False
+                session.scroll_by(1, 1 if full_dashboard and not session.scroll else main_rows - 1)
             elif action == "page-up":
-                session.scroll_by(-1, max(1, main_rows - 1))
+                if full_dashboard and session.scroll > 1:
+                    session.scroll = max(1, session.scroll - main_rows + 1)
+                else:
+                    session.scroll_by(-1, main_rows - 1)
             elif action == "start-command":
                 session.start_command()
             elif action == "start-filter":
@@ -546,8 +590,12 @@ def _loop(screen, session: Session) -> int:
             elif action == "help":
                 session.show_help()
             elif action == "escape":
-                session.clear_filter()
-            elif action == "open":
+                if dashboard and (session.scroll or session.show_docs):
+                    session.scroll = 0
+                    session.show_docs = False
+                else:
+                    session.clear_filter()
+            elif action == "open" and (not dashboard or full_dashboard):
                 session.open_selection()
             elif key == curses.KEY_RESIZE:
                 continue

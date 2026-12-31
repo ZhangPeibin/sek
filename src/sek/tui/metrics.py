@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from ..status import ticket_phase, uses_implementation
@@ -66,6 +67,14 @@ def display_percent(workspace: dict) -> int:
         verified, total = progress
         return round(verified * 100 / total) if total > 0 else 0
     return workspace_percent(workspace)
+
+
+def workspace_documents(workspace: dict) -> list[str]:
+    return [
+        path for stage in _stages(workspace)
+        if isinstance(stage.get("artifacts"), list)
+        for path in stage["artifacts"] if isinstance(path, str) and path.strip()
+    ]
 
 
 def workspace_tickets(workspace: dict) -> list[dict]:
@@ -248,6 +257,83 @@ def parse_time(value: object) -> datetime | None:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc)
+
+
+@dataclass(frozen=True)
+class TicketTiming:
+    implementation: int
+    verification: int
+    finished: datetime
+
+    @property
+    def total(self) -> int:
+        return self.implementation + self.verification
+
+
+def _ticket_timing(events: list[dict]) -> TicketTiming | None:
+    """Only count complete attempts, never the wait between retries."""
+    if not events or len(events) % 3:
+        return None
+    implementation = verification = 0
+    previous = None
+    for offset in range(0, len(events), 3):
+        start, check, end = events[offset:offset + 3]
+        outcome = "verification_pass" if offset + 3 == len(events) else "verification_retry"
+        if (start.get("type"), check.get("type"), end.get("type")) != (
+            "ticket_start", "verification_start", outcome
+        ):
+            return None
+        began, verified, finished = (
+            parse_time(row.get("timestamp")) for row in (start, check, end)
+        )
+        if not began or not verified or not finished or not began <= verified <= finished:
+            return None
+        if previous and began < previous:
+            return None
+        implementation += int((verified - began).total_seconds())
+        verification += int((finished - verified).total_seconds())
+        previous = finished
+    return TicketTiming(implementation, verification, finished)
+
+
+def ticket_timings(workspace: dict) -> dict[str, TicketTiming]:
+    """Group by ticket within one workspace, preserving recorded event order."""
+    history: dict[str, list[dict]] = {}
+    for event in execution_tickets(workspace, "events"):
+        key = event.get("ticket")
+        if not isinstance(key, str):
+            continue
+        kind = event.get("type")
+        if kind in ("ticket_pending_reset", "ticket_block", "verification_failure"):
+            history.pop(key, None)
+        elif kind in ("ticket_start", "verification_start", "verification_retry", "verification_pass"):
+            history.setdefault(key, []).append(event)
+    result = {}
+    for ticket in _tickets(workspace):
+        key = ticket["id"]
+        if ticket_phase(ticket, workspace) != "verified":
+            continue
+        events = history.get(key, [])
+        timing = _ticket_timing(events)
+        retries = ticket.get("implementation_attempts")
+        if timing and (retries is None or retries == len(events) // 3 - 1):
+            result[key] = timing
+    return result
+
+
+def monitor_tickets(
+    workspace: dict, by_time: bool, timings: dict[str, TicketTiming] | None = None
+) -> list[dict]:
+    tickets = sorted(_tickets(workspace), key=lambda t: t["id"])
+    if by_time:
+        recorded = ticket_timings(workspace) if timings is None else timings
+
+        def duration(ticket: dict) -> int:
+            timing = recorded.get(ticket["id"])
+            return timing.total if timing else -1
+
+        tickets.sort(key=duration, reverse=True)
+    return tickets
 
 
 def workspace_active(workspace: dict) -> bool:
