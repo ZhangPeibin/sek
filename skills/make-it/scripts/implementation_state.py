@@ -60,10 +60,23 @@ DEFAULT_PHASE_EVENTS = {
     "blocked": "ticket_block",
 }
 TICKET_RE = re.compile(r"\bT\d{3}\b")
+SENSITIVE_EVIDENCE = re.compile(
+    r"""(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY", re.I
+)
 
 
 class StateError(ValueError):
     """Invalid implementation state or transition."""
+
+
+def _validate_evidence(*values: str | None) -> None:
+    for value in values:
+        if value is not None and (
+            not isinstance(value, str) or not value.strip() or len(value) > 2048
+            or not value.isprintable() or SENSITIVE_EVIDENCE.search(value)
+        ):
+            raise StateError("invalid or sensitive actor or check")
 
 
 def _now() -> str:
@@ -241,12 +254,12 @@ def validate_state(state: object) -> list[str]:
                 value = entry.get(field)
                 if value is not None and not _valid_timestamp(value):
                     problems.append(f"invalid {field} for {ticket_id}: {value!r}")
-            for field in ("implemented_by", "verified_by"):
+            for field in ("implemented_by", "verified_by", "implementation_check"):
                 value = entry.get(field)
                 if value is not None and (
                     not isinstance(value, str) or not value.strip()
                 ):
-                    problems.append(f"invalid {field} for {ticket_id}: {value!r}")
+                    problems.append(f"invalid {field} for {ticket_id}")
     return problems
 
 
@@ -325,6 +338,8 @@ def resume_state(state: dict[str, Any], ticket_ids: list[str] | None = None) -> 
             continue
         entry["status"] = "pending"
         entry["attempts"] = 0
+        for field in ("implemented_by", "verified_by", "implementation_check", "note"):
+            entry.pop(field, None)
         _clear_active_timing(entry, include_finished=True)
         if ticket_id in existing_tickets:
             entry["updated_at"] = now
@@ -374,6 +389,7 @@ def set_ticket_phase(
     *,
     commit: str | None = None,
     note: str | None = None,
+    implementation_check: str | None = None,
     event_type: str | None = None,
     attempts: int | None = None,
     agent: str | None = None,
@@ -384,6 +400,9 @@ def set_ticket_phase(
         raise StateError("; ".join(problems))
     if phase not in TICKET_PHASES:
         raise StateError(f"invalid ticket phase: {phase}")
+    _validate_evidence(implementation_check, note, agent, model)
+    if implementation_check is not None and phase != "verifying":
+        raise StateError("--implementation-check requires a handoff to verifying")
     if event_type is not None and event_type not in EVENT_TYPES:
         raise StateError(f"invalid event type: {event_type}")
     if attempts is not None and (
@@ -401,6 +420,14 @@ def set_ticket_phase(
         state["status"] = "in-progress"
     entry["status"] = phase
     entry["updated_at"] = now
+    if phase == "in-progress" or (phase == "pending" and event_type != "verification_retry"):
+        for field in ("implemented_by", "verified_by", "implementation_check"):
+            entry.pop(field, None)
+    if phase == "verifying":
+        entry.pop("verified_by", None)
+        if implementation_check:
+            entry["implementation_check"] = implementation_check.strip()
+    entry.pop("note", None)
     if commit is not None:
         entry["commit"] = commit
     if note is not None:
@@ -535,6 +562,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("phase", nargs="?")
     parser.add_argument("--agent", help="agent name that performed the phase transition")
     parser.add_argument("--model", help="model name that performed the phase transition")
+    parser.add_argument("--implementation-check", help="implementer check result handed to verification")
+    parser.add_argument("--note", help="check result or reason for this phase transition")
     args = parser.parse_args(argv)
 
     try:
@@ -573,11 +602,13 @@ def main(argv: list[str] | None = None) -> int:
                 print("; ".join(problems), file=sys.stderr)
                 return 2
             if state is None:
-                state, _ = ensure_state(args.workspace)
+                state = new_state(workspace_ticket_ids(args.workspace))
             set_ticket_phase(
                 state,
                 args.ticket,
                 args.phase,
+                implementation_check=args.implementation_check,
+                note=args.note,
                 agent=args.agent,
                 model=args.model,
             )

@@ -137,6 +137,7 @@ class Session:
         self.focus = "workspace"
         self.sort_by_time = True
         self.document_index = 0
+        self.role_page = 0
         self.detail_tab = "overview"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
@@ -314,7 +315,15 @@ class Session:
         self.detail_tab = tab
         self.focus = "workspace" if tab == "overview" else "tickets"
         self.document_index = 0
+        self.role_page = 0
         self.scroll = 0
+
+    def toggle_roles(self) -> None:
+        closing = self.focus == "roles"
+        self.switch_tab("overview")
+        if not closing:
+            self.focus = "roles"
+            self.selected_stage = self.selected_stage or workflow.delivery_stage(self.selected_workspace() or {})
 
     def cycle_tab(self, delta: int) -> None:
         tabs = tuple(metrics.DETAIL_TABS)
@@ -432,6 +441,11 @@ class Session:
             self.document_index = max(0, min(self.document_index + delta, len(rows) - 1))
         elif self.active_area == "dashboard" and self.detail_tab == "verification":
             return
+        elif self.active_area == "dashboard" and self.focus == "roles":
+            item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
+            roles = workflow.stage_roles(item, self.selected_stage or workflow.delivery_stage(item))
+            self.document_index = max(0, min(self.document_index + delta, len(roles) - 1))
+            self.role_page = 0
         elif self.active_area == "dashboard" and self.focus == "tickets":
             self.move_ticket(delta)
         else:
@@ -446,6 +460,8 @@ class Session:
                 stages = workflow.STAGES
                 current = self.selected_stage or workflow.delivery_stage(workspace)
                 self.selected_stage = stages[(stages.index(current) + delta) % len(stages)]
+                if self.focus == "roles":
+                    self.document_index = self.role_page = 0
 
     def set_area(self, area: str) -> None:
         if area not in AREAS and area not in ("dashboard", "flow"):
@@ -487,7 +503,9 @@ class Session:
     def open_selection(self) -> None:
         if self.active_area == "dashboard" and self.selected_slug:
             self.scroll = 0
-            if self.detail_tab == "tickets":
+            if self.focus == "roles":
+                self.role_page += 1
+            elif self.detail_tab == "tickets":
                 self.switch_tab("documents")
             elif self.show_docs and self.selected_ticket_id:
                 self.switch_tab("tickets")

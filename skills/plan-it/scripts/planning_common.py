@@ -85,6 +85,11 @@ AC_CHECKBOX = re.compile(r"[-*]\s+\[[ xX]\]\s+(AC-\d+)")
 
 STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
 
+SENSITIVE_EVIDENCE = re.compile(
+    r"""(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie|session(?:[_-]?id)?|\bsid)\s*['"]?\s*[:=]"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY", re.I
+)
+
 
 def read(path: Path) -> str:
     try:

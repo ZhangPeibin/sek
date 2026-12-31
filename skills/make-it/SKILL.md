@@ -114,6 +114,10 @@ Route approved artifact changes through plan-it’s
    acceptance criteria, changed behavior, and actual test evidence and returns
    pass or fail without fixing code. Mark the ticket `verifying` with the
    verifier's `--agent <name> --model <model>` before applying its verdict.
+   Include the implementer’s actual focused checks and outcomes in `--implementation-check`
+   at this handoff. Record the verifier’s own acceptance checks and outcomes
+   with `--note` on the result transition or `note` in `apply_ticket_verification`.
+   Omit missing evidence and credentials.
 6. On pass, commit the ticket changes separately on the task branch. On fail,
    start a new fresh implementer for one retry; if verification fails again,
    mark the ticket and overall status `failed`, stop, and report.

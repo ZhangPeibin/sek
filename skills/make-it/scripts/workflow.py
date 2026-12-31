@@ -66,9 +66,11 @@ def mark_ticket_verifying(
     *,
     agent: str | None = None,
     model: str | None = None,
+    implementation_check: str | None = None,
 ) -> dict[str, Any]:
     return set_ticket_phase(
-        state, ticket_id, "verifying", agent=agent, model=model
+        state, ticket_id, "verifying", agent=agent, model=model,
+        implementation_check=implementation_check,
     )
 
 

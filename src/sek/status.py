@@ -265,7 +265,7 @@ def _validate_hierarchy(item: dict) -> None:
             )
             or any(
                 ticket.get(key) is not None and not isinstance(ticket.get(key), str)
-                for key in ("implemented_by", "verified_by")
+                for key in ("implemented_by", "verified_by", "implementation_check")
             )
         ):
             raise SekError(

@@ -362,6 +362,87 @@ def _agent_text(value: object) -> str:
     return value.strip() if isinstance(value, str) and value.strip() else ""
 
 
+@dataclass(frozen=True)
+class Role:
+    label: str
+    duty: str
+    actor: str = ""
+    status: str = ""
+    checks: str = ""
+
+
+_PLANNING_DUTIES = {
+    "requirement": ("编写需求简报", "独立审查需求与原始输入"),
+    "code-plan": ("编写功能边界与依赖", "独立审查需求覆盖与依赖"),
+    "specs": ("编写规格与验收标准", "独立审查规格与功能边界"),
+    "tickets": ("拆分工单和依赖", "独立审查工单与验收覆盖"),
+    "final-check": ("汇总一致性报告", "核对覆盖、矛盾与范围"),
+}
+
+
+def _planning_roles(workspace: dict, key: str) -> list[Role]:
+    stage = _stage_map(workspace).get(key, {})
+    author, reviewer = _PLANNING_DUTIES[key]
+    writer = _agent_text(stage.get("written_by"))
+    checker = _agent_text(stage.get("checked_by"))
+    shared = "工作区 " if workspace.get("selected_feature") else ""
+    roles = [Role(shared + "编写者", author, writer, "已编写" if writer else "",
+                  _agent_text(stage.get("written_check")))]
+    records, problems = _verification(stage)
+    feature = (workspace.get("selected_feature") or {}).get("id")
+    per_feature = key in ("specs", "tickets")
+    # A stage-wide actor cannot identify several independent feature reviews.
+    if checker and per_feature and (len(metrics.feature_choices(workspace)) > 1 or len(records) > 1):
+        roles.append(Role("工作区 审查者", reviewer, checker))
+        checker = ""
+    for record in records:
+        path = _agent_text(record.get("path"))
+        match = FEATURE_RECORD.search(path)
+        owner = match[1] if match else ""
+        if per_feature and (not owner or (feature and owner != feature)):
+            continue
+        if record.get("stage", key) != key or (per_feature and record.get("feature", owner) != owner):
+            continue
+        label = (owner + " " if owner else shared) + "审查者"
+        verifier = _agent_text(record.get("verifier"))
+        if verifier.lower() == "subagent (fresh)":
+            verifier = ""
+        verdict = _agent_text(record.get("verdict"))
+        result = {"pass": "通过", "fix": "需修复", "escalate": "需决策"}.get(verdict, "")
+        if verdict == "pass" and any(p.startswith(path + ":") for p in problems):
+            result = "记录不可用"
+        checks = _agent_text(record.get("checked"))
+        findings = _agent_text(record.get("findings"))
+        if findings and findings.lower() not in ("none", "none."):
+            checks += "  " + findings
+        roles.append(Role(label, reviewer, verifier or checker, result, checks))
+    if len(roles) == 1:
+        roles.append(Role(shared + "审查者", reviewer, checker))
+    return roles
+
+
+def stage_roles(workspace: dict, key: str) -> list[Role]:
+    """Keep configured duties visible even before the first execution record."""
+    if key in _PLANNING_DUTIES:
+        return _planning_roles(workspace, key)
+    roles = []
+    for ticket in metrics.workspace_tickets(workspace):
+        prefix = ticket["id"] + " "
+        phase = _agent_text(ticket.get("implementation"))
+        builder = _agent_text(ticket.get("implemented_by"))
+        check = _agent_text(ticket.get("implementation_check"))
+        if key == "implement":
+            status = {"in-progress": "实施中", "blocked": "阻塞"}.get(phase, "")
+            if check and phase in ("verifying", "verified", "failed"):
+                status = "已交接"
+            roles.append(Role(prefix + "实施者", "实现工单并执行针对性检查", builder, status, check))
+        result = {"verified": "通过", "failed": "失败", "verifying": "验证中"}.get(phase, "")
+        note = _agent_text(ticket.get("implementation_note")) if result else ""
+        roles.append(Role(prefix + "验证者", "独立核对验收标准",
+                          _agent_text(ticket.get("verified_by")), result, note))
+    return roles
+
+
 def implement_rows(workspace: dict) -> list[ImplementRow]:
     uses_implementation = metrics.uses_implementation(workspace)
     rows: list[ImplementRow] = []

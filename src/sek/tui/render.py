@@ -2603,6 +2603,7 @@ HELP_SECTIONS = (
             ("Tab", "switch focus between workspaces and tickets"),
             ("f / Esc", "cycle features / return to workspace"),
             ("←/→ or h/l", "browse workflow stages"),
+            ("v", "select stage roles with ↑/↓, Enter pages checks"),
             ("[ / ]", "switch detail tabs within the selected scope"),
             ("s", "sort by recorded duration or ticket ID"),
             ("Enter / Esc", "enter tickets, toggle documents / return"),
@@ -4092,6 +4093,7 @@ def render_screen(
     sort_by_time: bool = True,
     feature_id: str | None = None,
     selected_stage: str | None = None,
+    role_page: int = 0,
     show_docs: bool = False,
     detail_tab: str = "overview",
     document_index: int = 0,
@@ -4124,6 +4126,7 @@ def render_screen(
             detail_tab="documents" if show_docs else detail_tab,
             events=_timeline_events({"workspaces": [scoped]}, moment, handoffs_only=True),
             document_index=document_index, scoped=scoped, selected_stage=selected_stage,
+            role_page=role_page,
         )
         if notice or prompt or filter_text:
             lines[-1] = clip_spans(footer, width)

@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 
 from . import metrics, workflow
-from .cells import Span, clip_spans, display_width, sanitize, stage_glyph, truncate_text
+from .cells import Span, clip_spans, display_width, sanitize, stage_glyph, truncate_text, wrap_display
 
 Line = list[Span]
 
@@ -502,7 +502,35 @@ def _tabs(active: str, width: int) -> Line:
              "tab_active" if key == active else "tab")
         for key, label in metrics.DETAIL_TABS.items()
     ]
-    return _pair(labels, [Span("[ ] 切页", "muted")], width)
+    return _pair(labels, [Span("v 角色  [ ] 切页", "muted")], width)
+
+
+def _roles(roles: list[workflow.Role], index: int, page: int, width: int, height: int,
+           focused: bool) -> tuple[list[Line], Line]:
+    if not roles:
+        return [[Span("暂无工单角色", "muted")]], []
+    index = min(index, len(roles) - 1)
+    current = roles[index]
+    slots = min(len(roles), max(1, height // 2))
+    rows = []
+    for i in _window(len(roles), index, slots):
+        role = roles[i]
+        marker = "▸ " if index == i else "  "
+        style = "monitor_focus" if focused and index == i else "plain"
+        rows.append(_field(f"{marker}{role.label}  {role.duty}", width, style))
+    actor = "执行者 " + record_text(current.actor)
+    result = "状态 " + record_text(current.status)
+    rows.append(_pair(_field(actor, width - display_width(result) - 1, "bold"),
+                      [Span(result, "red" if current.status == "失败" else "accent")], width))
+    checks = wrap_display("检查 " + record_text(current.checks), width, max_lines=256)
+    room = max(1, height - len(rows))
+    pages = (len(checks) + room - 1) // room
+    start = page % pages * room
+    rows.extend([Span(line)] for line in checks[start:start + room])
+    tail = _tag(f"{index + 1} / {len(roles)}", "area_flow")
+    if focused and pages > 1:
+        tail += _tag(f"检查 {page % pages + 1}/{pages}", "area_flow", "Enter ")
+    return rows, tail
 
 
 def _documents(item: dict, rows: list[Line], index: int, width: int, height: int,
@@ -590,8 +618,9 @@ def _verification(workspace: dict, item: dict, tickets: list[dict], width: int) 
 
 
 def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTiming],
-                  width: int, height: int, selected: str | None, focused: bool,
-                  by_time: bool, tab: str, document_index: int, rail: list[Line]) -> list[Line]:
+                  width: int, height: int, selected: str | None, focus: str,
+                  by_time: bool, tab: str, document_index: int, rail: list[Line],
+                  selected_stage: str | None, role_page: int) -> list[Line]:
     tone = "area_flow"
     inner = width - 4
     tickets = metrics.monitor_tickets(item, by_time, times)
@@ -616,6 +645,10 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
         tail = _history(item, rows, document_index, inner, height - 2)
     elif tab == "verification":
         rows += _verification(workspace, item, tickets, inner)
+    elif tab == "overview" and selected_stage:
+        body, tail = _roles(workflow.stage_roles(item, selected_stage), document_index, role_page,
+                            inner, height - 2 - len(rows), focus == "roles")
+        rows += body
     elif not tickets:
         rows.append([Span("暂无工单", "muted")])
         if tab == "overview":
@@ -633,7 +666,7 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
         if tab == "tickets" and current.get("implementation_note"):
             detail.append(_field(record_text(current["implementation_note"]), inner, "yellow"))
         slots = height - len(rows) - len(detail) - 3
-        rows.extend(_table(item, tickets, times, inner, slots, index, focused))
+        rows.extend(_table(item, tickets, times, inner, slots, index, focus == "tickets"))
         rows.extend([[]] * (height - 2 - len(rows) - len(detail)))
         rows.extend(detail)
 
@@ -643,6 +676,9 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
     title = _tag(truncate_text(scope, width - _size(extra) - 16), tone, "⁴")
     slug = truncate_text(item.get("slug"), width - _size(title) - _size(extra) - 8)
     title += _tag(slug, tone)
+    if focus == "roles":
+        footer = _tag("角色", tone, "↑↓ ") + _tag("返回", tone, "Esc ")
+        return _panel(width, height, tone, rows, title, extra, footer, tail)
     action = {"overview": "进入", "tickets": "文档", "documents": "返回"}.get(tab, "概览")
     footer = _tag("选择", tone, "↑↓ ") if tab != "verification" else []
     if tab != "overview":
@@ -668,7 +704,7 @@ def enabled(data: dict | None, width: int, height: int, error: str | None) -> bo
 def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
            focus: str, selected_ticket: str | None, sort_by_time: bool, detail_tab: str,
            events: list[dict], document_index: int, scoped: dict,
-           selected_stage: str | None) -> list[Line]:
+           selected_stage: str | None, role_page: int = 0) -> list[Line]:
     items = metrics.sidebar_workspaces(data, now)
     all_items = metrics.sidebar_workspaces({"workspaces": data.get("all_workspaces", items)}, now)
     active = next((i for i, w in enumerate(items) if w.get("slug") == selected_slug), 0)
@@ -690,7 +726,7 @@ def screen(data: dict, selected_slug: str | None, *, width: int, height: int, no
         activity = "功能动态"
     sidebar += _activity(events, left, bottom - workspace_rows, activity)
     table = _detail_panel(current, scoped, timings, width - left, bottom, selected_ticket,
-                          focus == "tickets", sort_by_time, detail_tab, document_index, rail)
+                          focus, sort_by_time, detail_tab, document_index, rail, selected_stage, role_page)
     return _top(data, all_items, samples, width, top, now) + [
         a + b for a, b in zip(sidebar, table, strict=True)
     ]

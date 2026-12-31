@@ -35,6 +35,7 @@ from pathlib import Path
 from check_state import check as check_state_workspace, parse_state
 from planning_common import (
     FEATURE,
+    SENSITIVE_EVIDENCE,
     STAGES,
     check_all,
     check_brief,
@@ -143,8 +144,12 @@ def _verification(workspace: Path, stage: str) -> dict:
         records.append(
             {
                 "path": path.relative_to(workspace).as_posix(),
-                "verdict": parsed["verdict"],
-                "verifier": parsed["verifier"],
+                "verdict": _safe_text(parsed["verdict"]),
+                "verifier": _safe_text(parsed["verifier"]),
+                "feature": _safe_text(parsed["feature"]),
+                "stage": _safe_text(parsed["stage"]),
+                "checked": _safe_text(parsed["checked"]),
+                "findings": _safe_text(parsed["findings"]),
             }
         )
     return {
@@ -254,9 +259,11 @@ def _stage_status(workspace: Path, state: dict, stage: str) -> dict:
         "verification": verification,
         "verification_failed": verification_failed,
         "stale": stale,
-        "written_by": str(raw_stage.get("written_by", "") or ""),
-        "checked_by": str(raw_stage.get("checked_by", "") or ""),
+        "written_by": _safe_text(raw_stage.get("written_by")),
+        "checked_by": _safe_text(raw_stage.get("checked_by")),
     }
+    if raw_stage.get("written_check"):
+        result["written_check"] = _safe_text(raw_stage["written_check"])
     if stage == "requirement":
         result["source"] = (workspace / "metadata" / "requirement-source.md").is_file()
     return result
@@ -466,6 +473,8 @@ def _hierarchy(
 
 def _safe_text(value: object) -> str:
     text = "" if value is None else str(value)
+    if SENSITIVE_EVIDENCE.search(text):
+        return "已隐藏"
     return "".join(
         " "
         if ord(char) < 32 or ord(char) == 127 or 0x80 <= ord(char) <= 0x9F
@@ -669,7 +678,7 @@ def _implementation(
         note = raw_entry.get("note")
         if isinstance(note, str) and note.strip():
             detail["note"] = _safe_text(note.strip())
-        for field in ("implemented_by", "verified_by"):
+        for field in ("implemented_by", "verified_by", "implementation_check"):
             value = raw_entry.get(field)
             if isinstance(value, str) and value.strip():
                 detail[field] = _safe_text(value.strip())
@@ -844,7 +853,7 @@ def workspace_status(workspace: Path) -> dict:
                 ticket["implementation_attempts"] = detail["attempts"]
             if detail.get("note"):
                 ticket["implementation_note"] = detail["note"]
-            for field in ("implemented_by", "verified_by"):
+            for field in ("implemented_by", "verified_by", "implementation_check"):
                 if detail.get(field):
                     ticket[field] = detail[field]
             for field in EXECUTION_TIMING_FIELDS:

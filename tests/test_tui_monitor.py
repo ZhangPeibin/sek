@@ -391,3 +391,102 @@ def test_status_keeps_valid_documents_when_metadata_or_ownership_is_broken(
     assert "暂无工单" in tickets
     assert "code-plan.md" in docs and "specs/F001-login.md" in docs
     assert "T001-login" not in docs and "F002-other" not in docs
+
+
+def _record(workspace, script, *args, success=True):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "skills" / script
+    result = subprocess.run([sys.executable, str(path), str(workspace), *args],
+                            capture_output=True, text=True)
+    assert (result.returncode == 0) == success, result.stderr
+    return result.stdout + result.stderr
+
+
+PLAN_ACTOR = "plan-it/scripts/record_actor.py"
+SET_PHASE = "make-it/scripts/implementation_state.py"
+
+
+def test_status_selects_stage_roles_and_keeps_checks_with_their_actor(cli, monkeypatch):
+    from sek import status
+    from test_plan_it_checks import TICKET, build_workspace
+
+    path = build_workspace(cli.project)
+    _record(path, PLAN_ACTOR, "--stage", "specs", "--written-by", "Ada",
+            "--written-check", "Schema OK")
+    _record(path, PLAN_ACTOR, "--stage", "specs", "--checked-by", "Lin")
+    spec = path / "metadata/verification/specs/F001.md"
+    spec.write_text(spec.read_text().replace("One check.", "Compared both criteria"))
+    (path / "tickets/T002-other.md").write_text(TICKET.replace("T001", "T002"))
+    for key, author, check, verifier, outcome, note in (
+        ("T001", "DevOne", "Unit login", "CheckOne", "verified", "AC-01 valid"),
+        ("T002", "DevTwo", "Unit expiry", "CheckTwo", "failed", "AC-02 expired"),
+    ):
+        _record(path, SET_PHASE, "set-phase", key, "in-progress", "--agent", author)
+        _record(path, SET_PHASE, "set-phase", key, "verifying", "--agent", verifier,
+                "--implementation-check", check)
+        _record(path, SET_PHASE, "set-phase", key, outcome, "--note", note)
+
+    frames = status_frames(cli, monkeypatch, status.collect(cli.project), "vhhhjllljjj",
+                           size=(24, 80))
+    assert "v 角色" in frames[0]
+    assert "↑↓ 角色" in frames[1]
+    assert "编写规格" in frames[4] and "独立审查" in frames[4]
+    assert "实施者" in frames[8] and "核对验收标准" in frames[8]
+    roles = [
+        ("Ada", "已编写", "Schema OK"),
+        ("Lin", "通过", "Compared both criteria"),
+        ("DevOne", "已交接", "Unit login"),
+        ("CheckOne", "通过", "AC-01 valid"),
+        ("DevTwo", "已交接", "Unit expiry"),
+        ("CheckTwo", "失败", "AC-02 expired"),
+    ]
+    for frame, role in zip(frames[4:6] + frames[8:], roles, strict=True):
+        panel = frame.split("执行者 ", 1)[1]
+        assert all(value in panel for value in role)
+        assert all(name not in panel and check not in panel
+                   for name, _, check in roles if name != role[0])
+        assert all(render.display_width(row) == 80 for row in frame.splitlines())
+
+
+def test_role_checks_reject_unsafe_input_without_recording(cli):
+    from test_plan_it_checks import build_workspace
+
+    path = build_workspace(cli.project)
+    for script, args, target in (
+        (PLAN_ACTOR, ("--stage", "specs", "--written-by", "Ada", "--written-check"),
+         "metadata/workflow.yaml"),
+        (SET_PHASE, ("set-phase", "T001", "verifying", "--implementation-check"),
+         "metadata/implementation.json"),
+    ):
+        record = path / target
+        before = record.read_bytes() if record.exists() else None
+        for value in ("token=private-value", "abc\x1b[2J", "  "):
+            output = _record(path, script, *args, value, success=False)
+            assert "private-value" not in output
+            assert (record.read_bytes() if record.exists() else None) == before
+
+
+def test_role_selection_scopes_feature_records_pages_checks_and_resets(cli, monkeypatch):
+    item = workspace(
+        current_stage="specs", implementation=None,
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T002"]}],
+        tickets=[dict(ticket("T001", "Index"), implemented_by="IndexDev"),
+                 dict(ticket("T002", "Download"), feature="F002", implemented_by="ExportDev")],
+    )
+    item["stages"][2]["verification"] = {"records": [
+        {"path": "metadata/verification/specs/F001.md", "feature": "F001",
+         "verdict": "pass", "verifier": "SearchCheck", "checked": "123 " * 56 + "final check"},
+        {"path": "metadata/verification/specs/F002.md", "feature": "F002",
+         "verdict": "fix", "verifier": "ExportCheck", "checked": "outside"},
+    ]}
+    frames = status_frames(cli, monkeypatch, payload(item), "fvj\nllljf", size=(24, 80))
+    assert all("outside" not in frame and "ExportCheck" not in frame for frame in frames[1:-1])
+    assert "SearchCheck" in frames[3] and "Enter 检查" in frames[3]
+    assert "final check" in frames[4]
+    assert "IndexDev" in frames[7] and "ExportDev" not in frames[7]
+    assert "执行者 未记录" in frames[8] and "状态 未记录" in frames[8]
+    assert "F002 Export" in frames[-1] and "执行者" not in frames[-1]
