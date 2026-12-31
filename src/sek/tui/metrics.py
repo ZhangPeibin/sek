@@ -103,7 +103,13 @@ def scoped_workspace(workspace: dict, feature_id: str | None) -> dict:
     events = [event for event in execution_tickets(workspace, "events")
               if isinstance(event.get("ticket"), str) and event["ticket"] in ids
               and event.get("feature", feature_id) == feature_id]
-    return dict(workspace, tickets=owned, execution={"events": events}, selected_feature=feature)
+    execution = {"events": events}
+    for phase in ("failed", "blocked"):
+        execution[phase] = [t for t in execution_tickets(workspace, phase) if isinstance(t.get("id"), str) and t["id"] in ids]
+    next_id = (execution_summary(workspace) or {}).get("next")
+    if isinstance(next_id, str) and next_id in ids:
+        execution["next"] = next_id
+    return dict(workspace, tickets=owned, execution=execution, selected_feature=feature)
 
 
 def workspace_documents(workspace: dict) -> list[str]:

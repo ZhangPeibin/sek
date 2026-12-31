@@ -2602,6 +2602,7 @@ HELP_SECTIONS = (
             ("↑/↓ or j/k", "move workspace or ticket"),
             ("Tab", "switch focus between workspaces and tickets"),
             ("f / Esc", "cycle features / return to workspace"),
+            ("←/→ or h/l", "browse workflow stages"),
             ("s", "sort by recorded duration or ticket ID"),
             ("Enter / Esc", "enter tickets, toggle documents / return"),
             ("Home", "jump to the project blocker"),
@@ -4089,6 +4090,7 @@ def render_screen(
     focus: str = "workspace",
     sort_by_time: bool = True,
     feature_id: str | None = None,
+    selected_stage: str | None = None,
     show_docs: bool = False,
     document_index: int = 0,
 ) -> list[list[Span]]:
@@ -4118,7 +4120,7 @@ def render_screen(
             data, selected_slug, width=width, height=height, now=moment, focus=focus,
             selected_ticket=selected_ticket, sort_by_time=sort_by_time, show_docs=show_docs,
             events=_timeline_events({"workspaces": [scoped]}, moment, handoffs_only=True),
-            document_index=document_index, scoped=scoped,
+            document_index=document_index, scoped=scoped, selected_stage=selected_stage,
         )
         if notice or prompt or filter_text:
             lines[-1] = clip_spans(footer, width)

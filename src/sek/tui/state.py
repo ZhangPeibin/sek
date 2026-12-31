@@ -9,7 +9,7 @@ from typing import Callable
 
 from .. import config, status
 from ..errors import SekError
-from . import controls, metrics, theme
+from . import controls, metrics, theme, workflow
 
 LOGGER = logging.getLogger(__name__)
 
@@ -132,6 +132,7 @@ class Session:
         self.data = empty_data(self.project)
         self.selected_slug: str | None = None
         self.feature_id: str | None = None
+        self.selected_stage: str | None = None
         self.selected_ticket_id: str | None = None
         self.focus = "workspace"
         self.sort_by_time = True
@@ -280,6 +281,7 @@ class Session:
 
     def reset_ticket(self, feature_id: str | None = None) -> None:
         self.feature_id = feature_id
+        self.selected_stage = None
         self.document_index = 0
         self.scroll = 0
         self.show_docs = False
@@ -423,6 +425,12 @@ class Session:
     def move_horizontal(self, delta: int) -> None:
         if self.active_area == "run":
             self.move_board(delta, 0)
+        elif self.active_area == "dashboard" and not self.scroll:
+            workspace = self.selected_workspace()
+            if workspace:
+                stages = workflow.STAGES
+                current = self.selected_stage or workflow.delivery_stage(workspace)
+                self.selected_stage = stages[(stages.index(current) + delta) % len(stages)]
 
     def set_area(self, area: str) -> None:
         if area not in AREAS and area not in ("dashboard", "flow"):

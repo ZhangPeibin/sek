@@ -18,6 +18,9 @@ def record_text(value: object) -> str:
 
 
 def problem(item: dict) -> str:
+    if item.get("selected_feature"):
+        # Only failures on the feature's own tickets are local blockers.
+        return _ticket_problem(item, {})
     implementation = item.get("implementation") or {}
     attention = item.get("attention") or {}
     if attention.get("message"):
@@ -28,6 +31,13 @@ def problem(item: dict) -> str:
             return record_text(problems[0])
     if implementation.get("integration") == "failed":
         return "集成失败"
+    reason = _ticket_problem(item, implementation)
+    if reason == "未记录" and metrics.awaiting_confirmation(item):
+        return "待确认"
+    return reason
+
+
+def _ticket_problem(item: dict, implementation: dict) -> str:
     for phase, label in (("failed", "失败"), ("blocked", "阻塞")):
         entries = metrics.execution_tickets(item, phase)
         if entries:
@@ -38,7 +48,7 @@ def problem(item: dict) -> str:
                 return f"{record_text(ticket.get('id'))} {label}"
         if implementation.get("status") == phase:
             return f"执行{label}"
-    return "待确认" if metrics.awaiting_confirmation(item) else "未记录"
+    return "未记录"
 
 
 def record_time(value: datetime | None) -> str:
@@ -352,7 +362,7 @@ def _clock(seconds: int) -> str:
     return f"{seconds // 60:02d}:{seconds % 60:02d}"
 
 
-def _rail(item: dict, width: int) -> Line:
+def _rail(item: dict, width: int, selected_stage: str | None) -> list[Line]:
     labels = ("需求", "方案", "规格", "工单", "终检", "实施", "验证")
     statuses = workflow.stage_statuses(item)
     line = []
@@ -362,7 +372,37 @@ def _rail(item: dict, width: int) -> Line:
             gap = round(i * (width - 6) / 6) - _size(line)
             line.append(Span("─".center(gap) if gap >= 3 else " " * gap, "border"))
         line.append(Span(glyph + " " + label, style))
-    return line
+    current = workflow.delivery_stage(item)
+    selected = selected_stage if selected_stage in workflow.STAGES else current
+    glyph, style = stage_glyph(statuses[selected])
+    position = _pair(
+        [Span("工作区实际 " + workflow.STAGE_LABELS[current], "bold")],
+        [Span("←→ 浏览 " + workflow.STAGE_LABELS[selected], "accent"), Span(" " + glyph, style)],
+        width,
+    )
+    return [line, position]
+
+
+def _overview(item: dict, tickets: list[dict], width: int) -> list[Line]:
+    feature = item.get("selected_feature")
+    progress = metrics.implementation_progress(item)
+    if feature or progress is None:
+        progress = sum(metrics.ticket_phase(t, item) == "verified" for t in tickets), len(tickets)
+    integration = (item.get("implementation") or {}).get("integration")
+    result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "集成未记录")
+    goal = "目标 " + record_text(item.get("goal"))
+    if feature:
+        goal = ("目标 " + record_text(feature["goal"])) if feature.get("goal") else "工作区" + goal
+        result = "工作区" + result
+    reason = problem(item)
+    next_id = (metrics.execution_summary(item) or {}).get("next")
+    return [
+        _field(goal, width),
+        _pair([Span(f"已验证 {progress[0]}/{progress[1]}", "bold")],
+              [Span(result, "red" if integration == "failed" else "muted")], width),
+        _field("阻塞 " + reason, width, "muted" if reason == "未记录" else "yellow"),
+        _field("下一步 " + record_text(next_id), width, "plain" if next_id else "muted"),
+    ]
 
 
 _PHASES = {
@@ -458,27 +498,13 @@ def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
 
 def _tickets(item: dict, times: dict[str, metrics.TicketTiming], width: int, height: int,
              selected: str | None, focused: bool, by_time: bool, show_docs: bool,
-             document_index: int) -> list[Line]:
+             document_index: int, rail: list[Line]) -> list[Line]:
     tone = "area_flow"
     inner = width - 4
     tickets = metrics.monitor_tickets(item, by_time, times)
     index = next((i for i, t in enumerate(tickets) if t["id"] == selected), 0)
-    rows = [_rail(item, inner)]
-    goal = record_text(item.get("goal"))
-    integration = (item.get("implementation") or {}).get("integration")
-    result = {"passed": "集成通过", "failed": "集成失败"}.get(integration, "未记录")
     feature = item.get("selected_feature")
-    if feature:
-        verified = sum(metrics.ticket_phase(t, item) == "verified" for t in tickets)
-        rows.append(_pair(_field(f"已验证 {verified}/{len(tickets)}", inner - 20),
-                          [Span("工作区" + result, "red" if integration == "failed" else "muted")], inner))
-    elif item.get("goal") or show_docs or not tickets:
-        rows.append(_pair(_field("目标 " + goal, inner - 15),
-                          [Span("结果 " + result, "red" if integration == "failed" else "muted")], inner))
-    elif height >= 20:
-        rows.append([])
-    if show_docs or ((item.get("attention") or item.get("problems")) and integration != "failed"):
-        rows.append(_field("问题 " + problem(item), inner, "yellow"))
+    rows = rail + _overview(item, tickets, inner)
     if show_docs or not tickets:
         if not tickets:
             rows.append([Span("暂无工单", "muted")])
@@ -530,7 +556,8 @@ def enabled(data: dict | None, width: int, height: int, error: str | None) -> bo
 
 def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
            focus: str, selected_ticket: str | None, sort_by_time: bool, show_docs: bool,
-           events: list[dict], document_index: int, scoped: dict) -> list[Line]:
+           events: list[dict], document_index: int, scoped: dict,
+           selected_stage: str | None) -> list[Line]:
     items = metrics.sidebar_workspaces(data, now)
     all_items = metrics.sidebar_workspaces({"workspaces": data.get("all_workspaces", items)}, now)
     active = next((i for i, w in enumerate(items) if w.get("slug") == selected_slug), 0)
@@ -546,13 +573,14 @@ def screen(data: dict, selected_slug: str | None, *, width: int, height: int, no
     workspace_rows = min(bottom - 5, max(12, min(2 * len(items) + 2, bottom * 2 // 3)))
     sidebar = _workspaces(items, active, left, workspace_rows, focus == "workspace", now)
     activity = "工作区动态" if len(all_items) > 1 else "项目动态"
+    rail = _rail(current, width - left - 4, selected_stage)
     if scoped.get("selected_feature"):
         current = scoped
         timings = metrics.ticket_timings(current)
         activity = "功能动态"
     sidebar += _activity(events, left, bottom - workspace_rows, activity)
     table = _tickets(current, timings, width - left, bottom, selected_ticket,
-                     focus == "tickets", sort_by_time, show_docs, document_index)
+                     focus == "tickets", sort_by_time, show_docs, document_index, rail)
     return _top(data, all_items, samples, width, top, now) + [
         a + b for a, b in zip(sidebar, table, strict=True)
     ]

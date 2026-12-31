@@ -632,12 +632,14 @@ def test_session_dashboard_navigation_and_commands(tmp_path: Path) -> None:
     assert session.active_area == "dashboard"
     assert app._map_key(ord("w")) is None
     assert state.action_for_key("w") is None
-    assert not hasattr(session, "selected_stage")
+    assert session.selected_stage is None
 
     session.move_horizontal(1)
+    assert session.selected_stage == "verify"
     assert session.selected_slug == "alpha"
     session.move_vertical(1)
     assert session.selected_slug == "beta"
+    assert session.selected_stage is None
     session.move_vertical(-1)
     assert session.selected_slug == "alpha"
 
@@ -678,7 +680,7 @@ def test_dashboard_footer_and_help() -> None:
     ):
         assert expected in footer
     help_text = render.plain_text(render.help_lines())
-    assert "select dashboard stage" not in help_text
+    assert "browse workflow stages" in help_text
     assert "toggle Workflow view" not in help_text
     assert ":workflow" not in help_text
     assert "move across run lanes" in help_text

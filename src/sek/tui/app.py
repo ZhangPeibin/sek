@@ -467,6 +467,7 @@ def _loop(screen, session: Session) -> int:
                 focus=session.focus,
                 sort_by_time=session.sort_by_time,
                 feature_id=session.feature_id,
+                selected_stage=session.selected_stage,
                 show_docs=session.show_docs,
                 document_index=session.document_index,
             )

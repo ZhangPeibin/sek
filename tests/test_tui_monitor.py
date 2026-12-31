@@ -164,10 +164,68 @@ def test_document_selection_reaches_overflow_without_moving_the_ticket(tmp_path)
     assert not session.show_docs
 
 
-def test_status_scopes_tickets_and_activity_and_resets_on_workspace_change(cli, monkeypatch):
+def status_frames(cli, monkeypatch, data, sequence, size=(34, 120)):
     from types import SimpleNamespace
     from sek.tui import app
 
+    frames = []
+    keys = iter(map(ord, sequence + "q"))
+    screen = SimpleNamespace(keypad=lambda _: None, timeout=lambda _: None,
+                             getmaxyx=lambda: size, getch=lambda: next(keys))
+    monkeypatch.setattr("sek.tui.interactive", lambda: True)
+    monkeypatch.setattr("sek.status.collect", lambda _: data)
+    monkeypatch.setattr(app.curses, "wrapper", lambda callback: callback(screen))
+    monkeypatch.setattr(app, "_init_attrs", lambda _: {})
+    monkeypatch.setattr(app, "_draw", lambda _, lines, *args: frames.append(render.plain_text(lines)))
+
+    assert cli.run("status") == 0
+    return frames
+
+
+def test_status_browses_stages_without_moving_failed_delivery(cli, monkeypatch):
+    item = workspace(
+        goal="Protect checkout", status="done", current_stage="done",
+        tickets=[ticket("T001", "Index", phase="verified")],
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]}],
+        implementation={"status": "failed", "verified": 1, "total": 1,
+                        "integration": "failed", "confirmation": "unconfirmed"},
+        attention={"kind": "integration", "message": "Index mismatch"},
+        execution={"next": "Rebuild index"},
+    )
+    item["stages"][-1]["status"] = "approved"
+    other = workspace("other", current_stage="specs", implementation=None)
+    frames = status_frames(cli, monkeypatch, payload(item, other), "lllllllhflj", size=(24, 80))
+    stages = ("Verify", "Requirement", "Code Plan", "Specs", "Tickets",
+              "Final Check", "Implement", "Verify", "Implement")
+    for view, stage in zip(frames[:9], stages, strict=True):
+        panel = view.split("工作区概览", 1)[1]
+        assert "实际 Verify" in panel and f"←→ 浏览 {stage}" in panel
+        assert all(text in panel for text in ("目标 Protect checkout", "已验证 1/1",
+                                              "集成失败", "阻塞 Index mismatch", "下一步 Rebuild index"))
+    feature, browsed, switched = frames[9:]
+    assert "F001 Search" in feature and "工作区实际 Verify" in feature
+    local = feature.split("F001 Search", 1)[1]
+    assert "工作区集成失败" in local and "阻塞 未记录" in local and "下一步 未记录" in local
+    assert "F001 Search" in browsed and "←→ 浏览 Requirement" in browsed
+    assert "实际 Specs" in switched and "←→ 浏览 Specs" in switched
+
+
+def test_feature_overview_only_reports_its_own_failure_and_next_ticket():
+    item = workspace(
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T002"]}],
+        tickets=[ticket("T001", "Index", phase="failed"),
+                 dict(ticket("T002", "Download", phase="pending"), feature="F002")],
+        implementation={"status": "failed", "verified": 0, "total": 2},
+        execution={"next": "T002", "failed": [{"id": "T001", "note": "Missing index"}]},
+    )
+    first = overview(payload(item), feature_id="F001").split("F001 Search", 1)[1]
+    second = overview(payload(item), feature_id="F002").split("F002 Export", 1)[1]
+    assert "阻塞 T001 失败 Missing index" in first and "下一步 未记录" in first
+    assert "阻塞 未记录" in second and "下一步 T002" in second
+
+
+def test_status_scopes_tickets_and_activity_and_resets_on_workspace_change(cli, monkeypatch):
     item = workspace(
         features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
                   {"id": "F002", "title": "Export", "tickets": ["T002"]}],
@@ -182,17 +240,7 @@ def test_status_scopes_tickets_and_activity_and_resets_on_workspace_change(cli, 
         ]},
     )
     data = payload(item, workspace("another", tickets=[ticket("T003", "Cleanup")]))
-    frames = []
-    keys = iter(map(ord, "ff\x1bfjq"))
-    screen = SimpleNamespace(keypad=lambda _: None, timeout=lambda _: None,
-                             getmaxyx=lambda: (34, 120), getch=lambda: next(keys))
-    monkeypatch.setattr("sek.tui.interactive", lambda: True)
-    monkeypatch.setattr("sek.status.collect", lambda _: data)
-    monkeypatch.setattr(app.curses, "wrapper", lambda callback: callback(screen))
-    monkeypatch.setattr(app, "_init_attrs", lambda _: {})
-    monkeypatch.setattr(app, "_draw", lambda _, lines, *args: frames.append(render.plain_text(lines)))
-
-    assert cli.run("status") == 0
+    frames = status_frames(cli, monkeypatch, data, "ff\x1bfj")
     whole, first, second, restored, _, other = frames
     assert all(value in whole for value in ("工作区概览", "Index", "Download", "报告已确认"))
     assert all(value in first for value in ("F001 Search", "Index", "12:01", "12:04"))

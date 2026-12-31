@@ -568,6 +568,28 @@ def stage_actors(workspace: dict) -> dict[str, tuple[str, str]]:
     return actors
 
 
+def delivery_stage(workspace: dict) -> str:
+    """Locate delivery beyond the planning script's final 'done' marker."""
+    progress = metrics.implementation_progress(workspace)
+    if progress is not None:
+        verified, total = progress
+        implementation = workspace["implementation"]
+        if (implementation.get("integration") in ("failed", "passed")
+                or metrics.awaiting_confirmation(workspace)
+                or implementation.get("status") == "completed"
+                or (total > 0 and verified == total)):
+            return "verify"
+        return "implement"
+    current = workspace.get("current_stage")
+    if current in STAGES:
+        return current
+    if current == "done":
+        return "implement"
+    stages = _stage_map(workspace)
+    return next((key for key in STAGES if _stage_status(stages.get(key)) not in DONE_STAGE_STATUSES),
+                "implement")
+
+
 def stage_statuses(workspace: dict) -> dict[str, str]:
     stages = _stage_map(workspace)
     counts = implementation_counts(workspace)
