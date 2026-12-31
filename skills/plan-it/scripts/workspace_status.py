@@ -601,6 +601,70 @@ def _execution(
     }
 
 
+def _reviewers(raw: object, ticket_ids: set[str]) -> list[dict] | None:
+    """Read optional specialist evidence independently of ticket and delivery gates."""
+    if not isinstance(raw, list):
+        return None
+    seen = set()
+    for role in raw:
+        if not isinstance(role, dict) or set(role) != {"name", "ticket", "duty", "attempts"}:
+            return None
+        ticket = role["ticket"]
+        if ticket is not None and (not isinstance(ticket, str) or ticket not in ticket_ids):
+            return None
+        fields = [role["name"], role["duty"]]
+        if not isinstance(role["attempts"], list):
+            return None
+        for attempt in role["attempts"]:
+            if not isinstance(attempt, dict) or attempt.get("status") not in ("passed", "failed", "not-entered"):
+                return None
+            if set(attempt) - {"status", "actor", "note", "next_step"}:
+                return None
+            if attempt["status"] == "not-entered" and "actor" in attempt:
+                return None
+            fields.extend(attempt.values())
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 2048
+               or not value.isprintable() or SENSITIVE_EVIDENCE.search(value) for value in fields):
+            return None
+        key = role["name"], ticket
+        if key in seen:
+            return None
+        seen.add(key)
+    return raw
+
+
+def _ticket_reviews(events: object, tickets: list[dict]) -> None:
+    """Pair each verdict only with its own ticket's open verification, in event order."""
+    if not isinstance(events, list):
+        return
+    owners = {ticket["id"]: ticket for ticket in tickets}
+    active = {}
+    outcomes = {"verification_retry": "failed", "verification_failure": "failed",
+                "verification_pass": "passed"}
+    for event in events:
+        if not isinstance(event, dict) or not isinstance(event.get("ticket"), str):
+            continue
+        key = event["ticket"]
+        ticket = owners.get(key)
+        if not ticket or event.get("feature", ticket.get("feature")) != ticket.get("feature"):
+            continue
+        kind = event.get("type")
+        if kind in ("ticket_start", "ticket_pending_reset", "ticket_block"):
+            active.pop(key, None)
+            continue
+        actor = " / ".join(_safe_text(event[field].strip()) for field in ("agent", "model")
+                           if isinstance(event.get(field), str) and event[field].strip())
+        if kind == "verification_start":
+            active[key] = actor
+        elif isinstance(kind, str) and kind in outcomes:
+            started = active.pop(key, "")
+            note = event.get("note")
+            ticket.setdefault("verification_attempts", []).append({
+                "status": outcomes[kind], "actor": actor or started,
+                "note": _safe_text(note) if isinstance(note, str) else "",
+            })
+
+
 def _delivery(implementation: dict, raw_events: object) -> tuple[str, str]:
     """Interpret workspace outcomes separately from individual ticket phases."""
     status = implementation["status"]
@@ -860,6 +924,13 @@ def workspace_status(workspace: Path) -> dict:
                 if detail.get(field):
                     ticket[f"implementation_{field}"] = detail[field]
         if implementation_data is not None:
+            _ticket_reviews(implementation_data.get("events"), ticket_entries)
+            if "reviewers" in implementation_data:
+                reviewers = _reviewers(implementation_data["reviewers"], set(details))
+                if reviewers is None:
+                    implementation["problems"].append("invalid specialist review evidence")
+                else:
+                    implementation["reviewers"] = reviewers
             execution = _execution(implementation_data, details, ticket_entries)
             implementation["integration"], implementation["confirmation"] = _delivery(
                 implementation, implementation_data.get("events")

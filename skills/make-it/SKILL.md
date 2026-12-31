@@ -65,6 +65,17 @@ event. When marking `in-progress`, pass the implementer's agent name and model
 with `--agent <name> --model <model>`; when marking `verifying`, pass the
 verifier's. If the host does not expose the model, pass the agent name only.
 
+When the project already specifies specialist reviews, record each configured
+role once with `python3 scripts/implementation_state.py <workspace> configure-reviewer <role> --duty "<responsibility>"`.
+For each actual outcome, append
+`python3 scripts/implementation_state.py <workspace> record-review <role> <passed|failed|not-entered>`.
+Add `--agent <name>`, `--model <model>`, `--note "<checks and findings>"` and
+`--next-step "<action>"` only where supported by the evidence. Use
+`not-entered` without an actor only when non-entry is explicit. Leave roles
+without evidence unrecorded after configuration. For a ticket-specific review,
+include `--ticket TNNN` on both commands. Omit it for workspace reviews.
+These commands record evidence only and do not schedule reviews or change gates.
+
 If no state exists, initialize it with all planning ticket ids. On resume, keep
 `verified` tickets, reset every non-verified ticket including `verifying` to
 `pending` with zero attempts, preserve the workspace start time and existing

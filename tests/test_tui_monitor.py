@@ -490,3 +490,80 @@ def test_role_selection_scopes_feature_records_pages_checks_and_resets(cli, monk
     assert "IndexDev" in frames[7] and "ExportDev" not in frames[7]
     assert "执行者 未记录" in frames[8] and "状态 未记录" in frames[8]
     assert "F002 Export" in frames[-1] and "执行者" not in frames[-1]
+
+
+def test_verify_lists_all_reviewers_and_keeps_attempts_separate(cli, monkeypatch):
+    from sek import status
+    from test_plan_it_checks import build_workspace
+
+    path = build_workspace(cli.project)
+    for name, duty in (("Privacy", "Check URLs"), ("Perf", "Profile imports"),
+                       ("Rules", "Audit policy")):
+        _record(path, SET_PHASE, "configure-reviewer", name, "--duty", duty)
+    _record(path, SET_PHASE, "configure-reviewer", "Schema", "--ticket", "T001",
+            "--duty", "Check types")
+    _record(path, SET_PHASE, "record-review", "Privacy", "failed", "--agent", "Ada",
+            "--note", "URLs visible", "--next-step", "Redact")
+    _record(path, SET_PHASE, "record-review", "Privacy", "passed", "--agent", "Li",
+            "--note", "URLs masked")
+    _record(path, SET_PHASE, "record-review", "Rules", "not-entered")
+    _record(path, SET_PHASE, "record-review", "Schema", "passed", "--ticket", "T001",
+            "--note", "Valid types")
+    for actor, outcome, note in (("First", "failed", "AC missing"),
+                                 ("Second", "verified", "AC covered")):
+        _record(path, SET_PHASE, "set-phase", "T001", "verifying", "--agent", actor)
+        _record(path, SET_PHASE, "set-phase", "T001", outcome, "--note", note)
+    frames = status_frames(cli, monkeypatch, status.collect(cli.project), "f]]]vjjjjjjj",
+                           size=(24, 80))
+    assert "v 验证角色" in frames[4]
+    expected = [
+        ("T001 验证者", "第1次", "First", "失败", "AC missing"),
+        ("T001 验证者", "第2次", "Second", "通过", "AC covered"),
+        ("工作区 集成验证者", "整体", "未记录", "未记录", "未记录"),
+        ("工作区 Privacy", "Check URLs", "Ada", "失败", "URLs visible"),
+        ("工作区 Privacy", "第2次", "Li", "通过", "URLs masked"),
+        ("工作区 Perf", "Profile imports", "未记录", "未记录", "未记录"),
+        ("工作区 Rules", "Audit policy", "未记录", "未进入", "未记录"),
+        ("T001 Schema", "Check types", "未记录", "通过", "Valid types"),
+    ]
+    for frame, (label, duty, actor, outcome, note) in zip(frames[5:], expected, strict=True):
+        assert "←→ 浏览 Verify" in frame and f"▸ {label}" in frame and duty in frame
+        details = frame.split("执行者 ", 1)[1]
+        assert actor in details and f"状态 {outcome}" in details and f"检查 {note}" in details
+        assert all(render.display_width(row) == 80 for row in frame.splitlines())
+    assert "下一步 Redact" in frames[8] and "Redact" not in frames[9]
+
+
+def test_review_commands_reject_mismatched_or_unsafe_evidence(cli):
+    from test_plan_it_checks import build_workspace
+
+    path = build_workspace(cli.project)
+    _record(path, SET_PHASE, "configure-reviewer", "QA", "--duty", "Test")
+    record = path / "metadata/implementation.json"
+    before = record.read_bytes()
+    for args in (
+        ("configure-reviewer", "QA", "--duty", "Other duty"),
+        ("configure-reviewer", "Other", "--duty", "Test", "--ticket", "T999"),
+        ("configure-reviewer", "Other", "--duty", "unsafe\x1b[2J"),
+        ("record-review", "QA", "passed", "--ticket", "T001"),
+        ("record-review", "QA", "not-entered", "--agent", "Ada"),
+        ("record-review", "QA", "failed", "--next-step", "token=private-value"),
+    ):
+        assert "private-value" not in _record(path, SET_PHASE, *args, success=False)
+        assert record.read_bytes() == before
+
+
+def test_verify_preserves_ticket_scope_and_legacy_integration_without_an_actor(cli, monkeypatch):
+    item = workspace(
+        features=[{"id": "F001", "title": "Search", "tickets": ["T001"]},
+                  {"id": "F002", "title": "Export", "tickets": ["T002"]}],
+        tickets=[ticket("T001", "Index", phase="verified"),
+                 dict(ticket("T002", "Download", phase="verified"), feature="F002")],
+        implementation={"status": "failed", "verified": 2, "total": 2, "integration": "failed",
+                        "reviewers": [{"ticket": "T002", "name": "ExportQA", "duty": "Check CSV",
+                                       "attempts": [{"status": "passed", "actor": "Lin"}]}]},
+    )
+    first, second = status_frames(cli, monkeypatch, payload(item), "f]]]vjj")[-2:]
+    for frame in (first, second):
+        assert "▸ 工作区 集成验证者" in frame and "状态 失败" in frame
+        assert "执行者 未记录" in frame and "ExportQA" not in frame and "Lin" not in frame

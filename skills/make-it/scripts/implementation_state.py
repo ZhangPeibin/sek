@@ -79,6 +79,56 @@ def _validate_evidence(*values: str | None) -> None:
             raise StateError("invalid or sensitive actor or check")
 
 
+REVIEW_STATUSES = ("passed", "failed", "not-entered")
+
+
+def _validate_reviewers(reviewers: object, tickets: dict) -> None:
+    if not isinstance(reviewers, list):
+        raise StateError("invalid reviewer configuration")
+    seen = set()
+    for reviewer in reviewers:
+        if not isinstance(reviewer, dict) or set(reviewer) != {"name", "ticket", "duty", "attempts"}:
+            raise StateError("invalid reviewer configuration")
+        name, ticket, duty = reviewer["name"], reviewer["ticket"], reviewer["duty"]
+        _validate_evidence(name, ticket, duty)
+        if not name or not duty or (ticket is not None and ticket not in tickets):
+            raise StateError("invalid reviewer name, duty or ticket")
+        if (name, ticket) in seen:
+            raise StateError("duplicate reviewer for this scope")
+        seen.add((name, ticket))
+        if not isinstance(reviewer["attempts"], list):
+            raise StateError("invalid reviewer history")
+        for attempt in reviewer["attempts"]:
+            if (not isinstance(attempt, dict) or attempt.get("status") not in REVIEW_STATUSES
+                    or set(attempt) - {"status", "actor", "note", "next_step"}):
+                raise StateError("invalid review attempt")
+            _validate_evidence(attempt.get("actor"), attempt.get("note"), attempt.get("next_step"))
+            if attempt["status"] == "not-entered" and attempt.get("actor"):
+                raise StateError("an unstarted review cannot have an actor")
+
+
+def _update_reviewer(state: dict, args: argparse.Namespace) -> None:
+    name = (args.target or "").strip()
+    reviewers = state.setdefault("reviewers", [])
+    if args.implementation_check is not None:
+        raise StateError("review commands do not accept implementation checks")
+    if args.command == "configure-reviewer":
+        if any(value is not None for value in (args.phase, args.agent, args.model, args.note, args.next_step)):
+            raise StateError("configure-reviewer cannot record an attempt")
+        reviewers.append({"name": name, "ticket": args.ticket, "duty": args.duty, "attempts": []})
+        return
+    if args.duty is not None or args.phase not in REVIEW_STATUSES:
+        raise StateError("record-review requires a result of passed, failed or not-entered")
+    _validate_evidence(args.agent, args.model)
+    for reviewer in reviewers:
+        if reviewer["name"] == name and reviewer["ticket"] == args.ticket:
+            attempt = {"status": args.phase, "actor": _agent_label(args.agent, args.model),
+                       "note": args.note, "next_step": args.next_step}
+            reviewer["attempts"].append({k: v for k, v in attempt.items() if v is not None})
+            return
+    raise StateError("reviewer not configured for this scope")
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
@@ -236,6 +286,10 @@ def validate_state(state: object) -> list[str]:
     if not isinstance(tickets, dict):
         problems.append("implementation tickets must be an object")
     else:
+        try:
+            _validate_reviewers(state.get("reviewers", []), tickets)
+        except StateError as exc:
+            problems.append(str(exc))
         for ticket_id, entry in tickets.items():
             if not isinstance(ticket_id, str) or not TICKET_RE.fullmatch(ticket_id):
                 problems.append(f"invalid implementation ticket id: {ticket_id!r}")
@@ -556,9 +610,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("workspace", type=Path)
     parser.add_argument(
         "command",
-        choices=("show", "init", "resume", "set-phase", "presented", "confirm", "reject"),
+        choices=("show", "init", "resume", "set-phase", "presented", "confirm", "reject",
+                 "configure-reviewer", "record-review"),
     )
-    parser.add_argument("ticket", nargs="?")
+    parser.add_argument("target", nargs="?", help="ticket, report digest or reviewer role")
+    parser.add_argument("--ticket", help="scope a specialist role to one ticket")
+    parser.add_argument("--duty", help="specialist role responsibility")
+    parser.add_argument("--next-step", help="follow-up for this review attempt")
     parser.add_argument("phase", nargs="?")
     parser.add_argument("--agent", help="agent name that performed the phase transition")
     parser.add_argument("--model", help="model name that performed the phase transition")
@@ -567,6 +625,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command in ("configure-reviewer", "record-review"):
+            state, problems = load_state(args.workspace)
+            if problems:
+                raise StateError("; ".join(problems))
+            if state is None:
+                state = new_state(workspace_ticket_ids(args.workspace))
+            _update_reviewer(state, args)
+            save_state(args.workspace, state)
+            return 0
+        if any(value is not None for value in (args.ticket, args.duty, args.next_step)):
+            raise StateError("review options require configure-reviewer or record-review")
         if args.command == "init":
             state, created = ensure_state(args.workspace)
             print("initialized" if created else "exists")
@@ -595,7 +664,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(resumed, indent=2, ensure_ascii=False))
             return 0
         if args.command == "set-phase":
-            if not args.ticket or not args.phase:
+            if not args.target or not args.phase:
                 parser.error("set-phase requires ticket and phase")
             state, problems = load_state(args.workspace)
             if problems:
@@ -605,7 +674,7 @@ def main(argv: list[str] | None = None) -> int:
                 state = new_state(workspace_ticket_ids(args.workspace))
             set_ticket_phase(
                 state,
-                args.ticket,
+                args.target,
                 args.phase,
                 implementation_check=args.implementation_check,
                 note=args.note,
@@ -624,7 +693,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("no implementation state", file=sys.stderr)
                 return 2
             if args.command == "presented":
-                mark_awaiting_confirmation(state, args.workspace, args.ticket)
+                mark_awaiting_confirmation(state, args.workspace, args.target)
             elif args.command == "reject":
                 reject_report(state)
             else:

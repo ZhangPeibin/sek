@@ -522,7 +522,13 @@ def _roles(roles: list[workflow.Role], index: int, page: int, width: int, height
     result = "状态 " + record_text(current.status)
     rows.append(_pair(_field(actor, width - display_width(result) - 1, "bold"),
                       [Span(result, "red" if current.status == "失败" else "accent")], width))
-    checks = wrap_display("检查 " + record_text(current.checks), width, max_lines=256)
+    details = "检查 " + record_text(current.checks)
+    responsibility = current.label + "  " + current.duty
+    if display_width(responsibility) > width - 2:
+        details += "  职责 " + responsibility
+    if display_width(actor + " " + result) > width:
+        details += "  " + actor
+    checks = wrap_display(details, width, max_lines=512)
     room = max(1, height - len(rows))
     pages = (len(checks) + room - 1) // room
     start = page % pages * room
@@ -680,7 +686,7 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
         footer = _tag("角色", tone, "↑↓ ") + _tag("返回", tone, "Esc ")
         return _panel(width, height, tone, rows, title, extra, footer, tail)
     action = {"overview": "进入", "tickets": "文档", "documents": "返回"}.get(tab, "概览")
-    footer = _tag("选择", tone, "↑↓ ") if tab != "verification" else []
+    footer = _tag("选择", tone, "↑↓ ") if tab != "verification" else _tag("验证角色", tone, "v ")
     if tab != "overview":
         footer += _tag("概览", tone, "Esc ")
     elif feature:

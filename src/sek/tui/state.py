@@ -320,6 +320,8 @@ class Session:
 
     def toggle_roles(self) -> None:
         closing = self.focus == "roles"
+        if self.detail_tab == "verification":
+            self.selected_stage = "verify"
         self.switch_tab("overview")
         if not closing:
             self.focus = "roles"

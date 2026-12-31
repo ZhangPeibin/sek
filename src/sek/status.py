@@ -177,6 +177,16 @@ def _validate_execution(item: dict) -> None:
             _validate_event(event)
 
 
+def _validate_attempts(attempts: object) -> None:
+    if not isinstance(attempts, list) or any(
+        not isinstance(entry, dict)
+        or entry.get("status") not in ("passed", "failed", "not-entered")
+        or any(not isinstance(value, str) for value in entry.values())
+        for entry in attempts
+    ):
+        raise SekError(3, "invalid workspace status output: malformed verification attempts")
+
+
 def _validate_implementation(item: dict) -> None:
     implementation = item.get("implementation")
     if implementation is None:
@@ -202,6 +212,17 @@ def _validate_implementation(item: dict) -> None:
             raise SekError(3, "invalid workspace status output: implementation.integration")
         if implementation.get("confirmation") not in ("unconfirmed", "awaiting", "confirmed", "unknown"):
             raise SekError(3, "invalid workspace status output: implementation.confirmation")
+    reviewers = implementation.get("reviewers", [])
+    if not isinstance(reviewers, list):
+        raise SekError(3, "invalid workspace status output: expected reviewer list")
+    for reviewer in reviewers:
+        if (not isinstance(reviewer, dict)
+                or not isinstance(reviewer.get("name"), str)
+                or not isinstance(reviewer.get("duty"), str)
+                or "ticket" not in reviewer
+                or (reviewer["ticket"] is not None and not isinstance(reviewer["ticket"], str))):
+            raise SekError(3, "invalid workspace status output: malformed reviewer")
+        _validate_attempts(reviewer.get("attempts"))
     problems = implementation.get("problems", [])
     if not isinstance(problems, list) or any(
         not isinstance(problem, str) for problem in problems
@@ -271,6 +292,7 @@ def _validate_hierarchy(item: dict) -> None:
             raise SekError(
                 3, "invalid workspace status output: malformed ticket entry"
             )
+        _validate_attempts(ticket.get("verification_attempts", []))
 
 
 def _candidate_dirs(home: Path) -> list[Path]:
