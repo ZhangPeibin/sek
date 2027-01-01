@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import graph, metrics
 
@@ -369,6 +369,7 @@ class Role:
     actor: str = ""
     status: str = ""
     checks: str = ""
+    review_target: str = ""
 
 
 _PLANNING_DUTIES = {
@@ -442,10 +443,12 @@ def _attempt_roles(label: str, duty: str, attempts: list[dict]) -> list[Role]:
 def _workspace_reviews(workspace: dict) -> list[Role]:
     implementation = workspace.get("implementation") or {}
     status = _agent_text(implementation.get("integration"))
+    conflict = implementation.get("report") == "conflict"
     rows = [Role("工作区 集成验证者", "整体检查与跨工单审查",
                  _agent_text(implementation.get("integration_actor")),
-                 _REVIEW_RESULTS.get(status, ""),
-                 _agent_text(implementation.get("integration_checks")))]
+                 "记录冲突" if conflict else _REVIEW_RESULTS.get(status, ""),
+                 _agent_text(implementation.get("integration_checks")),
+                 "failed" if conflict or status == "failed" else "integration")]
     tickets = {t["id"] for t in metrics.workspace_tickets(workspace)}
     for reviewer in implementation.get("reviewers", []):
         ticket = reviewer["ticket"]
@@ -453,7 +456,27 @@ def _workspace_reviews(workspace: dict) -> list[Role]:
             continue
         label = (ticket or "工作区") + " " + reviewer["name"]
         rows.extend(_attempt_roles(label, reviewer["duty"], reviewer["attempts"]))
+        if reviewer["attempts"] and reviewer["attempts"][-1]["status"] == "failed":
+            rows[-1] = replace(rows[-1], review_target="failed")
     return rows
+
+
+def review_position(workspace: dict) -> tuple[str, int]:
+    """Prioritize current problems over older attempts for the selected scope."""
+    if not metrics.uses_implementation(workspace):
+        stage = delivery_stage(workspace)
+        if stage not in _PLANNING_DUTIES:
+            stage = "final-check"
+        roles = stage_roles(workspace, stage)
+        problem = next((i for i, role in enumerate(roles)
+                        if role.status in ("需修复", "需决策", "记录不可用")), 1)
+        return stage, problem
+    roles = stage_roles(workspace, "verify")
+    for target in ("failed", "verifying", "integration"):
+        for index, role in enumerate(roles):
+            if role.review_target == target:
+                return "verify", index
+    return "verify", 0
 
 
 def stage_roles(workspace: dict, key: str) -> list[Role]:
@@ -480,20 +503,22 @@ def stage_roles(workspace: dict, key: str) -> list[Role]:
             roles.extend(_attempt_roles(label, duty, attempts))
             if ticket.get("verification_conflict"):
                 latest = roles[-1]
-                roles[-1] = Role(latest.label, duty, latest.actor, "记录冲突", latest.checks)
+                roles[-1] = replace(latest, status="记录冲突", review_target="failed")
                 continue
             if phase in ("verified", "failed"):
                 latest = roles[-1]
                 if latest.status != result:
-                    roles[-1] = Role(latest.label, duty, status="记录冲突")
+                    roles[-1] = Role(latest.label, duty, status="记录冲突", review_target="failed")
                 else:
-                    roles[-1] = Role(latest.label, duty, latest.actor or actor, result, latest.checks or note)
+                    roles[-1] = replace(latest, actor=latest.actor or actor,
+                                        checks=latest.checks or note, review_target=phase)
                 continue
             if phase != "verifying":
                 continue
         if ticket.get("verification_conflict"):
             result = "记录冲突"
-        roles.append(Role(label, duty, actor, result, note))
+        roles.append(Role(label, duty, actor, result, note,
+                          "failed" if ticket.get("verification_conflict") else phase))
     if key == "verify":
         roles.extend(_workspace_reviews(workspace))
     return roles

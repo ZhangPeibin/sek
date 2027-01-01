@@ -138,6 +138,7 @@ class Session:
         self.sort_by_time = True
         self.document_index = 0
         self.role_page = 0
+        self.review_open = False
         self.detail_tab = "overview"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
@@ -312,6 +313,9 @@ class Session:
         return self.detail_tab == "documents"
 
     def switch_tab(self, tab: str) -> None:
+        if self.review_open:
+            self.review_open = False
+            self.selected_stage = None
         self.detail_tab = tab
         self.focus = "workspace" if tab == "overview" else "tickets"
         self.document_index = 0
@@ -326,6 +330,15 @@ class Session:
         if not closing:
             self.focus = "roles"
             self.selected_stage = self.selected_stage or workflow.delivery_stage(self.selected_workspace() or {})
+
+    def toggle_review(self) -> None:
+        closing = self.review_open
+        self.switch_tab("overview")
+        if not closing:
+            self.review_open = True
+            self.focus = "roles"
+            item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
+            self.selected_stage, self.document_index = workflow.review_position(item)
 
     def cycle_tab(self, delta: int) -> None:
         tabs = tuple(metrics.DETAIL_TABS)
@@ -351,9 +364,7 @@ class Session:
         if blocker:
             if blocker not in self.visible_data()["workspaces"]:
                 self.clear_filter()
-            self.detail_tab = "overview"
-            self.scroll = 0
-            self.focus = "workspace"
+            self.switch_tab("overview")
             self._select_workspace(blocker["slug"])
 
     def _select_workspace(self, selected: str | None) -> None:
@@ -474,6 +485,8 @@ class Session:
         self.active_area = area
         self.detail_tab = "overview"
         if area != "dashboard":
+            if self.review_open:
+                self.switch_tab("overview")
             if self.feature_id:
                 self.reset_ticket()
             self.focus = "workspace"

@@ -2606,6 +2606,7 @@ HELP_SECTIONS = (
             ("f / Esc", "cycle features / return to workspace"),
             ("←/→ or h/l", "browse workflow stages"),
             ("v", "select stage roles with ↑/↓, Enter pages checks"),
+            ("c / Esc", "jump to review details / return to overview"),
             ("[ / ]", "switch detail tabs within the selected scope"),
             ("s", "sort by recorded duration or ticket ID"),
             ("Enter / Esc", "enter tickets, toggle documents / return"),
