@@ -8,7 +8,7 @@ import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import git
+from . import fs, git
 from .config import Config, Paths, pinned_release
 from .errors import SekError
 
@@ -88,7 +88,7 @@ def update(config: Config, place: Paths) -> str:
             commit = git.clone_ref(config.rules_repo, config.rules_ref, checkout)
         _validate_layout(checkout)
         metadata = {
-            "source": config.rules_repo,
+            "source": fs.redact_url(config.rules_repo),
             "ref": config.rules_ref,
             "commit": commit,
             "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),

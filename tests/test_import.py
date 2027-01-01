@@ -410,6 +410,38 @@ def test_dry_run_first_install_and_no_changes(cli: Runner, remote: Path, capsys)
     assert _snapshot(cli.home) == home
 
 
+@pytest.mark.parametrize("suffix", ["", "?token=example-token#private"])
+def test_install_and_preview_are_stable_with_legacy_source_metadata(
+    cli: Runner, remote: Path, monkeypatch: pytest.MonkeyPatch, capsys, suffix: str
+) -> None:
+    prepare(cli, remote)
+    metadata = cli.home / ".sek/metadata.json"
+    data = json.loads(metadata.read_bytes())
+    data["source"] = f"https://alice:dummy@example.invalid/repo.git{suffix}"
+    metadata.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr("sek.importer._now", lambda: "2026-01-01T00:00:00Z")
+    assert cli.run("rules", "install") == 0
+    manifest = cli.project / ".sek/manifest.json"
+    assert json.loads(manifest.read_bytes())["source"] == "https://example.invalid/repo.git"
+    installed = _snapshot(cli.project)
+    home = _snapshot(cli.home)
+
+    monkeypatch.setattr("sek.importer._now", lambda: "2026-01-02T00:00:00Z")
+    capsys.readouterr()
+    assert cli.run("rules", "install", "--dry-run") == 0
+    assert "No changes" in capsys.readouterr().out
+    assert _snapshot(cli.project) == installed
+    assert _snapshot(cli.home) == home
+    assert cli.run("rules", "install") == 0
+    assert _snapshot(cli.project) == installed
+
+    data["source"] = "https://example.invalid/other.git"
+    metadata.write_text(json.dumps(data), encoding="utf-8")
+    assert cli.run("rules", "install", "--dry-run") == 0
+    assert "Update .sek/manifest.json" in capsys.readouterr().out
+    assert _snapshot(cli.project) == installed
+
+
 @pytest.mark.parametrize(("blocker", "code"), [("missing", 2), ("stale", 2), ("edited", 3)])
 def test_dry_run_reports_install_blockers(cli: Runner, remote: Path, capsys, blocker, code) -> None:
     if blocker != "missing":

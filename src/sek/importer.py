@@ -172,11 +172,13 @@ def run(project: Path, stacks: list[str], team_only: bool, *, dry_run: bool = Fa
     hashes = {rule: fs.digest(source) for rule, source in sources.items()}
     ordered_rules = sorted(hashes)
     ordered_stacks = sorted(chosen)
+    # Older caches can contain the original URL, including credentials.
+    source_url = fs.redact_url(metadata["source"])
     imported_at = _now()
     if old and all(
         old.get(key) == value
         for key, value in (
-            ("source", metadata.get("source")),
+            ("source", source_url),
             ("ref", metadata.get("ref")),
             ("commit", commit),
             ("stacks", ordered_stacks),
@@ -188,7 +190,7 @@ def run(project: Path, stacks: list[str], team_only: bool, *, dry_run: bool = Fa
 
     record = {
         "schema_version": manifest.SCHEMA_VERSION,
-        "source": fs.redact_url(metadata.get("source", "")),
+        "source": source_url,
         "ref": metadata.get("ref", ""),
         "commit": commit,
         "imported_at": imported_at,

@@ -20,6 +20,43 @@ def test_update_populates_cache(cli: Runner, remote: Path, capsys) -> None:
     assert "updated" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("userinfo", "suffix"),
+    [("alice:dummy@", ""), ("", "?token=example-token"), ("alice:dummy@", "?key=sample#private")],
+)
+def test_update_redacts_source_before_display_and_storage(
+    cli: Runner, remote: Path, monkeypatch: pytest.MonkeyPatch, capsys, userinfo, suffix
+) -> None:
+    repo = "example.invalid:8443/team/repo.git"
+    source = f"https://{userinfo}{repo}{suffix}"
+    expected = f"https://{repo}"
+    # Only the complete input URL can resolve to the local fixture.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{remote}.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", source)
+    monkeypatch.setenv("SEK_RULES_REPO", source)
+    assert cli.run("update") == 0
+    output = capsys.readouterr()
+    assert f"Source: {expected}" in output.out.splitlines()
+    place = cli.home / ".sek"
+    assert json.loads((place / "metadata.json").read_bytes())["source"] == expected
+    assert git(["config", "--local", "remote.origin.url"], place / "cache") == expected
+    logs = git(["reflog", "show", "--all", "--format=%gs"], place / "cache")
+    for value in ("alice", "dummy", "example-token", "key=sample", "#private"):
+        assert value not in logs + output.out + output.err
+    assert cli.run("rules", "install") == 0
+    assert json.loads((cli.project / ".sek/manifest.json").read_bytes())["source"] == expected
+
+
+def test_update_preserves_local_repo_path(cli: Runner, remote: Path, capsys) -> None:
+    repo = remote.rename(remote.with_name("rules@team?#1.git"))
+    cli.config(repo)
+    assert cli.run("update") == 0
+    assert f"Source: {repo}" in capsys.readouterr().out.splitlines()
+    assert json.loads((cli.home / ".sek/metadata.json").read_bytes())["source"] == str(repo)
+
+
 def test_update_resolves_new_commit(cli: Runner, remote: Path, tmp_path: Path) -> None:
     cli.config(remote)
     assert cli.run("update") == 0
@@ -101,17 +138,22 @@ def test_update_selects_older_commit(cli: Runner, remote: Path, capsys, selector
     assert (place / "cache" / rule).read_text() == "rule\n"
 
 
+@pytest.mark.parametrize(
+    ("host", "error"),
+    [("example.invalid", "git clone failed"), ("[invalid", "invalid rules source URL")],
+)
 def test_unavailable_source_preserves_cache_and_redacts_credentials(
-    cli: Runner, remote: Path, monkeypatch: pytest.MonkeyPatch, capsys
+    cli: Runner, remote: Path, monkeypatch: pytest.MonkeyPatch, capsys, host: str, error: str
 ) -> None:
     cli.config(remote)
     assert cli.run("update") == 0
     place = cli.home / ".sek"
     metadata = (place / "metadata.json").read_bytes()
     monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
-    monkeypatch.setenv("SEK_RULES_REPO", "https://alice:dummy@example.invalid/repo?token=example-token")
+    monkeypatch.setenv("SEK_RULES_REPO", f"https://alice:dummy@{host}/repo?token=example-token")
     assert cli.run("update") == 1
     output = capsys.readouterr()
+    assert error in output.err
     for value in ("alice", "dummy", "example-token"):
         assert value not in output.err + output.out
     assert (place / "metadata.json").read_bytes() == metadata
