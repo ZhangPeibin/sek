@@ -6,6 +6,35 @@
 # SEK_INSTALL_SPEC picks a different source, for example a local checkout.
 set -eu
 
+# stdin may be the installer itself (curl | sh). Leave both output streams
+# alone when either is redirected, and keep uv in control of its own progress.
+show_art() {
+    [ -t 1 ] && [ -t 2 ] || return 1
+    [ -z "${CI:-}${NO_COLOR:-}" ] || return 1
+    case ${TERM:-} in ''|dumb) return 1 ;; esac
+    case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+        *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+        *) return 1 ;;
+    esac
+    size=$(stty size <&2 2>/dev/null) || return 1
+    [ "${size##* }" -ge 50 ]
+}
+
+banner() {
+    # The standalone bootstrap runs before Python or the SEK package exists.
+    printf '\n\033[1;96m  ▄██████  ███████  ██   ██\033[93m     ✦\033[0m    %s\n' '/\_/\'
+    printf '\033[1;96m  ██▄▄▄▄   ██▄▄▄    ██ ▄█▀\033[0m          ( o.o )\033[93m  ✧\033[0m\n'
+    printf '\033[1;94m   ▀▀▀▀██  ██▀▀▀    ██ ▀█▄\033[0m        ╭─────────╮\n'
+    printf '\033[1;94m  ██████▀  ███████  ██   ██\033[0m       │   \033[96m>_\033[0m    │╭╯\n'
+    printf '  Shared Engineering Knowledge    ╰─────────╯╯\n\n'
+}
+
+art=no
+if show_art; then
+    art=yes
+    banner >&2
+fi
+
 spec="${SEK_INSTALL_SPEC:-git+https://github.com/ZhangPeibin/sek}"
 release=""
 if [ -z "${SEK_INSTALL_SPEC:-}" ] && [ -n "${SEK_VERSION:-}" ]; then
@@ -42,6 +71,9 @@ if uv tool uninstall sek >/dev/null 2>&1; then
     echo "Removed the previous sek package. The command is still sek."
 fi
 
+if [ "$art" = yes ]; then
+    printf '  \033[96m(=o.o=)\033[0m  Installing SEK with uv\n' >&2
+fi
 uv tool install --upgrade --force --python 3.12 "$spec"
 
 pin="$HOME/.sek/release"
@@ -55,6 +87,10 @@ else
 fi
 
 echo
-echo "SEK is installed. Next:"
+if [ "$art" = yes ]; then
+    printf '  \033[92m(=^.^=)  ✓  SEK is installed.\033[0m  Next:\n'
+else
+    echo "SEK is installed. Next:"
+fi
 echo "  sek update"
 echo "  cd your/project && sek setup"

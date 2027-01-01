@@ -13,14 +13,23 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 AC = re.compile(r"\bAC-\d+\b")
+AC_DEFINITION = re.compile(r"[-*]\s+(\*\*|`|)(AC-\d+)\1\s*[:：]\s*\S")
 FEATURE = re.compile(r"\bF\d{3}\b")
 TICKET = re.compile(r"\bT\d{3}\b")
 REQ = re.compile(r"\bREQ-\d+\b")
 EDGE = re.compile(r"\b(F\d{3})\b\s*(?:──>|-->|->|→|=>)\s*\b(F\d{3})\b")
-EXCLUDED = re.compile(r"\b(?:excluded?|not covered)\b[:\s]+(AC-\d+)", re.I)
+STORY_REFERENCE = re.compile(
+    r"^\s*(?:[-*]\s+)?(?:S\d+[,，]\s*)?(?:(?:User )?Stor(?:y|ies)\s+|(?:用户)?故事\s*)"
+    r"(\d+(?:\s*[,、，]\s*\d+)*)(?![0-9a-z])", re.I | re.M
+)
+EXCLUDED = re.compile(
+    r"(?:[-*]\s+)?(?:excluded?|not covered)[:：\s]+"
+    r"(?:(AC-\d+)|(?:Story\s+|(?:用户)?故事\s*)(\d+))(?=$|[\s—–:：-])(.*)", re.I
+)
 FILE_LINE = re.compile(r"\b[\w.-]+/[\w./-]+:\d+\b")
 
 TICKET_TYPES = {
@@ -59,25 +68,40 @@ SPEC_SECTIONS = (
 )
 
 TICKET_SECTIONS = (
-    "What to Build",
-    "Why This Is a Separate Ticket",
     "Scope",
     "Out of Scope",
-    "Requirements",
     "Blocked by",
-    "Implementation Guidance",
     "Testing Strategy",
     "Acceptance Criteria",
+)
+LEGACY_TICKET_SECTIONS = (
+    "What to Build",
+    "Why This Is a Separate Ticket",
+    "Requirements",
+    "Implementation Guidance",
     "Completion Criteria",
 )
+AC_CHECKBOX = re.compile(r"[-*]\s+\[[ xX]\]\s+(AC-\d+)")
 
 STAGES = ("requirement", "code-plan", "specs", "tickets", "final-check")
+
+_SENSITIVE_KEY = (
+    r"(?:token|password|passwd|secret|api[_-]?key|authorization|密码|cookie"
+    r"|session(?:[_-]?id)?|\bsid)"
+)
+SENSITIVE_EVIDENCE = re.compile(
+    rf"""{_SENSITIVE_KEY}(?:\s*['"])?\s*[:=]"""
+    # Whitespace separates values only for flags, not prose such as "Token rotation".
+    rf"""|(?<![\w-])-{{1,2}}(?:[a-z0-9]+[-_])*{_SENSITIVE_KEY}['"]?\s+\S"""
+    r"|bearer\s+|://[^/\s]+@|gh[pousr]_|github_pat_|-----BEGIN .*PRIVATE KEY",
+    re.IGNORECASE,
+)
 
 
 def read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 
@@ -96,6 +120,10 @@ def section(text: str, heading: str) -> str:
 
 def has_heading(text: str, heading: str) -> bool:
     return bool(re.search(rf"^##\s+{re.escape(heading)}\s*$", text, re.M))
+
+
+def duplicate_acceptance_sections(text: str) -> bool:
+    return len(re.findall(r"^##[ \t]+Acceptance Criteria[ \t]*$", text, re.M)) > 1
 
 
 def bullets(text: str) -> list[str]:
@@ -181,20 +209,20 @@ def feature_order(plan: str) -> list[str]:
 
 
 def cycle(edges: dict[str, set[str]]) -> str | None:
-    visiting: set[str] = set()
+    visiting: dict[str, int] = {}
     done: set[str] = set()
 
     def visit(node: str) -> str | None:
         if node in visiting:
-            return node
+            return " -> ".join(list(visiting)[visiting[node]:] + [node])
         if node in done:
             return None
-        visiting.add(node)
-        for child in edges.get(node, set()):
+        visiting[node] = len(visiting)
+        for child in sorted(edges.get(node, set())):
             found = visit(child)
             if found:
                 return found
-        visiting.remove(node)
+        del visiting[node]
         done.add(node)
         return None
 
@@ -223,9 +251,16 @@ def spec_requirement(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _criterion_lines(text: str) -> list[tuple[str, str]]:
+    return [
+        (match.group(2), line)
+        for line in section(text, "Acceptance Criteria").splitlines()
+        if (match := AC_DEFINITION.match(line.strip()))
+    ]
+
+
 def spec_criteria(text: str) -> set[str]:
-    ids = AC.findall(section(text, "Acceptance Criteria"))
-    return set(ids)
+    return {ac for ac, _ in _criterion_lines(text)}
 
 
 def specs_by_feature(workspace: Path) -> dict[str, list[Path]]:
@@ -272,14 +307,33 @@ def ticket_type(text: str) -> str | None:
     return value.lower()
 
 
+def ticket_references(text: str) -> tuple[set[str], list[str]]:
+    if has_heading(text, "Requirements"):
+        return set(AC.findall(section(text, "Requirements"))), []
+
+    references: set[str] = set()
+    problems: list[str] = []
+    for line in section(text, "Acceptance Criteria").splitlines():
+        if not line.strip():
+            continue
+        match = AC_CHECKBOX.fullmatch(line.strip())
+        if not match:
+            ids = ", ".join(AC.findall(line)) or "missing ID"
+            problems.append(f"expected a single AC checkbox ({ids})")
+            continue
+        ac = match.group(1)
+        if ac in references:
+            problems.append(f"duplicate {ac}")
+        references.add(ac)
+    return references, problems
+
+
 def ticket_covers(text: str) -> set[str]:
-    return set(AC.findall(section(text, "Requirements")))
+    return ticket_references(text)[0]
 
 
 def ticket_blocked_by(text: str) -> set[str]:
     body = section(text, "Blocked by")
-    if "none" in body.lower():
-        return set()
     return set(TICKET.findall(body))
 
 
@@ -443,20 +497,20 @@ def check_specs(workspace: Path) -> list[str]:
         elif brief and req not in requirements(brief):
             problems.append(f"{path.name}: requirement {req} is not in the brief")
 
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{path.name}: duplicate Acceptance Criteria sections")
         for heading in SPEC_SECTIONS:
             if not has_heading(text, heading):
                 problems.append(f"{path.name}: missing section {heading}")
 
-        acceptance = section(text, "Acceptance Criteria")
-        criteria = AC.findall(acceptance)
+        criteria = _criterion_lines(text)
         if not criteria:
             problems.append(f"{path.name}: no acceptance criteria")
         seen: set[str] = set()
-        for ac in criteria:
+        for ac, line in criteria:
             if ac in seen:
                 problems.append(f"{path.name}: duplicate {ac}")
             seen.add(ac)
-            line = next((line for line in acceptance.splitlines() if ac in line), "")
             if "demonstrated by" not in line.lower():
                 problems.append(f"{path.name}: {ac} has no 'demonstrated by' surface")
 
@@ -483,7 +537,88 @@ def check_specs(workspace: Path) -> list[str]:
     return problems
 
 
-def check_tickets(workspace: Path) -> list[str]:
+@dataclass
+class Coverage:
+    spec: str
+    item: str
+    tickets: list[str] = field(default_factory=list)
+    exclusions: list[str] = field(default_factory=list)
+    legacy_review: bool = False
+
+    @property
+    def status(self) -> str:
+        if self.tickets:
+            return "covered"
+        if self.exclusions:
+            return "excluded"
+        return "needs independent review" if self.legacy_review else "missing"
+
+
+def ticket_stories(text: str) -> set[str]:
+    body = section(text, "Scope")
+    if has_heading(text, "Requirements"):
+        body += "\n" + section(text, "What to Build")
+    return {
+        f"Story {number}"
+        for group in STORY_REFERENCE.findall(body)
+        for number in re.findall(r"\d+", group)
+    }
+
+
+def check_coverage(
+    spec: str,
+    text: str,
+    owned: list[tuple[Path, str, set[str]]],
+    summary: list[Coverage],
+) -> list[str]:
+    problems: list[str] = []
+    if not owned:
+        problems.append(f"tickets: {spec} has no ticket")
+    stories = re.findall(r"^\s*(\d+)\.\s+\S", section(text, "User Stories"), re.M)
+    items = {f"Story {n}": Coverage(spec, f"Story {n}") for n in stories}
+    if len(items) != len(stories):
+        problems.append(f"{spec}: duplicate User Story number")
+    items.update({ac: Coverage(spec, ac) for ac in sorted(spec_criteria(text))})
+
+    # Older tickets could describe the story in prose without recording its number.
+    implicit = bool(owned)
+    for path, ticket, criteria in owned:
+        tid = ticket_id(path) or path.name
+        refs = ticket_stories(ticket)
+        if refs or not has_heading(ticket, "Requirements"):
+            implicit = False
+        for item in sorted(criteria | refs):
+            if item not in items:
+                problems.append(f"{path.name}: {item} is not in {spec}")
+            else:
+                items[item].tickets.append(tid)
+        for line in section(ticket, "Out of Scope").splitlines():
+            match = EXCLUDED.fullmatch(line.strip())
+            if not match:
+                continue
+            ac, number, reason = match.groups()
+            item = ac.upper() if ac else f"Story {number}"
+            if number:
+                implicit = False
+            reason = reason.lstrip(" \t—–-:：").rstrip()
+            if item not in items:
+                problems.append(f"{path.name}: {item} is not in {spec}")
+            elif not reason or is_placeholder(reason):
+                problems.append(f"{path.name}: {item} exclusion has no reason")
+            else:
+                items[item].exclusions.append(f"{tid} — {reason}")
+
+    for item, row in items.items():
+        row.legacy_review = implicit and item.startswith("Story ")
+        if row.status == "missing":
+            problems.append(f"tickets: {item} in {spec} is not covered and has no exclusion")
+        summary.append(row)
+    return problems
+
+
+def check_tickets(workspace: Path, summary: list[Coverage] | None = None) -> list[str]:
+    if summary is None:
+        summary = []
     problems: list[str] = []
     _, plan = plan_sections(workspace)
     if not (workspace / "code-plan.md").is_file():
@@ -492,21 +627,14 @@ def check_tickets(workspace: Path) -> list[str]:
     spec_files = specs(workspace)
     if not spec_files:
         problems.append("specs: no Spec files")
-        return problems
     ticket_files = tickets(workspace)
     if not ticket_files:
         problems.append("tickets: no ticket files")
-        return problems
 
     spec_text: dict[str, str] = {
         path.relative_to(workspace).as_posix(): read(path) for path in spec_files
     }
-    spec_feature_by_path: dict[str, str] = {}
-    spec_ac_by_path: dict[str, set[str]] = {}
-    for path, text in spec_text.items():
-        feature = spec_feature(text) or ""
-        spec_feature_by_path[path] = feature
-        spec_ac_by_path[path] = spec_criteria(text)
+    owned: dict[str, list[tuple[Path, str, set[str]]]] = {p: [] for p in spec_text}
 
     ids = {ticket_id(path) for path in ticket_files}
     if None in ids:
@@ -536,7 +664,7 @@ def check_tickets(workspace: Path) -> list[str]:
         elif declared_spec not in spec_text:
             problems.append(f"{name}: Spec {declared_spec} does not exist")
         else:
-            expected_feature = spec_feature_by_path.get(declared_spec, "")
+            expected_feature = spec_feature(spec_text[declared_spec])
             if parent and expected_feature and parent != expected_feature:
                 problems.append(
                     f"{name}: parent {parent} does not match Spec {declared_spec} ({expected_feature})"
@@ -548,21 +676,30 @@ def check_tickets(workspace: Path) -> list[str]:
         elif kind not in TICKET_TYPES:
             problems.append(f"{name}: unknown type {kind}")
 
-        for heading in TICKET_SECTIONS:
+        legacy = has_heading(text, "Requirements")
+        headings = TICKET_SECTIONS + LEGACY_TICKET_SECTIONS if legacy else TICKET_SECTIONS
+        for heading in headings:
             if not has_heading(text, heading):
                 problems.append(f"{name}: missing section {heading}")
+            elif not legacy and not section(text, heading).strip():
+                problems.append(f"{name}: {heading} is empty")
 
-        why = section(text, "Why This Is a Separate Ticket")
-        if not why.strip() or any(is_placeholder(line) for line in why.splitlines()):
-            problems.append(f"{name}: Why This Is a Separate Ticket is empty")
+        if legacy:
+            why = section(text, "Why This Is a Separate Ticket")
+            if not why.strip() or any(is_placeholder(line) for line in why.splitlines()):
+                problems.append(f"{name}: Why This Is a Separate Ticket is empty")
+            completion = section(text, "Completion Criteria")
+            if not bullets(completion) and "- [ ]" not in completion:
+                problems.append(f"{name}: Completion Criteria has no entry")
 
-        covers = ticket_covers(text)
+        covers, reference_problems = ticket_references(text)
+        problems.extend(f"{name}: {problem}" for problem in reference_problems)
         if not covers:
             problems.append(f"{name}: covers no acceptance criterion")
-        if declared_spec in spec_ac_by_path:
-            unknown = covers - spec_ac_by_path[declared_spec]
-            for ac in sorted(unknown):
-                problems.append(f"{name}: {ac} is not in {declared_spec}")
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{name}: duplicate Acceptance Criteria sections")
+        elif declared_spec in owned:
+            owned[declared_spec].append((path, text, covers))
 
         blocked = ticket_blocked_by(text)
         if tid:
@@ -578,9 +715,6 @@ def check_tickets(workspace: Path) -> list[str]:
         acceptance = section(text, "Acceptance Criteria")
         if not bullets(acceptance) and "- [ ]" not in acceptance:
             problems.append(f"{name}: Acceptance Criteria has no entry")
-        completion = section(text, "Completion Criteria")
-        if not bullets(completion) and "- [ ]" not in completion:
-            problems.append(f"{name}: Completion Criteria has no entry")
 
         for line in placeholder_lines(text):
             problems.append(f"{name}: unfilled placeholder {line}")
@@ -589,30 +723,23 @@ def check_tickets(workspace: Path) -> list[str]:
     if found_cycle:
         problems.append(f"tickets: ticket graph has a cycle at {found_cycle}")
 
-    for spec_path, acs in spec_ac_by_path.items():
-        owned = [
-            path for path in ticket_files
-            if ticket_spec(read(path)) == spec_path
-        ]
-        if not owned:
-            problems.append(f"tickets: {spec_path} has no ticket")
+    for spec_path, text in spec_text.items():
+        if duplicate_acceptance_sections(text):
+            problems.append(f"{Path(spec_path).name}: duplicate Acceptance Criteria sections")
             continue
-        covered: set[str] = set()
-        for path in owned:
-            text = read(path)
-            covered |= ticket_covers(text)
-            covered |= set(EXCLUDED.findall(text))
-        for ac in sorted(acs - covered):
-            problems.append(f"tickets: {ac} in {spec_path} is not covered and has no exclusion")
+        problems.extend(check_coverage(spec_path, text, owned[spec_path], summary))
 
     return problems
 
 
-def check_all(workspace: Path) -> list[str]:
+def check_all(workspace: Path, summary: list[Coverage] | None = None) -> list[str]:
     problems = check_brief(workspace)
     problems.extend(check_plan(workspace))
-    problems.extend(check_specs(workspace))
-    problems.extend(check_tickets(workspace))
+    spec_problems = check_specs(workspace)
+    problems.extend(spec_problems)
+    # Both stages check the referenced specs when run independently.
+    reported = set(spec_problems)
+    problems.extend(p for p in check_tickets(workspace, summary) if p not in reported)
 
     brief, plan = plan_sections(workspace)
     corpus = plan + "\n" + "\n".join(read(path) for path in specs(workspace))
@@ -621,7 +748,7 @@ def check_all(workspace: Path) -> list[str]:
     return problems
 
 
-def check_stage(workspace: Path, stage: str) -> list[str]:
+def check_stage(workspace: Path, stage: str, summary: list[Coverage] | None = None) -> list[str]:
     if stage == "requirement":
         return check_brief(workspace)
     if stage == "code-plan":
@@ -629,8 +756,8 @@ def check_stage(workspace: Path, stage: str) -> list[str]:
     if stage == "specs":
         return check_specs(workspace)
     if stage == "tickets":
-        return check_tickets(workspace)
-    return check_all(workspace)
+        return check_tickets(workspace, summary)
+    return check_all(workspace, summary)
 
 
 def expected_verifications(workspace: Path) -> list[dict]:

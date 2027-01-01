@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, doctor, fs, importer, publish, rules, skills, status, tui
+from . import __version__, cache, config, doctor, fs, importer, install_ui, publish, rules, skills, status, tui
 from .errors import SekError
 
 
@@ -24,7 +24,8 @@ def _stacks(value: str | None) -> list[str]:
 
 def _update(_args: argparse.Namespace) -> int:
     settings = config.load(create=True)
-    commit = cache.update(settings, config.paths())
+    with install_ui.working("Syncing rules & skills"):
+        commit = cache.update(settings, config.paths())
     print("Updating engineering knowledge...")
     print(f"Source: {fs.redact_url(settings.rules_repo)}")
     print(f"Ref: {settings.rules_ref}")
@@ -66,7 +67,9 @@ def _rules_install(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    result = importer.run(Path.cwd(), stacks, args.team_only, dry_run=args.dry_run)
+    activity = "Previewing rules" if args.dry_run else "Importing rules"
+    with install_ui.working(activity):
+        result = importer.run(Path.cwd(), stacks, args.team_only, dry_run=args.dry_run)
     if args.dry_run:
         print("Dry run:")
         for action, path in result.changes:
@@ -75,6 +78,7 @@ def _rules_install(args: argparse.Namespace) -> int:
             print("No changes.")
     else:
         _print_rules(result, args.team_only)
+        install_ui.ready(rules=len(result.rules))
     return 0
 
 
@@ -97,13 +101,16 @@ def _rules_list(args: argparse.Namespace) -> int:
 
 
 def _skills_install(args: argparse.Namespace) -> int:
-    result = skills.install(args.agent, args.copy)
+    with install_ui.working("Installing skills"):
+        result = skills.install(args.agent, args.copy)
     _print_skills(result)
+    install_ui.ready(skills=len(result.skills))
     return 0
 
 
 def _skills_reinstall(args: argparse.Namespace) -> int:
-    removed, result = skills.reinstall(args.agent, args.copy, args.force)
+    with install_ui.working("Reinstalling skills"):
+        removed, result = skills.reinstall(args.agent, args.copy, args.force)
     print("Removed skills:")
     if removed.skills:
         for name in removed.skills:
@@ -116,6 +123,7 @@ def _skills_reinstall(args: argparse.Namespace) -> int:
             print(f"  {path}")
     print()
     _print_skills(result)
+    install_ui.ready(skills=len(result.skills))
     return 0
 
 
@@ -173,11 +181,131 @@ def _doctor(args: argparse.Namespace) -> int:
 
 
 def _status(args: argparse.Namespace) -> int:
+    if not args.json and tui.interactive():
+        return tui.launch(Path.cwd())
     data = status.collect(Path.cwd())
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
         print(status.render_text(data))
+    return 0
+
+
+def _inspect_runtime(args: argparse.Namespace) -> int:
+    from .runtime.migration import inspect
+
+    from .runtime.rehearsal import rehearse
+
+    from .runtime import cutover
+    if args.operation in ("inspect", "rehearse"):
+        operation = rehearse if args.operation == "rehearse" else inspect
+        output = operation(args.source)
+    elif args.operation == "verify":
+        output = cutover.verify(args.root.absolute(), args.id)
+    elif not args.confirm:
+        raise SekError(1, "Archive changes require --confirm.")
+    elif args.operation == "stage":
+        output = cutover.stage(args.source, args.root.absolute(), args.id)
+    else:
+        output = cutover.switch(args.root.absolute(), args.id, rollback=args.operation == "rollback")
+    print(json.dumps(output))
+    return 0
+
+
+def _handoff(args: argparse.Namespace) -> int:
+    from .runtime import handoff, managed
+
+    home = Path.home()
+    action, target = args.action, args.target
+    if args.run is not None and action != "create":
+        raise SekError(1, "--run applies only to creation.")
+    if action == "list":
+        if target or args.confirm:
+            raise SekError(1, "List takes no target.")
+        output = [handoff.show(home, task) for task in handoff._ids(home)]
+    elif not target:
+        raise SekError(1, "Select a session or task ID.")
+    elif action == "show":
+        output = handoff.show(home, target)
+    elif not args.confirm:
+        raise SekError(1, "This operation requires --confirm for the selected target.")
+    elif action == "create":
+        output = {"task": handoff.create(home, target, Path.cwd(), run=args.run)}
+    elif handoff._read(home, target)["project"] != str(Path.cwd().resolve()):
+        raise SekError(1, "Select a handoff owned by this project.")
+    elif action == "reconcile":
+        output = handoff.reconcile(home, target)
+    elif action == "cancel":
+        handoff.cancel(home, target)
+        output = handoff.show(home, target)
+    elif action == "delete":
+        handoff.delete(home, target)
+        output = {"deleted": target}
+    elif action == "retry":
+        data = handoff.show(home, target)
+        if data["state"] not in ("failed", "cancelled"):
+            raise SekError(1, "Only failed or cancelled handoffs can be retried.")
+        output = {"task": handoff.create(home, data["session"], Path(data["project"]), target)}
+    else:
+        output = handoff.continue_task(home, target)
+    print(json.dumps(output))
+    return 0
+
+
+def _agents(args: argparse.Namespace) -> int:
+    from dataclasses import asdict
+    from threading import Event
+    from .runtime import managed
+    from .runtime.observation import scan
+
+    if args.action == "stop":
+        if not args.confirm or not args.run_id or not args.session or args.workspace or args.role or args.ticket:
+            raise SekError(1, "Use sek agents stop RUN_ID --session SESSION_ID --confirm.")
+        print(json.dumps(managed.request_exit(Path.home(), args.run_id, args.session)))
+        return 0
+    if args.session:
+        raise SekError(1, "--session applies only to stop.")
+    assignment = None
+    if args.workspace or args.ticket or args.role:
+        if args.action not in ("start", "resume") or not args.workspace or not args.role:
+            raise SekError(1, "Specify a workspace and role on start or resume.")
+        items = status.collect(Path.cwd())["workspaces"]
+        matches = [w for w in items if w["slug"] == args.workspace]
+        if len(matches) != 1:
+            raise SekError(1, "Select one existing workspace.")
+        if args.role in ("implementer", "verifier") and not args.ticket:
+            raise SekError(1, "Select a ticket for this role.")
+        if args.ticket and sum(t.get("id") == args.ticket for t in matches[0]["tickets"]) != 1:
+            raise SekError(1, "Select one existing ticket.")
+        assignment = {"workspace": args.workspace, "ticket": args.ticket, "role": args.role}
+    if args.action in ("start", "resume"):
+        if not args.confirm or (args.action == "resume") != bool(args.run_id):
+            raise SekError(1, "Use sek agents start --confirm in the intended project.")
+        if args.action == "resume":
+            from .runtime.handoff import source_for, holders
+            source = source_for(Path.home(), args.run_id, Path.cwd())
+            if holders(source):
+                raise SekError(1, "Session is already open.")
+        run = managed.start(Path.home(), Path.cwd(), assignment=assignment, resume=args.run_id)
+        print(json.dumps({"run": run, "state": "launched",
+                          "attach": f"tmux -L sek-{run} attach -t codex"}))
+        return 0
+    if args.confirm:
+        raise SekError(1, "Confirmation applies only to start.")
+    if args.action == "show" and args.run_id:
+        print(json.dumps(managed.status(Path.home(), args.run_id)))
+        return 0
+    if args.action != "list" or args.run_id is not None:
+        raise SekError(1, "Use sek agents show RUN_ID.")
+    snapshot = scan(Path.home(), Event())
+    if args.json:
+        print(json.dumps(asdict(snapshot)))
+    else:
+        if snapshot.partial:
+            print("Incomplete scan", file=sys.stderr)
+        for item in snapshot.rows:
+            state = "Stale" if item.stale else item.state
+            print(item.provider, ascii(item.id), state, ascii(item.project), ascii(item.model))
     return 0
 
 
@@ -200,12 +328,15 @@ def _setup(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    skill_result = skills.install(args.agent, args.copy)
+    with install_ui.working("Installing skills"):
+        skill_result = skills.install(args.agent, args.copy)
     _print_skills(skill_result, show_commit=False)
     print()
-    rule_result = importer.run(Path.cwd(), stacks, args.team_only)
+    with install_ui.working("Importing rules"):
+        rule_result = importer.run(Path.cwd(), stacks, args.team_only)
     _print_rules(rule_result, args.team_only, show_commit=False)
     print(f"Commit: {rule_result.commit}")
+    install_ui.ready(skills=len(skill_result.skills), rules=len(rule_result.rules))
     return 0
 
 
@@ -280,6 +411,42 @@ def build() -> Parser:
     )
     status_cmd.add_argument("--json", action="store_true", help="print JSON")
     status_cmd.set_defaults(handler=_status)
+
+    runtime = commands.add_parser("runtime", help="inspect offline runtime data")
+    migration = runtime.add_subparsers(required=True).add_parser("migrate")
+    operations = migration.add_subparsers(required=True, dest="operation")
+    for name in ("inspect", "rehearse"):
+        command = operations.add_parser(name)
+        command.add_argument("source", type=Path, help="private offline Mudi snapshot directory")
+        command.set_defaults(handler=_inspect_runtime)
+
+    for name in ("stage", "activate", "verify", "rollback"):
+        command = operations.add_parser(name, allow_abbrev=False)
+        if name == "stage":
+            command.add_argument("source", type=Path)
+        command.add_argument("root", type=Path, help="separate, private archive directory")
+        command.add_argument("id", help="migration version ID")
+        if name != "verify":
+            command.add_argument("--confirm", action="store_true")
+        command.set_defaults(handler=_inspect_runtime)
+
+    handoff = commands.add_parser("handoff", allow_abbrev=False, help="manage private Codex handoffs")
+    handoff.add_argument("action", choices=["list", "show", "create", "cancel", "retry", "reconcile", "continue", "delete"])
+    handoff.add_argument("target", nargs="?")
+    handoff.add_argument("--confirm", action="store_true")
+    handoff.add_argument("--run", help="inherit the verified run assignment")
+    handoff.set_defaults(handler=_handoff)
+
+    agents = commands.add_parser("agents", allow_abbrev=False, help="observe or start local Codex sessions")
+    agents.add_argument("action", choices=["list", "start", "resume", "show", "stop"], nargs="?", default="list")
+    agents.add_argument("run_id", nargs="?")
+    agents.add_argument("--confirm", action="store_true")
+    agents.add_argument("--json", action="store_true")
+    agents.add_argument("--session")
+    agents.add_argument("--workspace")
+    agents.add_argument("--ticket")
+    agents.add_argument("--role", choices=["writer", "checker", "implementer", "verifier"])
+    agents.set_defaults(handler=_agents)
 
     dashboard = commands.add_parser("dashboard", help="open the terminal planning tracker")
     dashboard.set_defaults(handler=_dashboard)

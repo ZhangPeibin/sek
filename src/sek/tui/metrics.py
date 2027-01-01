@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from ..status import ticket_phase, uses_implementation
+
+DETAIL_TABS = {
+    "overview": "概览", "tickets": "工单", "documents": "文档", "verification": "验证", "activity": "动态",
+}
 STAGE_DONE = {"approved", "verified"}
 ACTIVE_TICKET_PHASES = ("in-progress", "verifying")
 STALE_THRESHOLD = timedelta(minutes=10)
@@ -16,22 +24,6 @@ RUN_LANES = (
     ("blocked", "Blocked"),
     ("verified", "Verified"),
 )
-
-
-def uses_implementation(workspace: dict) -> bool:
-    return isinstance(workspace, dict) and isinstance(
-        workspace.get("implementation"), dict
-    )
-
-
-def ticket_phase(ticket: dict, workspace: dict | None = None) -> str:
-    if workspace is not None and uses_implementation(workspace):
-        phase = ticket.get("implementation") if isinstance(ticket, dict) else None
-        if isinstance(phase, str) and phase:
-            return phase
-    if isinstance(ticket, dict):
-        return str(ticket.get("status") or "pending")
-    return "pending"
 
 
 def _tickets(workspace: dict) -> list[dict]:
@@ -80,6 +72,99 @@ def display_percent(workspace: dict) -> int:
         verified, total = progress
         return round(verified * 100 / total) if total > 0 else 0
     return workspace_percent(workspace)
+
+
+def feature_choices(workspace: dict) -> dict[str, dict]:
+    features = workspace.get("features")
+    if not isinstance(features, list):
+        return {}
+    entries = [f for f in features if isinstance(f, dict)
+               and isinstance(f.get("id"), str) and f["id"].strip()]
+    counts = Counter(f["id"] for f in entries)
+    return {f["id"]: f for f in entries if counts[f["id"]] == 1}
+
+
+def scoped_workspace(workspace: dict, feature_id: str | None) -> dict:
+    """Keep the shared workflow, limiting ticket records to unambiguous owners."""
+    if feature_id is None:
+        return workspace
+    choices = feature_choices(workspace)
+    feature = choices.get(feature_id)
+    if not feature:
+        return workspace
+    tickets = _tickets(workspace)
+    counts = Counter(t["id"] for t in tickets)
+    claims: dict[str, set[str]] = {}
+    for key, entry in choices.items():
+        if isinstance(entry.get("tickets"), list):
+            for ticket_id in entry["tickets"]:
+                if isinstance(ticket_id, str):
+                    claims.setdefault(ticket_id, set()).add(key)
+    owned = [t for t in tickets if counts[t["id"]] == 1
+             and t.get("feature") == feature_id
+             and claims.get(t["id"], {feature_id}) == {feature_id}]
+    ids = {t["id"] for t in owned}
+    conflict = any(t.get("feature") == feature_id and t["id"] not in ids for t in tickets)
+    conflict |= any(feature_id in owners and key not in ids for key, owners in claims.items())
+    execution = {}
+    for key in ("events", "undated_events", "failed", "blocked"):
+        field = "ticket" if key in ("events", "undated_events") else "id"
+        execution[key] = []
+        for entry in execution_tickets(workspace, key):
+            ticket = entry.get(field)
+            if isinstance(ticket, str) and ticket in ids:
+                if entry.get("feature", feature_id) == feature_id:
+                    execution[key].append(entry)
+                else:
+                    conflict = True
+            elif entry.get("feature") == feature_id:
+                if field == "ticket" and field not in entry:
+                    execution[key].append(entry)
+                else:
+                    conflict = True
+    next_id = (execution_summary(workspace) or {}).get("next")
+    if isinstance(next_id, str) and next_id in ids:
+        execution["next"] = next_id
+    return dict(workspace, tickets=owned, execution=execution, selected_feature=feature,
+                ownership_conflict=conflict or workspace.get("ownership_conflict"))
+
+
+SHARED_DOCUMENTS = ("requirement-brief.md", "code-plan.md", "reports/consistency-report.md")
+
+
+def workspace_documents(workspace: dict) -> list[str]:
+    feature = workspace.get("selected_feature")
+    ticket_ids = {ticket["id"] for ticket in _tickets(workspace)}
+    owners = workspace.get("document_owners")
+    paths = []
+    for stage in _stages(workspace):
+        if not isinstance(stage.get("artifacts"), list):
+            continue
+        for path in stage["artifacts"]:
+            if not isinstance(path, str) or not path.strip():
+                continue
+            if feature and path not in SHARED_DOCUMENTS:
+                # Older readers expose only the artifact name. Never let a declared
+                # owner override a contradictory ticket or filename.
+                spec = re.fullmatch(r"specs/(F-?\d+)(?:-[^/]*)?\.md", path)
+                ticket = re.fullmatch(r"tickets/(T-?\d+)(?:-[^/]*)?\.md", path)
+                if ticket and ticket[1] not in ticket_ids:
+                    continue
+                if spec and spec[1] != feature["id"]:
+                    continue
+                if isinstance(owners, dict):
+                    if owners.get(path) != feature["id"]:
+                        continue
+                elif not spec and not ticket:
+                    continue
+            paths.append(path)
+    return paths
+
+
+def activity_events(workspace: dict) -> list[tuple[datetime | None, dict]]:
+    events = execution_tickets(workspace, "events") + execution_tickets(workspace, "undated_events")
+    rows = [(parse_time(event.get("timestamp")), event) for event in events]
+    return sorted(rows, key=lambda row: (row[0] is not None, row[0]), reverse=True)
 
 
 def workspace_tickets(workspace: dict) -> list[dict]:
@@ -261,7 +346,87 @@ def parse_time(value: object) -> datetime | None:
         return None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
+    try:
+        return moment.astimezone(timezone.utc)
+    except OverflowError:
+        return None
+
+
+@dataclass(frozen=True)
+class TicketTiming:
+    implementation: int
+    verification: int
+    finished: datetime
+
+    @property
+    def total(self) -> int:
+        return self.implementation + self.verification
+
+
+def _ticket_timing(events: list[dict]) -> TicketTiming | None:
+    """Only count complete attempts, never the wait between retries."""
+    if not events or len(events) % 3:
+        return None
+    implementation = verification = 0
+    previous = None
+    for offset in range(0, len(events), 3):
+        start, check, end = events[offset:offset + 3]
+        outcome = "verification_pass" if offset + 3 == len(events) else "verification_retry"
+        if (start.get("type"), check.get("type"), end.get("type")) != (
+            "ticket_start", "verification_start", outcome
+        ):
+            return None
+        began, verified, finished = (
+            parse_time(row.get("timestamp")) for row in (start, check, end)
+        )
+        if not began or not verified or not finished or not began <= verified <= finished:
+            return None
+        if previous and began < previous:
+            return None
+        implementation += int((verified - began).total_seconds())
+        verification += int((finished - verified).total_seconds())
+        previous = finished
+    return TicketTiming(implementation, verification, finished)
+
+
+def ticket_timings(workspace: dict) -> dict[str, TicketTiming]:
+    """Group by ticket within one workspace, preserving recorded event order."""
+    history: dict[str, list[dict]] = {}
+    for event in execution_tickets(workspace, "events"):
+        key = event.get("ticket")
+        if not isinstance(key, str):
+            continue
+        kind = event.get("type")
+        if kind in ("ticket_pending_reset", "ticket_block", "verification_failure"):
+            history.pop(key, None)
+        elif kind in ("ticket_start", "verification_start", "verification_retry", "verification_pass"):
+            history.setdefault(key, []).append(event)
+    result = {}
+    for ticket in _tickets(workspace):
+        key = ticket["id"]
+        if ticket_phase(ticket, workspace) != "verified":
+            continue
+        events = history.get(key, [])
+        timing = _ticket_timing(events)
+        retries = ticket.get("implementation_attempts")
+        if timing and (retries is None or retries == len(events) // 3 - 1):
+            result[key] = timing
+    return result
+
+
+def monitor_tickets(
+    workspace: dict, by_time: bool, timings: dict[str, TicketTiming] | None = None
+) -> list[dict]:
+    tickets = sorted(_tickets(workspace), key=lambda t: t["id"])
+    if by_time:
+        recorded = ticket_timings(workspace) if timings is None else timings
+
+        def duration(ticket: dict) -> int:
+            timing = recorded.get(ticket["id"])
+            return timing.total if timing else -1
+
+        tickets.sort(key=duration, reverse=True)
+    return tickets
 
 
 def workspace_active(workspace: dict) -> bool:
@@ -569,10 +734,10 @@ def _planning_lane(phase: str, attempts: int) -> tuple[str, str]:
         return "verifying", "verifying"
     if phase == "failed":
         return "failed", "failed"
-    if phase == "blocked":
-        return "blocked", "blocked"
+    if phase in ("blocked", "unknown"):
+        return "blocked", phase
     if phase in ("verified", "done"):
-        return "verified", "verified"
+        return "verified", phase
     if attempts > 0:
         return "failed", "retry"
     return "ready", "pending"
@@ -678,7 +843,7 @@ def run_lanes(workspace: dict) -> list[tuple[str, str, list[dict]]]:
         card = cards[ticket_id]
         grouped[card["lane"]].append(card)
     return [
-        (lane, label, sorted(grouped[lane], key=lambda item: item["id"]))
+        (lane, "Done" if lane == "verified" and not implementation else label, grouped[lane])
         for lane, label in RUN_LANES
     ]
 
@@ -826,3 +991,51 @@ def features_with_progress(workspace: dict) -> list[dict]:
             entry["blocked"] = flow["blocked"]
         result.append(entry)
     return result
+
+
+def specialist_results(workspace: dict) -> Counter[str]:
+    """Count each configured review once, using only its latest decision."""
+    implementation = workspace.get("implementation") or {}
+    results: Counter[str] = Counter()
+    for review in implementation.get("reviewers", []):
+        attempts = review["attempts"]
+        results[attempts[-1]["status"] if attempts else "unknown"] += 1
+    return results
+
+
+def delivery_label(workspace: dict, now: object = None) -> str:
+    implementation = workspace.get("implementation") or {}
+    if implementation.get("integration") == "failed":
+        return "集成失败"
+    if implementation.get("confirmation") == "unknown":
+        return "未记录"
+    group = workspace_group(workspace, now)
+    if group == "Done" and not implementation:
+        return "规划完成"
+    if group == "Done" and implementation:
+        if implementation.get("confirmation", "confirmed") != "confirmed":
+            return "待确认"
+    return {
+        "Done": "已完成",
+        "In progress": "进行中",
+        "Awaiting approval": "待确认",
+        "Invalid": "记录无效",
+        "Needs attention": "需关注",
+    }[group]
+
+
+def dashboard_blocker(workspaces: list[dict]) -> dict | None:
+    """Prefer a recorded failure over a pending approval or an idle workspace."""
+    for item in workspaces:
+        implementation = item.get("implementation") or {}
+        attention = item.get("attention") or {}
+        if (
+            implementation.get("integration") == "failed"
+            or implementation.get("status") in ("failed", "blocked", "unknown")
+            or has_failed_or_blocked_work(item)
+            or item.get("status") in ("invalid", "invalid-done")
+            or (attention and attention.get("kind") != "approval")
+        ):
+            return item
+    return next((item for item in workspaces if item.get("attention")
+                 or awaiting_confirmation(item)), None)

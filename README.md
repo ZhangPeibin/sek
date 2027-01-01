@@ -121,6 +121,11 @@ and tickets.
 | `sek` | Open the terminal planning tracker in an interactive terminal; otherwise print planning status text. |
 | `sek dashboard` | Alias that opens the terminal planning tracker in an interactive terminal. |
 | `sek doctor` | Check the local installation and project. Use `--json` in CI. |
+| `sek agents start --confirm` | Start one interactive Codex CLI in the current directory in a new private tmux server. |
+| `sek agents show RUN_ID` | Recheck a managed launch and print its current linkage evidence as JSON. |
+| `sek agents list [--json]` | Observe Codex CLI sessions across local projects on macOS. |
+| `sek runtime migrate rehearse <directory>` | Rehearse offline relocation into temporary storage. The copy is discarded after verification. |
+| `sek runtime migrate inspect <directory>` | Check a private offline Mudi v1 snapshot and report counts only. |
 | `sek status` | Show planning workspace status for the current project; `--json` prints the schema 1 document. |
 | `sek update` | Refresh `~/.sek/cache` from the configured repository. |
 | `sek setup` | Install skills, then import rules into the current project. |
@@ -133,6 +138,28 @@ and tickets.
 | `sek publish github` | Mirror specs and tickets as GitHub issues. |
 | `sek version` | Print the CLI version. |
 
+Starting a session requires tmux and Codex CLI. Each confirmed invocation
+starts a separate run. Use the returned attach command to enter it, then
+detach with Ctrl-B followed by D. Exit Codex inside the session to finish.
+Keep the run ID. If startup is uncertain, inspect it before retrying.
+A launched pane can remain unlinked until Codex holds a unique rollout
+with matching session metadata. Review indicates that the live identity
+could not be confirmed. Neither state authorizes a stop or a retry.
+
+Press **5** or enter **:agents** in the dashboard for local sessions.
+Use **j/k** to select, **Enter** for details, **b** to follow a verified link and **r** to refresh. While open, Agents scans every
+30 seconds. It reads only ~/.codex/sessions. The private
+metadata cache at ~/Library/Application Support/sek/runtime/index.db can
+be rebuilt from the source logs. During a dashboard session, an in-memory checkpoint lets the scanner
+validate the previous bytes and parse just the appended records. A changed
+prefix, partial last line or missing checkpoint triggers a full parse.
+Unknown indicates missing or conflicting process evidence. Stale rows come
+from a previous scan. Role labels alone do not link a workflow to a session.
+
+The inspection command requires an offline copy with directory mode 0700
+and state.db mode 0600. It checks handoff structure and ownership without displaying content. It does not import records,
+authorize control or certify a cutover. Keep the original data and Mudi installation.
+
 The core CLI and terminal tracker use only the Python standard library; there
 is no GUI toolkit dependency. `sek status` delegates stage and gate judgments
 to `skills/plan-it/scripts/workspace_status.py` so the checks have one
@@ -140,6 +167,24 @@ implementation; set `SEK_PLAN_IT_SCRIPTS` to override the script
 directory. The terminal tracker shows each feature's completion flow across
 spec readiness, ticket planning, implementation phase, commit, attempts, and
 confirmation state.
+
+In `sek status --json`, workspace `status` describes planning and ticket
+`status` describes plan checkboxes. With implementation records, read each
+ticket's `implementation` for its phase and the workspace's
+`implementation.verified` and `implementation.total` for progress. The text
+and dashboard summaries also show the following schema 1 fields.
+
+- `implementation.integration` is `pending`, `failed`, `passed` or `unknown`.
+  A failed workspace with every planned ticket verified raises integration
+  attention, even when `execution.failed` is empty.
+- `implementation.confirmation` is `unconfirmed`, `awaiting`, `confirmed` or
+  `unknown`. A current `awaiting_confirmation` flag records a passing check.
+  Completion requires a final `report_confirmed` event to display as confirmed.
+  Older resumes could write `completed` without that evidence, so both outcomes
+  remain `unknown` in that case.
+
+These fields are absent with older status scripts or unreadable state. Check
+`implementation.problems` for read errors.
 
 ### Diagnose an installation
 
@@ -165,6 +210,12 @@ The install script installs `uv` when missing, removes an older package named
 ```sh
 curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
 ```
+
+In a UTF-8 terminal at least 50 columns wide, the installer shows the SEK
+cat alongside uv's own progress. During `sek update` and local installation,
+a moving star shows activity. The success banner reports the actual skill
+and rule counts. Use `NO_COLOR=1` for plain text. CI, redirected output, and
+dumb terminals automatically skip the artwork.
 
 If you do not want to pipe into `sh`, download the script first:
 
@@ -227,7 +278,11 @@ sek update
 
 `sek update` fetches `rules_repo` at the pinned tag or `rules_ref` and records the commit in
 `~/.sek/metadata.json`. The rules land in `~/.sek/cache`. It creates
-`~/.sek/config.toml` on first use.
+`~/.sek/config.toml` on first use. Use Git's credential manager for private
+repositories. For remote URLs, SEK omits user information, query strings
+and fragments from its output, new cache metadata and project manifest.
+Existing caches and manifests are refreshed on the next successful update
+and rule installation. SEK leaves your configured repository URL unchanged.
 
 ### Import rules
 
@@ -528,3 +583,108 @@ request:
   project.
 - Rules are instructions for agents. Human-facing explanation belongs in
   `docs/`, not in `rules/`.
+
+### Dashboard controls
+
+Run `sek` in a terminal at least 80 columns wide and 24 rows high for the
+panel view. Smaller terminals use the compact layout. The dashboard separates
+delivered workspaces, verified tickets and passed integration checks. A finished
+plan alone contributes no delivered workspace. The specialist review count uses
+the latest result for each configured reviewer and scope. Missing reviews are
+shown as unrecorded. These results come from SEK records, independent of GitHub
+pull request reviews.
+
+The chart orders verified tickets by completion time across the project, with
+implementation above verification. Both include retries and exclude time
+waiting between attempts. A dash indicates an incomplete timing record.
+Wide terminals also show ticket duration bars scaled to the longest recorded
+duration in the selected workspace.
+
+- Press **e** to open the selected ticket’s latest verification attempt.
+  The dashboard shows the verifier’s recorded checks separately from planned
+  acceptance criteria. A retry includes a separate summary of the previous
+  failure. Criteria cited in the note appear first. Older status
+  scripts may supply only the ticket scope. Use **↑/↓** for earlier attempts
+  and **Enter** to page through long evidence.
+- Press **c** to inspect reviews for the selected workspace or feature.
+  During planning, this opens the current stage's reviewer. During implementation,
+  it selects a current failure or conflict, then an active check, then integration
+  in order of priority. **↑/↓** browse attempts, **Enter** pages long checks,
+  and **c** or **Esc** returns to the overview.
+- Use **↑** and **↓** or **j** and **k** to choose a workspace. **Tab**
+  switches between workspaces and tickets.
+- In the panel view, **s** switches between duration and ID order while
+  keeping the selected ticket. **Enter** moves into tickets, then toggles
+  the workspace document list.
+- Use **/** to filter workspaces and **Home** to locate a project blocker.
+  Filtering leaves project totals and recent activity unchanged.
+- Use **PgDn** for the full workflow, **PgUp** to page back and **Esc**
+  to return to the overview. **?** opens help and **q** quits.
+
+Use the command palette to request an operation. The confirmation shows the
+project and the exact target. Press uppercase **Y** to authorize or **Esc**
+to cancel. Enter alone does not authorize an operation.
+
+- `:start` starts Codex in the dashboard project.
+- On Agents, select a session and use `:resume`, `:handoff` or `:stop RUN_ID`.
+- Use a task ID from Timeline with `:cancel ID`, `:retry ID`, `:reconcile ID`,
+  `:continue ID` or `:delete ID`. Deletion is irreversible.
+
+### Codex continuity
+
+Use these commands from the project directory. Each confirmed start, resume
+or continuation launches an interactive Codex CLI in its own tmux server.
+Use the returned attach command to enter it. No prompt is sent on start.
+
+```sh
+sek agents start --workspace my-feature --ticket T01 --role implementer --confirm
+sek agents show RUN_ID
+sek agents stop RUN_ID --session SESSION_ID --confirm
+sek agents resume SESSION_ID --confirm
+sek handoff create SESSION_ID --confirm
+sek handoff list
+sek handoff show TASK_ID
+sek handoff cancel TASK_ID --confirm
+sek handoff reconcile TASK_ID --confirm
+sek handoff retry TASK_ID --confirm
+sek handoff continue TASK_ID --confirm
+sek handoff delete TASK_ID --confirm
+```
+
+Stop sends a single exit request only for a verified idle Codex process. Check the outcome separately.
+Writer and checker assignments require a workspace. Implementer and verifier
+assignments also need a ticket. Open Workflow with g or Agents with 5.
+Only confirmed live bindings appear. Planning records remain untouched.
+
+Add `--run RUN_ID` to handoff creation while a managed source is linked
+to carry its assignment into the successor. Verify the new session separately.
+Timeline (4) shows handoffs for the current project, newest first.
+
+Creating a handoff authorizes one detached Codex invocation. This may incur
+provider charges and expose source context to your configured model. The
+worker waits up to two hours for the source to close. Exit the original
+Codex normally. The worker uses a read-only sandbox and ephemeral execution,
+with a 30-minute generation limit. It validates the response before publishing
+a private handoff.md. Cancellation only affects this worker's generation.
+Retry creates a new task for failed or cancelled work. Interrupted work
+requires investigation. Continuation is single-use. Review uncertain launches
+manually. Delete permanently removes a resolved task and its unclaimed result.
+
+### Offline archive rehearsal
+
+Use separate private directories (0700) for a quiescent source snapshot and
+archive root. The archive is read-only history, independent of active sessions.
+Do not run on live stores. Unresolved runs, unknown argument layouts or
+unverifiable artifact paths require manual review. Keep the original installation.
+
+```sh
+sek runtime migrate inspect SOURCE
+sek runtime migrate rehearse SOURCE
+sek runtime migrate stage SOURCE ARCHIVE v1 --confirm
+sek runtime migrate verify ARCHIVE v1
+sek runtime migrate activate ARCHIVE v1 --confirm
+sek runtime migrate rollback ARCHIVE v1 --confirm
+```
+
+Activation changes only the archive pointer. Rollback requires the currently
+active ID. Neither operation restarts tasks or imports process authority.

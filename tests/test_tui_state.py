@@ -423,7 +423,7 @@ def test_session_initial_error_stays_empty_and_refresh_recovers(tmp_path: Path, 
     with caplog.at_level(logging.ERROR, logger="sek.tui.state"):
         session = Session(tmp_path / "project", loader)
 
-    assert session.error == "missing script"
+    assert session.error == "status unavailable"
     assert session.data["workspaces"] == []
     assert session.selected_slug is None
     assert caplog.records
@@ -882,3 +882,9 @@ def test_session_refresh_failure_retains_data_and_recovers_on_a_later_tick(
     assert session.filter == "alpha"
     assert session.selected_slug == "alpha"
     assert session.scroll == 4
+
+
+def test_loader_details_are_discarded(tmp_path: Path, caplog) -> None:
+    session = Session(tmp_path, Loader(error=RuntimeError("token=example-private")))
+    assert session.error and "example-private" not in session.error
+    assert "example-private" not in caplog.text

@@ -119,6 +119,22 @@ def _theme(
     return Theme(name, label, palette, background, foreground, selection or divider)
 
 
+# The monitor uses extra shades for its two plots on SEK Dark. Other
+# themes map them to their own existing semantic colors.
+MONITOR_SHADES = {
+    "dev_low": ("grad3", "#28a490"),
+    "dev_high": ("green", "#abed8a"),
+    "check_low": ("blue", "#448bcb"),
+    "check": ("blue", "#75bcff"),
+    "check_high": ("area_flow", "#d9a2ff"),
+}
+MONITOR_SELECTION = {
+    "monitor_focus": "#111720",
+    "focus_dev": "#005f5f",
+    "focus_check": "#005faf",
+}
+
+
 THEMES: dict[str, Theme] = {
     "tokyo_night_day": _theme(
         "tokyo_night_day",

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Iterable
 
 REPORT_PATH = Path("reports") / "implementation-report.md"
@@ -25,6 +26,8 @@ def render_report(
     verification: dict[str, Iterable[object]] | None = None,
     blockers: Iterable[object] | None = None,
     limitations: Iterable[object] | None = None,
+    integration_actor: str | None = None,
+    next_step: str | None = None,
 ) -> str:
     lines = [
         "# Implementation Report",
@@ -35,13 +38,19 @@ def render_report(
         "",
         f"- Overall status: `{state.get('status', 'pending')}`",
     ]
-    if state.get("awaiting_confirmation"):
+    if state.get("status") == "failed":
+        lines.append("- Confirmation: unavailable")
+    elif state.get("awaiting_confirmation"):
         lines.append("- Confirmation: required before workflow completion")
     else:
         lines.append(
             "- Confirmation: "
             + ("confirmed" if state.get("status") == "completed" else "pending")
         )
+    if integration_actor:
+        lines.append(f"- Integration verifier: {integration_actor}")
+    if next_step:
+        lines.append(f"- Next step: {next_step}")
     lines.extend(["", "## Tickets", "", "| Ticket | Phase | Commit |", "|---|---|---|"])
     tickets = state.get("tickets") if isinstance(state.get("tickets"), dict) else {}
     for ticket_id in sorted(tickets):
@@ -73,15 +82,31 @@ def render_report(
             "",
             "## Confirmation",
             "",
-            "Confirm this report before the implementation workflow is considered complete.",
+            "Confirm this report before the implementation workflow is considered complete."
+            if state.get("awaiting_confirmation")
+            else "Confirmation is unavailable.",
             "",
         ]
     )
     return "\n".join(lines)
 
 
+def report_is_linked(path: Path) -> bool:
+    return path.parent.is_symlink() or path.is_symlink()
+
+
 def write_report(workspace: Path, text: str) -> Path:
     path = Path(workspace) / REPORT_PATH
+    if report_is_linked(path):
+        raise OSError("refusing to write implementation report through a symlink")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    # Replace the directory entry so a hard link cannot overwrite another file.
+    output = NamedTemporaryFile(dir=path.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            output.write(text.encode("utf-8"))
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path

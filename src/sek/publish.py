@@ -23,6 +23,11 @@ ID_RE = {
     "spec": re.compile(r"\b(F\d{3})\b"),
     "ticket": re.compile(r"\b(T\d{3})\b"),
 }
+# Keep this grammar aligned with plan-it/scripts/planning_common.py. The CLI
+# can publish a workspace without the skill being installed.
+AC_SECTION = re.compile(r"^##[ \t]+Acceptance Criteria[ \t]*$(.*?)(?=^##\s+|\Z)", re.M | re.S)
+AC_DEFINITION = re.compile(r"[-*]\s+(\*\*|`|)(AC-\d+)\1\s*[:：]\s*(\S.*)")
+AC_CHECKBOX = re.compile(r"[-*]\s+\[[ xX]\]\s+(AC-\d+)")
 
 
 @dataclass
@@ -138,6 +143,56 @@ def _artifact(kind: str, path: Path, slug: str) -> Artifact:
     )
 
 
+def _expand_criteria(ticket: Artifact, specs: dict[str, Artifact]) -> str:
+    text = ticket.content
+    sections = list(AC_SECTION.finditer(text))
+    if not sections or re.search(r"^##\s+Requirements\s*$", text, re.M):
+        return text
+
+    references = "\n".join(section[1] for section in sections)
+    ids = ", ".join(re.findall(r"\bAC-\d+\b", references)) or "missing AC ID"
+    context = f"{ticket.path.name} ({ids})"
+    if len(sections) > 1:
+        raise SekError(3, f"{context}: duplicate Acceptance Criteria sections")
+    section = sections[0]
+    header = text.split("\n## ", 1)[0]
+    targets = re.findall(r"^\*\*Spec:\*\*[ \t]*(.+)$", header, re.M)
+    path = targets[0].strip().strip("`").replace("\\", "/") if len(targets) == 1 else ""
+    spec = specs.get(path)
+    if not spec:
+        raise SekError(3, f"{context}: missing, unknown or ambiguous Spec")
+    parents = re.findall(r"^\*\*Parent Feature:\*\*[ \t]*(\S+)", header, re.M)
+    features = re.findall(r"^\*\*Feature:\*\*[ \t]*(\S+)", spec.content.split("\n## ", 1)[0], re.M)
+    if parents != [spec.artifact_id] or (features and features != parents):
+        raise SekError(3, f"{context}: missing or inconsistent Parent Feature for {path}")
+
+    definitions: dict[str, list[str]] = {}
+    criteria = AC_SECTION.findall(spec.content)
+    if len(criteria) > 1:
+        raise SekError(3, f"{context}: duplicate Acceptance Criteria sections in {path}")
+    if criteria:
+        for line in criteria[0].splitlines():
+            if match := AC_DEFINITION.fullmatch(line.strip()):
+                definitions.setdefault(match[2], []).append(match[3])
+
+    seen: set[str] = set()
+    lines = references.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        checkbox = AC_CHECKBOX.fullmatch(line.strip())
+        if not checkbox:
+            raise SekError(3, f"{context}: expected a single AC checkbox per line")
+        ac = checkbox[1]
+        if ac in seen or len(definitions.get(ac, [])) != 1:
+            raise SekError(3, f"{context}: unknown or duplicate {ac} for {path}")
+        seen.add(ac)
+        lines[index] = line.replace(ac, f"{ac}: {definitions[ac][0]}")
+    if not seen:
+        raise SekError(3, f"{context}: empty Acceptance Criteria")
+    return text[:section.start(1)] + "".join(lines) + text[section.end(1):]
+
+
 def _artifacts(workspace: Path) -> list[Artifact]:
     items: list[Artifact] = []
     for kind, folder, pattern in (("spec", "specs", "F*.md"), ("ticket", "tickets", "T*.md")):
@@ -146,6 +201,13 @@ def _artifacts(workspace: Path) -> list[Artifact]:
             continue
         for path in sorted(directory.glob(pattern)):
             items.append(_artifact(kind, path, workspace.name))
+    specs = {
+        item.path.relative_to(workspace).as_posix(): item
+        for item in items if item.kind == "spec"
+    }
+    for item in items:
+        if item.kind == "ticket":
+            item.content = _expand_criteria(item, specs)
     return items
 
 

@@ -297,7 +297,7 @@ def test_metrics_ticket_counts_acceptance_and_run_lanes() -> None:
         ("ready", "Ready", ["T005"]),
         ("failed", "Failed / Retry", []),
         ("blocked", "Blocked", ["T002"]),
-        ("verified", "Verified", ["T001", "T003"]),
+        ("verified", "Done", ["T001", "T003"]),
     ]
 
 
@@ -519,7 +519,7 @@ def test_run_cards_show_timing_attempts_commit_and_legacy_omits_timing() -> None
         "Ready",
         "Failed / Retry",
         "Blocked",
-        "Verified",
+        "Done",
         "T001",
         "T002",
         "T003",
@@ -779,12 +779,12 @@ def test_run_empty_narrow_and_missing_workspace() -> None:
     verified_lines = render.run_lines(payload(all_verified), "verified", width=80)
     segments = lane_text_segments(
         verified_lines,
-        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"],
+        ["In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Done"],
     )
     for label in ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked"):
         assert "(none)" in segments[label]
-    assert "T001" in segments["Verified"]
-    assert "T002" in segments["Verified"]
+    assert "T001" in segments["Done"]
+    assert "T002" in segments["Done"]
 
 
 def test_run_and_plan_narrow_tiny_and_empty_states_never_overflow() -> None:
@@ -1192,7 +1192,7 @@ def test_area_tabs_and_footer_highlight_active_area() -> None:
     assert "Enter plan" in render.plain_text([render.footer_line("run")])
     assert "Enter plan" in render.plain_text([render.footer_line("timeline")])
     assert "g back" in render.plain_text([render.footer_line("flow")])
-    assert "1-4 view" in render.plain_text([render.footer_line("portfolio")])
+    assert "1-5 view" in render.plain_text([render.footer_line("portfolio")])
 
 
 def test_header_sidebar_and_active_view_layout() -> None:
@@ -1279,7 +1279,7 @@ def test_active_view_shows_only_selected_area() -> None:
     data = payload(workspace())
     area_markers = {
         "portfolio": ("Portfolio · 1 workspaces",),
-        "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Verified"),
+        "run": ("In Progress", "Verifying", "Ready", "Failed / Retry", "Blocked", "Done"),
         "plan": ("Stages", "Alpha feature"),
         "timeline": ("No execution events recorded.",),
         "flow": ("Level 0",),
@@ -1324,7 +1324,7 @@ def test_views_render_without_duplicate_workspace_headers() -> None:
         if area == "portfolio":
             assert "Portfolio" in body and "Alpha requirement" in body
         if area == "run":
-            assert "In Progress" in body and "Ready" in body and "Verified" in body
+            assert "In Progress" in body and "Ready" in body and "Done" in body
         if area == "plan":
             assert "Stages" in body and "Features" in body
         if area == "timeline":
@@ -1552,7 +1552,7 @@ def test_area_switch_resets_scroll_and_named_commands(tmp_path: Path) -> None:
     top_text = text(top)
     assert "↑↓ workspace" in top_text
     assert "Tab focus" in top_text
-    assert "Requirement" in top_text
+    assert "需求" in top_text and "验证" in top_text
 
     assert session.run_command("workspaces") is True
     assert session.active_area == "plan"
@@ -1589,13 +1589,13 @@ def test_state_supports_areas_and_area_keys() -> None:
     assert state.action_for_key("2") == "area-run"
     assert state.action_for_key("3") == "area-plan"
     assert state.action_for_key("4") == "area-timeline"
-    assert state.action_for_key("5") is None
+    assert state.action_for_key("5") == "area-agents"
     assert state.action_for_key("tab") == "next-area"
     assert state.action_for_key("shift-tab") == "prev-area"
-    assert state.AREAS == ("portfolio", "run", "plan", "timeline")
+    assert state.AREAS == ("portfolio", "run", "plan", "timeline", "agents")
     assert app._map_key(ord("2")) == "area-run"
     assert app._map_key(ord("4")) == "area-timeline"
-    assert app._map_key(ord("5")) is None
+    assert app._map_key(ord("5")) == "area-agents"
     assert app._map_key(9) == "next-area"
     assert app._map_key(353) == "prev-area"
     assert app._map_key(ord("g")) == "toggle-flow"
@@ -1624,6 +1624,8 @@ def test_session_cycles_areas_and_resets_scroll(tmp_path: Path) -> None:
     assert session.active_area == "plan"
     session.cycle_area(1)
     assert session.active_area == "timeline"
+    session.cycle_area(1)
+    assert session.active_area == "agents"
     session.cycle_area(1)
     assert session.active_area == "portfolio"
 

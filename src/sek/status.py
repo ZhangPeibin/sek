@@ -95,7 +95,7 @@ def _validate_event(event: object) -> None:
         raise SekError(
             3, "invalid workspace status output: malformed execution event"
         )
-    for key in ("ticket", "commit", "note"):
+    for key in ("ticket", "commit", "note", "feature"):
         if event.get(key) is not None and not isinstance(event.get(key), str):
             raise SekError(
                 3, f"invalid workspace status output: execution event {key} must be a string"
@@ -165,7 +165,9 @@ def _validate_execution(item: dict) -> None:
         raise SekError(
             3, "invalid workspace status output: execution.ready must be a list of ticket ids"
         )
-    for key in ("recent_events", "events"):
+    for key in ("recent_events", "events", "undated_events"):
+        if key == "undated_events" and key not in execution:
+            continue
         events = execution.get(key)
         if not isinstance(events, list):
             raise SekError(
@@ -173,6 +175,16 @@ def _validate_execution(item: dict) -> None:
             )
         for event in events:
             _validate_event(event)
+
+
+def _validate_attempts(attempts: object) -> None:
+    if not isinstance(attempts, list) or any(
+        not isinstance(entry, dict)
+        or entry.get("status") not in ("passed", "failed", "not-entered")
+        or any(not isinstance(value, str) for value in entry.values())
+        for entry in attempts
+    ):
+        raise SekError(3, "invalid workspace status output: malformed verification attempts")
 
 
 def _validate_implementation(item: dict) -> None:
@@ -195,6 +207,27 @@ def _validate_implementation(item: dict) -> None:
             3,
             "invalid workspace status output: implementation counts must be integers",
         )
+    if "integration" in implementation or "confirmation" in implementation:
+        if implementation.get("integration") not in ("pending", "failed", "passed", "unknown"):
+            raise SekError(3, "invalid workspace status output: implementation.integration")
+        if implementation.get("confirmation") not in ("unconfirmed", "awaiting", "confirmed", "unknown", "not-entered"):
+            raise SekError(3, "invalid workspace status output: implementation.confirmation")
+    if implementation.get("report") not in (None, "generated", "unavailable", "conflict"):
+        raise SekError(3, "invalid workspace status output: implementation.report")
+    for key in ("integration_actor", "integration_checks", "integration_next", "integration_reason"):
+        if key in implementation and not isinstance(implementation[key], str):
+            raise SekError(3, f"invalid workspace status output: implementation.{key}")
+    reviewers = implementation.get("reviewers", [])
+    if not isinstance(reviewers, list):
+        raise SekError(3, "invalid workspace status output: expected reviewer list")
+    for reviewer in reviewers:
+        if (not isinstance(reviewer, dict)
+                or not isinstance(reviewer.get("name"), str)
+                or not isinstance(reviewer.get("duty"), str)
+                or "ticket" not in reviewer
+                or (reviewer["ticket"] is not None and not isinstance(reviewer["ticket"], str))):
+            raise SekError(3, "invalid workspace status output: malformed reviewer")
+        _validate_attempts(reviewer.get("attempts"))
     problems = implementation.get("problems", [])
     if not isinstance(problems, list) or any(
         not isinstance(problem, str) for problem in problems
@@ -208,6 +241,9 @@ def _validate_implementation(item: dict) -> None:
 
 def _validate_hierarchy(item: dict) -> None:
     _validate_implementation(item)
+    owners = item.get("document_owners", {})
+    if not isinstance(owners, dict) or not all(isinstance(value, str) for value in owners.values()):
+        raise SekError(3, "invalid workspace status output: malformed document owners")
     features = item.get("features")
     entries = item.get("tickets")
     if not isinstance(features, list) or not isinstance(entries, list):
@@ -220,6 +256,7 @@ def _validate_hierarchy(item: dict) -> None:
             not isinstance(feature, dict)
             or not isinstance(feature.get("id"), str)
             or not isinstance(feature.get("title"), str)
+            or ("goal" in feature and not isinstance(feature["goal"], str))
             or not isinstance(feature.get("spec_ready"), bool)
             or not isinstance(feature.get("tickets"), list)
             or any(not isinstance(ticket, str) for ticket in feature["tickets"])
@@ -234,6 +271,9 @@ def _validate_hierarchy(item: dict) -> None:
             or not isinstance(ticket.get("id"), str)
             or not isinstance(ticket.get("title"), str)
             or not isinstance(ticket.get("feature"), str)
+            or not isinstance(ticket.get("verification_conflict", False), bool)
+            or not isinstance(ticket.get("acceptance_criteria", []), list)
+            or any(not isinstance(line, str) for line in ticket.get("acceptance_criteria", []))
             or not isinstance(ticket.get("status"), str)
             or not isinstance(ticket.get("blocked_by"), list)
             or any(not isinstance(item, str) for item in ticket["blocked_by"])
@@ -255,12 +295,13 @@ def _validate_hierarchy(item: dict) -> None:
             )
             or any(
                 ticket.get(key) is not None and not isinstance(ticket.get(key), str)
-                for key in ("implemented_by", "verified_by")
+                for key in ("implemented_by", "verified_by", "implementation_check")
             )
         ):
             raise SekError(
                 3, "invalid workspace status output: malformed ticket entry"
             )
+        _validate_attempts(ticket.get("verification_attempts", []))
 
 
 def _candidate_dirs(home: Path) -> list[Path]:
@@ -344,12 +385,33 @@ def collect(project: Path) -> dict:
         entry = dict(item)
         entry["path"] = (Path(".sek") / "planning" / item["slug"]).as_posix()
         workspaces.append(entry)
+    context = {}
+    for key in ("project_goal", "project_version"):
+        value = data.get(key)
+        if isinstance(value, str) and value.isprintable() and value.strip():
+            context[key] = value.strip()
     return {
+        **context,
         "schema": SCHEMA,
         "project": str(project),
         "summary": data["summary"],
         "workspaces": workspaces,
     }
+
+
+def uses_implementation(workspace: dict) -> bool:
+    return isinstance(workspace, dict) and isinstance(
+        workspace.get("implementation"), dict
+    )
+
+
+def ticket_phase(ticket: dict, workspace: dict | None = None) -> str:
+    if workspace is not None and uses_implementation(workspace):
+        phase = ticket.get("implementation") if isinstance(ticket, dict) else None
+        return phase if isinstance(phase, str) and phase else "unknown"
+    if isinstance(ticket, dict):
+        return str(ticket.get("status") or "pending")
+    return "pending"
 
 
 def _execution_line(execution: dict) -> str:
@@ -407,6 +469,13 @@ def render_text(data: dict) -> str:
             total = implementation.get("total", 0)
             problems = implementation.get("problems") or []
             line = f"  implementation: {status} verified={verified}/{total}"
+            if "integration" in implementation:
+                line += (
+                    f" integration={implementation['integration']}"
+                    f" confirmation={implementation['confirmation']}"
+                )
+                if implementation.get("report"):
+                    line += f" report={implementation['report']}"
             if problems:
                 line += " problems: " + "; ".join(_sanitize(problem) for problem in problems)
             lines.append(line)
@@ -428,6 +497,8 @@ def render_text(data: dict) -> str:
                 f" [spec {ready}] tickets: {ids}"
             )
         for ticket in item.get("tickets") or []:
+            phase = _sanitize(ticket_phase(ticket, item))
+            plan_label = "plan " if uses_implementation(item) else ""
             progress = ticket.get("acceptance") or {}
             progress_text = f"{progress.get('checked', 0)}/{progress.get('total', 0)}"
             extras: list[str] = []
@@ -440,6 +511,6 @@ def render_text(data: dict) -> str:
             extra_text = " " + " ".join(extras) if extras else ""
             lines.append(
                 f"    ticket {ticket.get('id', '')} {ticket.get('title', '')}"
-                f" [{ticket.get('status', '')}] acceptance={progress_text}{extra_text}"
+                f" [{phase}] {plan_label}acceptance={progress_text}{extra_text}"
             )
     return "\n".join(lines)

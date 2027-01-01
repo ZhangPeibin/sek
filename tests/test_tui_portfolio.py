@@ -770,33 +770,33 @@ def test_sidebar_selection_order_matches_portfolio_display_order() -> None:
 
 
 def test_session_view_keys_commands_cycling_and_scroll_reset(tmp_path: Path) -> None:
-    assert state.AREAS == ("portfolio", "run", "plan", "timeline")
+    assert state.AREAS == ("portfolio", "run", "plan", "timeline", "agents")
     assert [state.action_for_key(str(key)) for key in (1, 2, 3, 4)] == [
         "area-portfolio",
         "area-run",
         "area-plan",
         "area-timeline",
     ]
-    assert state.action_for_key("5") is None
+    assert state.action_for_key("5") == "area-agents"
     assert app._map_key(ord("1")) == "area-portfolio"
     assert app._map_key(ord("2")) == "area-run"
     assert app._map_key(ord("3")) == "area-plan"
     assert app._map_key(ord("4")) == "area-timeline"
-    assert app._map_key(ord("5")) is None
+    assert app._map_key(ord("5")) == "area-agents"
 
     data = payload(*mixed_workspaces())
     session = Session(tmp_path / "project", lambda project: data)
     assert session.active_area == "dashboard"
-    for _ in range(4):
+    for _ in range(5):
         session.scroll_by(1, 5)
         assert session.scroll == 5
         session.cycle_area(1)
         assert session.scroll == 0
-    # Current area is the last one in the cycle (timeline); forward wraps to portfolio.
+    # Current area is the last one in the cycle (agents); forward wraps to portfolio.
     session.set_area("portfolio")
     session.scroll_by(1, 2)
     session.cycle_area(-1)
-    assert session.active_area == "timeline"
+    assert session.active_area == "agents"
     assert session.scroll == 0
 
     for command, expected in (
@@ -809,6 +809,7 @@ def test_session_view_keys_commands_cycling_and_scroll_reset(tmp_path: Path) -> 
         ("workspace", "plan"),
         ("tracking", "plan"),
         ("timeline", "timeline"),
+        ("agents", "agents"),
     ):
         session.set_area("timeline")
         session.scroll = 30
@@ -839,7 +840,7 @@ def test_session_flow_toggle_is_separate_and_resets_scroll(tmp_path: Path) -> No
     session.toggle_flow()
     assert session.active_area == "plan"
     assert session.scroll == 0
-    # Number keys and cycling only visit the four main views.
+    # Number keys and cycling only visit the five main views.
     session.toggle_flow()
     session.set_area("run")
     assert session.active_area == "run"
@@ -847,7 +848,7 @@ def test_session_flow_toggle_is_separate_and_resets_scroll(tmp_path: Path) -> No
     assert session.active_area == "plan"
     session.cycle_area(-1)
     assert session.active_area == "run"
-    for expected in ("plan", "timeline", "portfolio", "run"):
+    for expected in ("plan", "timeline", "agents", "portfolio", "run"):
         session.cycle_area(1)
         assert session.active_area == expected
 

@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import curses
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from time import monotonic
+
+from ..runtime.managed import associations
+from ..runtime.observation import SessionIndex, Snapshot
 import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import render, theme
+from . import controls, monitor, render, theme
 from .state import Session
 
 LOGGER = logging.getLogger(__name__)
@@ -18,6 +24,9 @@ LOGGER = logging.getLogger(__name__)
 def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
     attrs: dict[str, int] = {
         "plain": 0,
+        "monitor_focus": curses.A_REVERSE | curses.A_BOLD,
+        "focus_dev": curses.A_REVERSE | curses.A_BOLD,
+        "focus_check": curses.A_REVERSE | curses.A_BOLD,
         "bold": curses.A_BOLD,
         "title": curses.A_BOLD,
         "selected": curses.A_REVERSE | curses.A_BOLD,
@@ -158,6 +167,26 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
         except curses.error:
             # Selection background is best effort; reverse video still works.
             pass
+        index = selection_index + 1
+        for token, (fallback, shade) in theme.MONITOR_SHADES.items():
+            attrs[token] = attrs[fallback]
+            if supports_256 and chosen.name == "sek_dark":
+                index += 1
+                try:
+                    curses.init_pair(index, theme.color_index(shade), background_color)
+                    attrs[token] = curses.color_pair(index)
+                except curses.error:
+                    continue
+        if supports_256:
+            focus_bg = theme.color_index(chosen.palette["area_workspaces"])
+            for token, shade in theme.MONITOR_SELECTION.items():
+                index += 1
+                fg = theme.color_index(shade) if chosen.name == "sek_dark" else pill_foreground
+                try:
+                    curses.init_pair(index, fg, focus_bg)
+                    attrs[token] = curses.color_pair(index) | curses.A_BOLD
+                except curses.error:
+                    continue
         if background_color != -1:
             base_index = len(theme.TOKENS) + 1
             try:
@@ -178,8 +207,22 @@ def _init_attrs(theme_name: str | None = None) -> dict[str, int]:
 def _map_key(key: int) -> str | None:
     if key in (ord("q"), ord("Q"), 3):
         return "quit"
+    if key in (ord("["), ord("]")):
+        return "prev-tab" if key == ord("[") else "next-tab"
+    if key == ord("f"):
+        return "feature"
+    if key == ord("v"):
+        return "roles"
+    if key == ord("e"):
+        return "evidence"
+    if key == ord("c"):
+        return "review"
+    if key == ord("b"):
+        return "follow-agent"
     if key in (ord("g"), ord("G")):
         return "toggle-flow"
+    if key in (ord("s"), ord("S")):
+        return "sort"
     if key in (ord("r"), ord("R")):
         return "refresh"
     if key in (curses.KEY_UP, ord("k"), ord("K")):
@@ -190,6 +233,8 @@ def _map_key(key: int) -> str | None:
         return "left"
     if key in (curses.KEY_RIGHT, ord("l"), ord("L")):
         return "right"
+    if key == curses.KEY_HOME:
+        return "home"
     if key == curses.KEY_PPAGE:
         return "page-up"
     if key == curses.KEY_NPAGE:
@@ -213,6 +258,7 @@ def _map_key(key: int) -> str | None:
         ord("2"): "run",
         ord("3"): "plan",
         ord("4"): "timeline",
+        ord("5"): "agents",
     }
     if key in areas:
         return f"area-{areas[key]}"
@@ -232,8 +278,10 @@ def _draw_lines(
         row = start_row + row_offset
         column = start_col
         for span in line:
-            if column >= start_col + width or not span.text:
+            if column >= start_col + width:
                 break
+            if not span.text:
+                continue
             attr = attrs.get(span.style, 0)
             try:
                 screen.addstr(row, column, span.text, attr)
@@ -256,6 +304,10 @@ def _draw(
 
 
 def _handle_modal_key(session: Session, key: int) -> None:
+    if session.mode == "confirm-control":
+        if key in (27, 3, ord("n"), ord("N")):
+            session.cancel_modal()
+        return
     if session.mode == "help":
         if key in (27, ord("?"), ord("q"), ord("Q"), 3):
             session.cancel_modal()
@@ -292,12 +344,33 @@ def _loop(screen, session: Session) -> int:
         # Escape delay tuning is optional on some curses builds.
         pass
     screen.keypad(True)
+    index = SessionIndex(Path.home())
+    pool = ThreadPoolExecutor(max_workers=1)
+    control_pool = ThreadPoolExecutor(max_workers=1)
+    stop = Event()
+    pending = snapshot = None
+    links = ()
+    recent = []
+    tasks = ()
+    operation = None
+    task_query = None
+    task_refresh = 0.0
+
+    def collect_sessions():
+        result = index.refresh(stop)
+        return result, associations(Path.home(), session.project, result.rows, stop)
+
+    next_scan = 0.0
     attrs_theme: str | None = None
     attrs: dict[str, int] = {}
     try:
         while True:
             now = datetime.now(timezone.utc)
             session.tick(now)
+            if operation is not None and operation.done():
+                session.notice = render.sanitize(operation.result())
+                operation = None
+                next_scan = task_refresh = 0.0
             if attrs_theme != session.theme:
                 attrs = _init_attrs(session.theme)
                 attrs_theme = session.theme
@@ -305,21 +378,79 @@ def _loop(screen, session: Session) -> int:
             inner_width, inner_height = render.frame_inner_size(width, height)
             main_rows = render.main_height(inner_height, inner_width)
             data = session.visible_data()
+            if session.active_area in ("agents", "flow", "dashboard"):
+                if pending is not None and pending.done():
+                    try:
+                        updated, links = pending.result()
+                        if snapshot is not None:
+                            old = {item.id: item for item in snapshot.rows}
+                            for item in updated.rows:
+                                previous = old.get(item.id)
+                                if not previous or item.stale or previous.stale:
+                                    continue
+                                if previous.state != item.state:
+                                    recent.insert(0, f"{item.id}  {previous.state} -> {item.state}")
+                                if previous.compactions < item.compactions:
+                                    recent.insert(0, f"{item.id}  Context compacted")
+                            del recent[5:]
+                        snapshot = updated
+                    except Exception:
+                        LOGGER.error("Agent observation failed")
+                        snapshot, links = Snapshot((), True), ()
+                    session.observe_agents(snapshot)
+                    pending = None
+                    next_scan = monotonic() + 30
+                if session.active_area == "dashboard" and snapshot is None and pending is None:
+                    runs = Path.home() / "Library/Application Support/sek/runtime"
+                    if monotonic() >= next_scan and not any(runs.glob("run-*.json")):
+                        next_scan = monotonic() + 5
+                if pending is None and (monotonic() >= next_scan or (
+                        session.active_area == "agents" and snapshot is None)):
+                    pending = pool.submit(collect_sessions)
+                data = dict(data, links=links, recent=recent, observations=snapshot, scanning=pending is not None,
+                            agent_id=session.agent_id, agent_detail=session.agent_detail)
+            if session.active_area == "timeline":
+                if task_query is not None and task_query.done():
+                    try:
+                        tasks = task_query.result()
+                    except (OSError, ValueError):
+                        tasks = ()
+                        session.notice = "Handoff timeline unavailable"
+                    task_query = None
+                    task_refresh = monotonic() + 5
+                if task_query is None and monotonic() >= task_refresh:
+                    from ..runtime.handoff import timeline
+                    task_query = pool.submit(timeline, Path.home(), session.project)
+                data = dict(data, handoffs=tasks)
             left_width, right_width = render.column_widths(inner_width)
             pane_width = right_width if left_width else inner_width
-            body = render.view_body_lines(
-                data,
-                session.selected_slug,
-                area=session.active_area,
-                width=pane_width,
-                board_selection=session.board_selection(),
-                error=session.error,
-                now=now,
-                selected_ticket=session.selected_ticket_id,
-            )
-            session.clamp_scroll(
-                render.view_rows(main_rows, session.active_area), len(body)
-            )
+            dashboard = session.active_area == "dashboard"
+            full_dashboard = dashboard and monitor.enabled(data, width, height, session.error)
+            if dashboard:
+                if not full_dashboard:
+                    if session.feature_id or session.focus == "roles":
+                        session.reset_ticket()
+                    session.detail_tab = "overview"
+                pane_width = inner_width
+                main_rows = (inner_height - 2 if full_dashboard
+                             else render.dashboard_pane_height(len(data["workspaces"]), inner_height))
+            if session.scroll:
+                body = render.view_body_lines(
+                    data,
+                    session.selected_slug,
+                    area=session.active_area,
+                    width=pane_width,
+                    dashboard_height=0 if full_dashboard else main_rows,
+                    sort_by_time=session.sort_by_time,
+                    board_selection=session.board_selection(),
+                    error=session.error,
+                    now=now,
+                    selected_ticket=session.selected_ticket_id,
+                )
+                if full_dashboard:
+                    session.scroll = min(session.scroll, 1 + max(0, len(body) - main_rows))
+                else:
+                    session.clamp_scroll(render.view_rows(main_rows, session.active_area), len(body))
             prompt = (
                 (session.mode, session.input_text)
                 if session.mode in ("filter", "command")
@@ -342,9 +473,30 @@ def _loop(screen, session: Session) -> int:
                 now=now,
                 selected_ticket=session.selected_ticket_id,
                 focus=session.focus,
+                sort_by_time=session.sort_by_time,
+                feature_id=session.feature_id,
+                selected_stage=session.selected_stage,
+                role_page=session.role_page,
+                detail_tab=session.detail_tab,
+                document_index=session.document_index,
             )
             modal: list[list[render.Span]] | None = None
-            if session.mode == "help":
+            confirm_visible = False
+            if session.mode == "confirm-control" and session.control:
+                rows = []
+                for value in (session.control.effect, str(session.project), session.control.target):
+                    text = render.sanitize(value)
+                    while text:
+                        chunk = text[:max(1, min(30, (width - 6) // 2))]
+                        rows.append([render.Span(chunk)])
+                        text = text[len(chunk):]
+                rows.append([render.Span("Y confirm / Esc cancel", "accent")])
+                confirm_visible = width >= 32 and len(rows) + 2 <= height and operation is None
+                if not confirm_visible:
+                    message = "Operation pending" if operation else "Resize or press Esc"
+                    rows = [[render.Span(message, "muted")]]
+                modal = render.modal_box_lines("Confirm operation", rows, width)
+            elif session.mode == "help":
                 modal = render.modal_box_lines(
                     "Shortcuts", render.help_lines(), width
                 )
@@ -376,6 +528,12 @@ def _loop(screen, session: Session) -> int:
                 )
                 screen.refresh()
             delay = session.poll_delay(now)
+            if session.active_area in ("agents", "flow", "dashboard"):
+                delay = min(delay if delay is not None else 1, 0.2 if pending else 1)
+            if session.active_area == "timeline":
+                delay = min(delay if delay is not None else 1, 0.2 if task_query else 1)
+            if operation is not None:
+                delay = min(0.2, delay if delay is not None else 1)
             screen.timeout(
                 -1 if delay is None else max(0, int(delay * 1000) + 1)
             )
@@ -384,6 +542,11 @@ def _loop(screen, session: Session) -> int:
             except KeyboardInterrupt:
                 return 0
             if session.mode != "normal":
+                if confirm_visible and key == ord("Y"):
+                    operation = control_pool.submit(controls.execute, session.control, session.project)
+                    session.cancel_modal()
+                    session.notice = "Operation pending"
+                    continue
                 _handle_modal_key(session, key)
                 if session.quit_requested:
                     return 0
@@ -395,8 +558,12 @@ def _loop(screen, session: Session) -> int:
                 session.notice = ""
             if action == "quit":
                 return 0
-            if action == "refresh":
+            if action == "refresh" and session.active_area == "agents":
+                next_scan = 0.0
+            elif action == "refresh":
                 session.refresh()
+            elif action == "follow-agent" and session.active_area in ("agents", "flow", "dashboard"):
+                session.follow_agent(links)
             elif action == "toggle-flow":
                 session.toggle_flow()
             elif action and action.startswith("area-"):
@@ -411,6 +578,8 @@ def _loop(screen, session: Session) -> int:
                     session.toggle_focus()
                 else:
                     session.cycle_area(-1)
+            elif action == "home":
+                session.focus_blocker()
             elif action == "down":
                 session.move_vertical(1)
             elif action == "up":
@@ -419,10 +588,27 @@ def _loop(screen, session: Session) -> int:
                 session.move_horizontal(-1)
             elif action == "right":
                 session.move_horizontal(1)
+            elif action in ("prev-tab", "next-tab") and full_dashboard:
+                session.cycle_tab(1 if action == "next-tab" else -1)
+            elif action == "feature" and full_dashboard:
+                session.cycle_feature()
+            elif action == "roles" and full_dashboard:
+                session.toggle_roles()
+            elif action in ("review", "evidence") and full_dashboard:
+                session.toggle_review(ticket=action == "evidence")
+            elif action == "sort" and full_dashboard:
+                session.toggle_sort()
             elif action == "page-down":
-                session.scroll_by(1, max(1, main_rows - 1))
+                if session.feature_id:
+                    session.reset_ticket()
+                if full_dashboard and (session.detail_tab != "overview" or session.focus == "roles"):
+                    session.switch_tab("overview")
+                session.scroll_by(1, 1 if full_dashboard and not session.scroll else main_rows - 1)
             elif action == "page-up":
-                session.scroll_by(-1, max(1, main_rows - 1))
+                if full_dashboard and session.scroll > 1:
+                    session.scroll = max(1, session.scroll - main_rows + 1)
+                else:
+                    session.scroll_by(-1, main_rows - 1)
             elif action == "start-command":
                 session.start_command()
             elif action == "start-filter":
@@ -430,14 +616,24 @@ def _loop(screen, session: Session) -> int:
             elif action == "help":
                 session.show_help()
             elif action == "escape":
-                session.clear_filter()
-            elif action == "open":
+                if dashboard and session.focus == "roles":
+                    session.toggle_roles()
+                elif dashboard and (session.scroll or session.detail_tab != "overview"):
+                    session.switch_tab("overview")
+                elif dashboard and session.feature_id:
+                    session.reset_ticket()
+                else:
+                    session.clear_filter()
+            elif action == "open" and (not dashboard or full_dashboard):
                 session.open_selection()
             elif key == curses.KEY_RESIZE:
                 continue
             if session.quit_requested:
                 return 0
     finally:
+        stop.set()
+        pool.shutdown(wait=False, cancel_futures=True)
+        control_pool.shutdown(wait=False, cancel_futures=True)
         try:
             curses.curs_set(1)
         except curses.error:

@@ -586,6 +586,7 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
         active_area="dashboard",
         width=140,
         height=180,
+        scroll=1,
         loaded_at=NOW,
         now=NOW,
     )
@@ -595,7 +596,7 @@ def test_dashboard_renders_chained_flows_and_survives_tiny_sizes() -> None:
     assert "Pending" in rendered and "Developing" in rendered
     assert "PgUp/PgDn scroll" in rendered
     assert "1 Portfolio" not in rendered
-    assert "● live   updated 0s ago" in rendered
+    assert "当前阻塞" in rendered
     assert "TICKETS" in rendered
 
     for width in (1, 2, 3, 4, 10, 20, 40, 70, 100):
@@ -631,12 +632,14 @@ def test_session_dashboard_navigation_and_commands(tmp_path: Path) -> None:
     assert session.active_area == "dashboard"
     assert app._map_key(ord("w")) is None
     assert state.action_for_key("w") is None
-    assert not hasattr(session, "selected_stage")
+    assert session.selected_stage is None
 
     session.move_horizontal(1)
+    assert session.selected_stage == "verify"
     assert session.selected_slug == "alpha"
     session.move_vertical(1)
     assert session.selected_slug == "beta"
+    assert session.selected_stage is None
     session.move_vertical(-1)
     assert session.selected_slug == "alpha"
 
@@ -677,7 +680,7 @@ def test_dashboard_footer_and_help() -> None:
     ):
         assert expected in footer
     help_text = render.plain_text(render.help_lines())
-    assert "select dashboard stage" not in help_text
+    assert "browse workflow stages" in help_text
     assert "toggle Workflow view" not in help_text
     assert ":workflow" not in help_text
     assert "move across run lanes" in help_text
@@ -765,5 +768,24 @@ def test_workflow_shows_actors_for_every_stage() -> None:
     rendered = text(
         render.dashboard_lines(payload(ws), ws["slug"], width=120, now=NOW)
     )
+    assert "Session links: unlinked" in rendered
+    linked = dict(payload(ws), links=[{"workspace": ws["slug"], "ticket": "T01",
+                                       "role": "verifier", "state": "Idle", "session": "test-id"}])
+    for area in ("dashboard", "flow"):
+        view = text(render.view_body_lines(linked, ws["slug"], area=area, width=120, now=NOW))
+        assert "T01 verifier / Idle / test-id" in view
     assert "written by build / model-a · checked by verify / model-b" in rendered
     assert "written by unknown · checked by unknown" in rendered
+
+
+def test_checked_plan_does_not_prove_implementation_or_verification() -> None:
+    ws = workspace(implementation=None, tickets=[ticket("T001", status="done")])
+    assert workflow.ticket_nodes(ws)[0].status == "verified"
+    assert all(step.status == "pending" for step in workflow.implement_rows(ws)[0].steps)
+    assert workflow.verify_sections(ws)[0][0].label == "T001 Pending"
+
+    ws["implementation"] = {"status": "unknown", "problems": ["unreadable"]}
+    ws["tickets"][0]["implementation"] = "unknown"
+    assert workflow.ticket_nodes(ws)[0].status == "needs-attention"
+    assert workflow.implement_rows(ws)[0].steps[0].label == "Unknown"
+    assert workflow.verify_sections(ws)[0][0].label == "T001 Unknown"

@@ -172,16 +172,15 @@ def test_dashboard_selected_workspace_and_ticket_use_selection_styles() -> None:
         now=NOW,
     )
     spans = [span for line in lines for span in line]
-    assert any(span.style == "selected" and "payment-retries" in span.text for span in spans)
-    assert any(span.style == "selected_strong" and "Implement retry policy" in span.text for span in spans)
+    assert any(span.style == "monitor_focus" and "Payment retries" in span.text for span in spans)
+    assert not any(span.style == "monitor_focus" and "T-021" in span.text for span in spans)
     rendered = text(lines)
-    assert "1 Portfolio" not in rendered
-    assert "2 Run" not in rendered
-    for hint in ("↑↓ workspace", "Tab focus", "j/k ticket", "? help", "q quit"):
+    assert "1 Portfolio" not in rendered and "2 Run" not in rendered
+    for hint in ("↑↓ 选择", "Tab 切换", "Enter 进入", "? 帮助", "q 退出"):
         assert hint in rendered
-    assert "● live   updated 0s ago" in rendered
-    assert "WORKSPACES" in rendered
-    assert "NEEDS ATTENTION" not in rendered or "payment-retries" in rendered
+    assert "记录更新 2026-12-22 11:00 UTC" in rendered
+    assert "工作区" in rendered and "payment-retries" in rendered
+    assert "Implement retry policy" in rendered
 
 
 def test_dashboard_ticket_detail_fallbacks_and_empty_tickets() -> None:
@@ -386,3 +385,232 @@ def test_dashboard_flow_boxes_start_in_one_column() -> None:
             continue
         columns.add(render.display_width(rendered.split("╭", 1)[0]))
     assert columns == {2, 9}
+
+
+def overview(data: dict, **options) -> str:
+    return text(render.render_screen(
+        data, project="/tmp/project", active_area="dashboard", now=NOW,
+        loaded_at=NOW, **options,
+    ))
+
+
+def test_bare_cli_distinguishes_verification_from_delivery(cli, monkeypatch) -> None:
+    failed = workspace(status="done", implementation={
+        "verified": 8, "total": 8, "status": "failed", "integration": "failed",
+        "confirmation": "unconfirmed",
+    })
+    screens = []
+
+    def launch(project: Path) -> int:
+        session = Session(project, lambda _: payload(failed))
+        screens.append(text(render.render_screen(
+            session.data, project=project, active_area=session.active_area,
+            selected_slug=session.selected_slug, now=NOW,
+        )))
+        return 0
+
+    monkeypatch.setattr("sek.tui.interactive", lambda: True)
+    monkeypatch.setattr("sek.tui.launch", launch)
+    assert cli.run() == 0
+    screen, = screens
+    assert "工单验证 8/8" in screen and "工作区完成 0/1" in screen
+    rows = screen.splitlines()
+    index = next(i for i, line in enumerate(rows) if "Payment retries" in line)
+    assert "8/8" in rows[index]
+    assert "集成失败" in rows[index + 1] and "11:00" in rows[index + 1]
+    assert "记录更新 2026-12-22 11:00" in screen
+
+
+def test_dashboard_distinguishes_missing_fields_empty_and_error() -> None:
+    screen = overview(payload(workspace(updated_at=None)))
+    assert "项目目标 未记录" in screen and "当前版本 未记录" in screen
+    assert "记录更新 未记录" in screen
+    assert "工作区" in screen and "▸ Payment retries" in screen
+    empty = overview(payload())
+    assert "暂无规划记录" in empty and "0/0" not in empty
+    error = overview(payload(), error="token=example-private")
+    assert "读取错误" in error and "example-private" not in error
+    assert "暂无规划记录" not in error and "工作区完成" not in error
+
+
+def test_overview_uses_recorded_project_fields_and_latest_workspace() -> None:
+    data = payload(
+        workspace("current", status="done", implementation={
+            "status": "completed", "verified": 2, "total": 2,
+            "integration": "passed", "confirmation": "confirmed",
+        }),
+        workspace("older", updated_at="2026-12-21T12:00:00Z"),
+    )
+    data.update(project_goal="Safe checkout", project_version="v2")
+    screen = overview(data)
+    assert "项目目标 Safe checkout" in screen and "当前版本 v2" in screen
+    assert "记录更新 2026-12-22 11:00 UTC" in screen
+    assert "工单验证 8/11" in screen and "工作区完成 1/2" in screen
+
+
+def test_load_error_does_not_log_credentials(tmp_path, caplog) -> None:
+    def fail(project: Path) -> dict:
+        raise OSError("token=example-private")
+
+    session = Session(tmp_path, fail)
+    assert "读取错误" in overview(session.data, error=session.error)
+    assert "example-private" not in caplog.text
+
+
+def test_dashboard_scrolling_and_home_keep_blocker_in_view(tmp_path) -> None:
+    risk = workspace("checkout", attention={"kind": "verification", "message": "Spec failed"},
+                     execution={"next": "T001"}, goal="Secure payments")
+    others = [
+        workspace(f"work{i}", goal=f"Goal {i}", title=f"Work {i}",
+                  implementation={"integration": "passed", "verified": 1, "total": 1},
+                  problems=[f"Problem {i}"],
+                  stages=[{"id": "requirement", "artifacts": ["requirement-brief.md"]}])
+        for i in range(9)
+    ]
+    session = Session(tmp_path, lambda _: payload(risk, *others))
+
+    def screen() -> str:
+        return overview(session.visible_data(), selected_slug=session.selected_slug,
+                        width=90, height=18)
+
+    for i in [*range(9), 7]:
+        session.move_vertical(-1 if session.selected_slug == "work8" else 1)
+        view = screen()
+        assert "当前阻塞 checkout" in view and "Spec failed" in view
+        assert "下一步 T001" in view and "Home" in view
+        row = next(line for line in view.splitlines() if "▌ ●" in line)
+        assert f"work{i}" in row and "1/1" in row and "11:00" in row
+        assert f"目标 Goal {i}" in view and "结果 集成通过" in view
+        assert f"问题 Problem {i}" in view
+        assert f".sek/planning/work{i}/requirement-brief.md" in view
+
+    session.focus_blocker()
+    assert session.selected_slug == "checkout"
+    assert "目标 Secure payments" in screen() and "结果 未记录" in screen()
+
+
+def test_dashboard_missing_next_and_sensitive_reason() -> None:
+    data = payload(workspace(attention={"kind": "invalid", "message": "token=example-private"}))
+    view = overview(data)
+    assert "下一步 未记录" in view and "example-private" not in view
+    small = overview(data, height=6, width=65)
+    assert "当前阻塞" in small and "▌ ● payment-retries" in small
+
+
+def test_dashboard_home_reveals_blocker_outside_filter(tmp_path) -> None:
+    risk = workspace("risk", implementation={
+        "integration": "failed", "status": "failed", "verified": 8, "total": 8,
+    })
+    session = Session(tmp_path, lambda _: payload(workspace("other"), risk))
+    session.start_filter()
+    session.input_text = "other"
+    session.submit_input()
+    view = overview(session.visible_data(), selected_slug=session.selected_slug)
+    assert "当前阻塞 risk" in view and "集成失败" in view
+    session.focus_blocker()
+    assert session.selected_slug == "risk" and session.filter == ""
+
+
+def handoff_data() -> dict:
+    checkout = workspace(
+        "checkout", title="支付重试", goal="避免重复扣款",
+        attention={"kind": "verification", "message": "回调超时"},
+        stages=[{"id": "requirement", "artifacts": ["requirement-brief.md"]}],
+        implementation={"status": "failed", "verified": 1, "total": 2, "integration": "failed", "confirmation": "unconfirmed"},
+        tickets=[ticket("T001", "验证去重", phase="verified", status="done"),
+                 ticket("T002", "修复回调超时", phase="pending")],
+        execution={"next": "T002", "events": [
+            {"type": "verification_pass", "timestamp": "2026-12-22T10:47:00Z",
+             "ticket": "T001", "note": "token=example-private"},
+        ]},
+    )
+    receipts = workspace(
+        "receipts", title="电子收据", goal="发送收据", status="done",
+        updated_at="2026-12-22T10:30:00Z",
+        implementation={"status": "completed", "verified": 1, "total": 1,
+                        "integration": "passed", "confirmation": "confirmed"},
+        tickets=[ticket("T003", "发送收据", phase="verified", status="done")],
+        execution={"events": [
+            {"type": "verification_pass", "timestamp": "2026-12-22T10:00:00Z", "ticket": "T003"},
+            {"type": "report_confirmed", "timestamp": "2026-12-22T10:25:00Z"},
+        ]},
+    )
+    return dict(payload(receipts, checkout), project_goal="保障支付安全", project_version="v2.1")
+
+
+def test_handoff_scopes_activity_and_keeps_project_blocker_visible(tmp_path) -> None:
+    session = Session(tmp_path, lambda _: handoff_data())
+    for width, height in ((76, 32), (100, 24), (120, 30)):
+        session.focus_blocker()
+        for goal in ("避免重复扣款", "发送收据"):
+            view = overview(session.visible_data(), selected_slug=session.selected_slug,
+                            width=width, height=height)
+            for expected in ("保障支付安全", "v2.1", "2026-12-22 11:00 UTC", "工单验证 2/3",
+                             "工作区完成 1/2", "当前阻塞 checkout", "回调超时", "下一步 T002", goal):
+                assert expected in view
+            verification = next(row for row in view.splitlines() if "验证通过" in row)
+            if session.selected_slug == "checkout":
+                assert "10:47" in verification and "T001" in verification
+                assert "报告已确认" not in view and "10:00" not in view
+            else:
+                confirmation = next(row for row in view.splitlines() if "报告已确认" in row)
+                assert "10:00" in verification and "T003" in verification
+                assert "10:25" in confirmation and "10:47" not in view
+                if width >= 80:
+                    assert view.index(confirmation) < view.index(verification)
+            assert "example-private" not in view
+            session.move_vertical(1)
+
+
+def test_sensitive_attention_is_hidden_before_clipping_or_switching_views() -> None:
+    for message in (
+        "Cookie: session=example-private",
+        "SET-cookie: sid=example-private; HttpOnly",
+        "request failed\r\ncOoKiE: user=example-private",
+        '{"session_id": "example-private"}',
+        "session=example-private",
+        "Authorization: Bearer example-private",
+        "https://host/path?access_token=example-private",
+    ):
+        data = payload(workspace(attention={"kind": "invalid", "message": message}))
+        assert overview(data).count("已隐藏") >= 2
+        for area in ("dashboard", "portfolio", "plan", "run", "timeline", "board"):
+            view = render.plain_text(render.render_screen(
+                data, project="project", active_area=area, selected_slug="payment-retries",
+                width=140, height=50,
+            ))
+            assert "example-private" not in view, area
+    assert render.sanitize("Refresh session after cookie expiry") == "Refresh session after cookie expiry"
+
+
+def test_first_screen_keeps_workflow_and_selected_ticket_visible() -> None:
+    data = payload(*(workspace(f"work{i}") for i in range(10)))
+    for width, height in ((64, 18), (80, 24), (100, 24), (120, 30)):
+        screen = overview(data, selected_slug="work8", selected_ticket="T-023",
+                          width=width, height=height)
+        rows = screen.splitlines()
+        assert len(rows) == height
+        assert all(render.display_width(row) == width for row in rows)
+        rail = next(row for row in rows if "✓ 需求" in row)
+        for stage_name in ("✓ 方案", "✓ 规格", "✓ 工单", "○ 终检", "◐ 实施", "◐ 验证"):
+            assert stage_name in rail
+        if width < 80:
+            assert "▌ ● work8" in screen and "▌ T-023  Verify timeout behavior" in screen
+            assert "Verifying" in screen
+        else:
+            assert "┤work8├" in screen and "T-023  Verify timeout behavior" in screen
+            assert "T-023  ◐ 验证中" in screen
+        assert "Requirement" not in screen
+
+
+def test_workflow_keeps_failed_delivery_visible_and_details_reachable() -> None:
+    data = handoff_data()
+    options = dict(selected_slug="checkout", width=80, height=24)
+    screen = overview(data, **options)
+    assert "集成失败" in screen and "! 验证" in screen
+    assert "支付重试" in screen and "1/2" in next(r for r in screen.splitlines() if "支付重试" in r)
+    assert "PgDn 流程" in screen
+    details = overview(data, scroll=1, **options)
+    assert "当前阻塞 checkout" in details
+    assert "Planning in-progress" in details and "1/2 verified" in details
+    assert "Session links: unlinked" in details and "Requirement" in details

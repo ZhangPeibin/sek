@@ -20,6 +20,7 @@ The status must already be ``done``. Fix the problems and rerun; revert to
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -42,6 +43,7 @@ STAGE_FIELDS = {
     "approval_ids",
     "artifacts",
     "written_by",
+    "written_check",
     "checked_by",
 }
 VERIFY_ONLY = {"code-plan", "specs"}
@@ -130,8 +132,15 @@ def parse_state(text: str) -> tuple[dict, list[str]]:
                 stage_seen.add(key)
                 if key == "artifacts":
                     stage["_artifacts_written"] = True
+                if key == "written_check" and value.strip().startswith('"'):
+                    try:
+                        stage[key] = json.loads(value.strip())
+                    except json.JSONDecodeError:
+                        problems.append(f"line {lineno}: invalid written_check")
+                    list_key = None
+                    continue
                 value = value.strip().strip('"').strip("'")
-                if key in ("status", "approval_id", "written_by", "checked_by"):
+                if key in ("status", "approval_id", "written_by", "written_check", "checked_by"):
                     stage[key] = value
                     list_key = None
                 else:

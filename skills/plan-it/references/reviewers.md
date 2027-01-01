@@ -35,6 +35,8 @@ Read `requirement-brief.md`, `code-plan.md`, `specs/**`, `tickets/**`. Check the
 3. Every user story and `AC-NN` maps to at least one Ticket or an explicit exclusion.
 4. No orphan Feature, Spec, or Ticket exists in reverse.
 
+Use the `check_plan.py --stage all` summary to locate each Spec’s numbered stories, criteria, tickets and exclusions. Independently compare the actual ticket behavior and tests to each story and criterion. Check that each exclusion reason justifies leaving the item out. For legacy stories marked `needs independent review`, trace the prose yourself and cite the evidence or report the gap. A structural pass grants no approval and never replaces independent verification.
+
 Add `checked: {requirements, features, specs, tickets}` and a `coverage_matrix` with one row per requirement (`- requirement: REQ-001`, `features`, `specs`, `tickets`). Fill it even when nothing is wrong; it is the proof of work.
 
 ## Angle: contradiction

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from check_state import parse_state
-from planning_common import STAGES, read
+from planning_common import SENSITIVE_EVIDENCE, STAGES, read
 from record_approval import render_state, write_state
 
 
@@ -24,12 +24,21 @@ def record(
     stage: str,
     *,
     written_by: str | None = None,
+    written_check: str | None = None,
     checked_by: str | None = None,
 ) -> list[str]:
     if written_by is None and checked_by is None:
         return ["provide --written-by and/or --checked-by"]
     if stage not in STAGES:
         return [f"unknown stage: {stage}"]
+    if written_check is not None and written_by is None:
+        return ["--written-check requires --written-by"]
+    for value in (written_by, written_check, checked_by):
+        if value is not None and (
+            not value.strip() or len(value) > 2048 or not value.isprintable()
+            or SENSITIVE_EVIDENCE.search(value)
+        ):
+            return ["invalid or sensitive stage actor or check"]
     state_path = workspace / "metadata" / "workflow.yaml"
     if not state_path.is_file():
         return [f"missing {state_path}"]
@@ -42,15 +51,10 @@ def record(
     if stage_state is None:
         return [f"missing stage {stage}"]
     if written_by is not None:
-        value = written_by.strip()
-        if not value:
-            return ["--written-by must not be empty"]
-        stage_state["written_by"] = value
+        stage_state["written_by"] = written_by.strip()
+        stage_state["written_check"] = (written_check or "").strip()
     if checked_by is not None:
-        value = checked_by.strip()
-        if not value:
-            return ["--checked-by must not be empty"]
-        stage_state["checked_by"] = value
+        stage_state["checked_by"] = checked_by.strip()
     write_state(state_path, render_state(state))
     return []
 
@@ -60,6 +64,7 @@ def main() -> int:
     parser.add_argument("workspace", type=Path, help="the .sek/planning/<slug> directory")
     parser.add_argument("--stage", required=True, choices=tuple(STAGES))
     parser.add_argument("--written-by", help="agent and model that wrote the stage artifacts")
+    parser.add_argument("--written-check", help="actual check result from the writer")
     parser.add_argument("--checked-by", help="agent and model that verified or checked the stage")
     args = parser.parse_args()
     if not args.written_by and not args.checked_by:
@@ -68,6 +73,7 @@ def main() -> int:
         args.workspace,
         args.stage,
         written_by=args.written_by,
+        written_check=args.written_check,
         checked_by=args.checked_by,
     )
     if problems:
