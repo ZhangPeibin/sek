@@ -43,6 +43,16 @@ def snapshot(cli: Runner) -> dict:
     }
 
 
+def test_repeated_stack_keeps_diagnostics_and_preview_clean(installed, capsys) -> None:
+    cli = installed
+    original = (cli.project / "AGENTS.md").read_bytes()
+    assert cli.run("setup", "--agent", "codex", "--stack", "rust,go,rust") == 0
+    assert diagnose(cli, capsys, 0)["AGENTS.md"] == "ok"
+    assert (cli.project / "AGENTS.md").read_bytes() == original
+    assert cli.run("rules", "install", "--stack", "rust,go", "--dry-run") == 0
+    assert "No changes." in capsys.readouterr().out
+
+
 def test_diagnostics_are_read_only_with_and_without_planning(installed, capsys) -> None:
     before = snapshot(installed)
     checks = diagnose(installed, capsys, 0)

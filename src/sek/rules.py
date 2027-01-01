@@ -42,11 +42,9 @@ def validate_stacks(catalog: Catalog, stacks: list[str]) -> None:
 def select(catalog: Catalog, stacks: list[str], team_only: bool) -> tuple[list[str], list[str]]:
     if team_only:
         return list(catalog.team), []
-    if stacks:
-        validate_stacks(catalog, stacks)
-        chosen = stacks
-    else:
-        chosen = []
+    # Keep the user's first-seen order and a single reference per rule.
+    chosen = list(dict.fromkeys(stacks))
+    validate_stacks(catalog, chosen)
     selected = list(catalog.team)
     for stack in chosen:
         selected.extend(catalog.tech[stack])
