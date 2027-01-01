@@ -993,6 +993,16 @@ def features_with_progress(workspace: dict) -> list[dict]:
     return result
 
 
+def specialist_results(workspace: dict) -> Counter[str]:
+    """Count each configured review once, using only its latest decision."""
+    implementation = workspace.get("implementation") or {}
+    results: Counter[str] = Counter()
+    for review in implementation.get("reviewers", []):
+        attempts = review["attempts"]
+        results[attempts[-1]["status"] if attempts else "unknown"] += 1
+    return results
+
+
 def delivery_label(workspace: dict, now: object = None) -> str:
     implementation = workspace.get("implementation") or {}
     if implementation.get("integration") == "failed":
@@ -1000,6 +1010,8 @@ def delivery_label(workspace: dict, now: object = None) -> str:
     if implementation.get("confirmation") == "unknown":
         return "未记录"
     group = workspace_group(workspace, now)
+    if group == "Done" and not implementation:
+        return "规划完成"
     if group == "Done" and implementation:
         if implementation.get("confirmation", "confirmed") != "confirmed":
             return "待确认"

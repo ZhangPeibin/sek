@@ -544,14 +544,24 @@ request:
 ### Dashboard controls
 
 Run `sek` in a terminal at least 80 columns wide and 24 rows high for the
-panel view. Smaller terminals use the compact layout. The chart orders
-verified tickets by completion time across the project. Implementation
-appears above verification. Both include retries and exclude time waiting
-between attempts. A dash indicates an incomplete timing record. Ticket
-bars use the longest recorded duration in the selected workspace as their
-scale. The delivery panel tracks workspace completion separately from
-ticket verification.
+panel view. Smaller terminals use the compact layout. The dashboard separates
+delivered workspaces, verified tickets and passed integration checks. A finished
+plan alone contributes no delivered workspace. The specialist review count uses
+the latest result for each configured reviewer and scope. Missing reviews are
+shown as unrecorded. These results come from SEK records, independent of GitHub
+pull request reviews.
 
+The chart orders verified tickets by completion time across the project, with
+implementation above verification. Both include retries and exclude time
+waiting between attempts. A dash indicates an incomplete timing record.
+Wide terminals also show ticket duration bars scaled to the longest recorded
+duration in the selected workspace.
+
+- Press **c** to inspect reviews for the selected workspace or feature.
+  During planning, this opens the current stage's reviewer. During implementation,
+  it selects a current failure or conflict, then an active check, then integration
+  in order of priority. **↑/↓** browse attempts, **Enter** pages long checks,
+  and **c** or **Esc** returns to the overview.
 - Use **↑** and **↓** or **j** and **k** to choose a workspace. **Tab**
   switches between workspaces and tickets.
 - In the panel view, **s** switches between duration and ID order while

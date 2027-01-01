@@ -770,3 +770,52 @@ def test_missing_spec_name_cannot_override_conflicting_parent(cli, monkeypatch):
     assert data["workspaces"][0]["tickets"][0]["feature"] == ""
     _, feature, tickets = status_frames(cli, monkeypatch, data, "f]")
     assert "归属" in feature and "暂无工单" in tickets
+
+
+@pytest.mark.parametrize("width,height", [(80, 24), (100, 30), (144, 42)])
+def test_project_progress_distinguishes_planning_integration_and_reviews(width, height):
+    item = timed_workspace()
+    item["implementation"].update(
+        integration="failed", status="failed",
+        reviewers=[
+            {"name": "Privacy", "ticket": None, "duty": "Check logs",
+             "attempts": [{"status": "failed"}, {"status": "passed"}]},
+            {"name": "Schema", "ticket": "T001", "duty": "Check schema",
+             "attempts": [{"status": "failed", "actor": "Lin"}]},
+            {"name": "QA", "ticket": None, "duty": "Check tests", "attempts": []},
+        ],
+    )
+    planned = workspace("draft", title="Draft", status="done", implementation=None,
+                        tickets=[ticket("T001", "Planning only", status="done")])
+    data = payload(item, planned)
+    view = overview(data, width=width, height=height, selected_slug="payment-retries")
+    header = "\n".join(view.splitlines()[:11])
+    for label in ("工作区完成 0/2", "工单验证 2/4", "50%", "集成验收 0/2",
+                  "专项审查 1/3", "失败 1", "c 审查"):
+        assert label in header
+    assert "规划完成" in view and "集成失败" in view
+    assert all(render.display_width(line) == width for line in view.splitlines())
+
+
+def test_project_dashboard_shows_current_work_and_ticket_status_alongside_durations():
+    item = timed_workspace()
+    item["tickets"].append(ticket("T004", "复查变更", phase="verifying"))
+    item["implementation"]["total"] = 4
+    view = overview(payload(item), width=120, height=34)
+    header = "\n".join(view.splitlines()[:10])
+    assert "实施中 1" in header and "验证中 1" in header
+    assert "专项审查 未记录" in header
+    row = next(row for row in view.splitlines() if "环境诊断" in row)
+    assert "已验证" in row and "00:25" in row
+    assert "验证中" in next(row for row in view.splitlines() if "复查变更" in row)
+
+
+def test_review_summary_does_not_promote_an_earlier_success_after_failure():
+    item = timed_workspace()
+    item["implementation"]["reviewers"] = [
+        {"ticket": None, "name": "QA", "duty": "Check tests",
+         "attempts": [{"status": "passed"}, {"status": "failed"}]},
+    ]
+    view = overview(payload(item), width=80, height=24)
+    assert "专项审查 0/1" in view and "失败 1" in view
+    assert "审查失败" in view
