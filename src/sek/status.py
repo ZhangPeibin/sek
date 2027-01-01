@@ -272,6 +272,8 @@ def _validate_hierarchy(item: dict) -> None:
             or not isinstance(ticket.get("title"), str)
             or not isinstance(ticket.get("feature"), str)
             or not isinstance(ticket.get("verification_conflict", False), bool)
+            or not isinstance(ticket.get("acceptance_criteria", []), list)
+            or any(not isinstance(line, str) for line in ticket.get("acceptance_criteria", []))
             or not isinstance(ticket.get("status"), str)
             or not isinstance(ticket.get("blocked_by"), list)
             or any(not isinstance(item, str) for item in ticket["blocked_by"])

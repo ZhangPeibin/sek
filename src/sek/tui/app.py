@@ -213,6 +213,8 @@ def _map_key(key: int) -> str | None:
         return "feature"
     if key == ord("v"):
         return "roles"
+    if key == ord("e"):
+        return "evidence"
     if key == ord("c"):
         return "review"
     if key == ord("b"):
@@ -592,8 +594,8 @@ def _loop(screen, session: Session) -> int:
                 session.cycle_feature()
             elif action == "roles" and full_dashboard:
                 session.toggle_roles()
-            elif action == "review" and full_dashboard:
-                session.toggle_review()
+            elif action in ("review", "evidence") and full_dashboard:
+                session.toggle_review(ticket=action == "evidence")
             elif action == "sort" and full_dashboard:
                 session.toggle_sort()
             elif action == "page-down":

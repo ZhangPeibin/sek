@@ -370,6 +370,7 @@ class Role:
     status: str = ""
     checks: str = ""
     review_target: str = ""
+    verification_ticket: str = ""
 
 
 _PLANNING_DUTIES = {
@@ -461,7 +462,7 @@ def _workspace_reviews(workspace: dict) -> list[Role]:
     return rows
 
 
-def review_position(workspace: dict) -> tuple[str, int]:
+def review_position(workspace: dict, ticket_id: str | None = None) -> tuple[str, int]:
     """Prioritize current problems over older attempts for the selected scope."""
     if not metrics.uses_implementation(workspace):
         stage = delivery_stage(workspace)
@@ -472,11 +473,43 @@ def review_position(workspace: dict) -> tuple[str, int]:
                         if role.status in ("需修复", "需决策", "记录不可用")), 1)
         return stage, problem
     roles = stage_roles(workspace, "verify")
+    if ticket_id:
+        for index in reversed(range(len(roles))):
+            if roles[index].verification_ticket == ticket_id:
+                return "verify", index
     for target in ("failed", "verifying", "integration"):
         for index, role in enumerate(roles):
             if role.review_target == target:
                 return "verify", index
     return "verify", 0
+
+
+def ticket_verifications(ticket: dict, history: bool = True) -> list[Role]:
+    """Keep the verdict, actor and checks of each attempt together."""
+    key = ticket["id"]
+    label, duty = key + " 验证者", "独立核对验收标准"
+    phase = _agent_text(ticket.get("implementation"))
+    status = {"verified": "通过", "failed": "失败", "verifying": "验证中"}.get(phase, "")
+    actor = _agent_text(ticket.get("verified_by"))
+    note = _agent_text(ticket.get("implementation_note")) if phase in ("verified", "failed") else ""
+    attempts = ticket.get("verification_attempts") if history else None
+    roles = []
+    if attempts:
+        roles = [replace(role, verification_ticket=key) for role in _attempt_roles(label, duty, attempts)]
+        latest = roles[-1]
+        if ticket.get("verification_conflict") or (phase in ("verified", "failed") and latest.status != status):
+            roles[-1] = Role(latest.label, duty, status="记录冲突", review_target="failed",
+                             verification_ticket=key)
+            return roles
+        if phase in ("verified", "failed"):
+            roles[-1] = replace(latest, actor=latest.actor or actor, checks=latest.checks or note,
+                                review_target=phase)
+        if phase != "verifying":
+            return roles
+    if ticket.get("verification_conflict"):
+        status, phase, note = "记录冲突", "failed", ""
+    roles.append(Role(label, duty, actor, status, note, phase, key))
+    return roles
 
 
 def stage_roles(workspace: dict, key: str) -> list[Role]:
@@ -494,31 +527,7 @@ def stage_roles(workspace: dict, key: str) -> list[Role]:
             if check and phase in ("verifying", "verified", "failed"):
                 status = "已交接"
             roles.append(Role(prefix + "实施者", "实现工单并执行针对性检查", builder, status, check))
-        result = {"verified": "通过", "failed": "失败", "verifying": "验证中"}.get(phase, "")
-        note = _agent_text(ticket.get("implementation_note")) if result else ""
-        label, duty = prefix + "验证者", "独立核对验收标准"
-        actor = _agent_text(ticket.get("verified_by"))
-        attempts = ticket.get("verification_attempts") if key == "verify" else None
-        if attempts:
-            roles.extend(_attempt_roles(label, duty, attempts))
-            if ticket.get("verification_conflict"):
-                latest = roles[-1]
-                roles[-1] = replace(latest, status="记录冲突", review_target="failed")
-                continue
-            if phase in ("verified", "failed"):
-                latest = roles[-1]
-                if latest.status != result:
-                    roles[-1] = Role(latest.label, duty, status="记录冲突", review_target="failed")
-                else:
-                    roles[-1] = replace(latest, actor=latest.actor or actor,
-                                        checks=latest.checks or note, review_target=phase)
-                continue
-            if phase != "verifying":
-                continue
-        if ticket.get("verification_conflict"):
-            result = "记录冲突"
-        roles.append(Role(label, duty, actor, result, note,
-                          "failed" if ticket.get("verification_conflict") else phase))
+        roles.extend(ticket_verifications(ticket, history=key == "verify"))
     if key == "verify":
         roles.extend(_workspace_reviews(workspace))
     return roles
