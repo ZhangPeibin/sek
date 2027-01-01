@@ -194,6 +194,12 @@ The install script installs `uv` when missing, removes an older package named
 curl -LsSf https://raw.githubusercontent.com/ZhangPeibin/sek/main/install.sh | sh
 ```
 
+In a UTF-8 terminal at least 50 columns wide, the installer shows the SEK
+cat alongside uv's own progress. During `sek update` and local installation,
+a moving star shows activity. The success banner reports the actual skill
+and rule counts. Use `NO_COLOR=1` for plain text. CI, redirected output, and
+dumb terminals automatically skip the artwork.
+
 If you do not want to pipe into `sh`, download the script first:
 
 ```sh

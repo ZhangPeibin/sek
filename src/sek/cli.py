@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, fs, importer, publish, rules, skills, status, tui
+from . import __version__, cache, config, fs, importer, install_ui, publish, rules, skills, status, tui
 from .errors import SekError
 
 
@@ -24,7 +24,8 @@ def _stacks(value: str | None) -> list[str]:
 
 def _update(_args: argparse.Namespace) -> int:
     settings = config.load(create=True)
-    commit = cache.update(settings, config.paths())
+    with install_ui.working("Syncing rules & skills"):
+        commit = cache.update(settings, config.paths())
     print("Updating engineering knowledge...")
     print(f"Source: {fs.redact_url(settings.rules_repo)}")
     print(f"Ref: {settings.rules_ref}")
@@ -66,8 +67,10 @@ def _rules_install(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    result = importer.run(Path.cwd(), stacks, args.team_only)
+    with install_ui.working("Importing rules"):
+        result = importer.run(Path.cwd(), stacks, args.team_only)
     _print_rules(result, args.team_only)
+    install_ui.ready(rules=len(result.rules))
     return 0
 
 
@@ -90,13 +93,16 @@ def _rules_list(args: argparse.Namespace) -> int:
 
 
 def _skills_install(args: argparse.Namespace) -> int:
-    result = skills.install(args.agent, args.copy)
+    with install_ui.working("Installing skills"):
+        result = skills.install(args.agent, args.copy)
     _print_skills(result)
+    install_ui.ready(skills=len(result.skills))
     return 0
 
 
 def _skills_reinstall(args: argparse.Namespace) -> int:
-    removed, result = skills.reinstall(args.agent, args.copy, args.force)
+    with install_ui.working("Reinstalling skills"):
+        removed, result = skills.reinstall(args.agent, args.copy, args.force)
     print("Removed skills:")
     if removed.skills:
         for name in removed.skills:
@@ -109,6 +115,7 @@ def _skills_reinstall(args: argparse.Namespace) -> int:
             print(f"  {path}")
     print()
     _print_skills(result)
+    install_ui.ready(skills=len(result.skills))
     return 0
 
 
@@ -303,12 +310,15 @@ def _setup(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    skill_result = skills.install(args.agent, args.copy)
+    with install_ui.working("Installing skills"):
+        skill_result = skills.install(args.agent, args.copy)
     _print_skills(skill_result, show_commit=False)
     print()
-    rule_result = importer.run(Path.cwd(), stacks, args.team_only)
+    with install_ui.working("Importing rules"):
+        rule_result = importer.run(Path.cwd(), stacks, args.team_only)
     _print_rules(rule_result, args.team_only, show_commit=False)
     print(f"Commit: {rule_result.commit}")
+    install_ui.ready(skills=len(skill_result.skills), rules=len(rule_result.rules))
     return 0
 
 
