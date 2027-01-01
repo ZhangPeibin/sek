@@ -557,6 +557,12 @@ waiting between attempts. A dash indicates an incomplete timing record.
 Wide terminals also show ticket duration bars scaled to the longest recorded
 duration in the selected workspace.
 
+- Press **e** to open the selected ticket’s latest verification attempt.
+  The dashboard shows the verifier’s recorded checks separately from planned
+  acceptance criteria. A retry includes a separate summary of the previous
+  failure. Criteria cited in the note appear first. Older status
+  scripts may supply only the ticket scope. Use **↑/↓** for earlier attempts
+  and **Enter** to page through long evidence.
 - Press **c** to inspect reviews for the selected workspace or feature.
   During planning, this opens the current stage's reviewer. During implementation,
   it selects a current failure or conflict, then an active check, then integration

@@ -128,7 +128,12 @@ Route approved artifact changes through plan-it’s
    Include the implementer’s actual focused checks and outcomes in `--implementation-check`
    at this handoff. Record the verifier’s own acceptance checks and outcomes
    with `--note` on the result transition or `note` in `apply_ticket_verification`.
-   Omit missing evidence and credentials.
+   For each check, name the AC ID, the behavior exercised, and the observed
+   outcome. Include the relevant test or command when available. On a retry,
+   say which failure was retested and what changed. A test count alone does
+   not describe the check. Distinguish checks not run from passing checks.
+   Keep each attempt separate, omit credentials, and never infer results from
+   the spec or the implementer’s report.
 6. On pass, commit the ticket changes separately on the task branch. On fail,
    start a new fresh implementer for one retry; if verification fails again,
    mark the ticket and overall status `failed`, stop, and report.

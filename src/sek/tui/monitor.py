@@ -536,6 +536,27 @@ def _table(item: dict, tickets: list[dict], times: dict[str, metrics.TicketTimin
     return lines
 
 
+def _goals(ticket: dict, checks: str) -> list[str]:
+    """Show cited goals first without inferring a verdict from the plan."""
+    criteria = ticket.get("acceptance_criteria")
+    if not criteria:
+        return ["计划范围 " + record_text(ticket.get("scope"))]
+    cited = set(re.findall(r"(?<![A-Za-z0-9_])AC-\d+(?![A-Za-z0-9_])", record_text(checks)))
+    ordered = sorted(criteria, key=lambda line: line.partition(" ")[0] not in cited)
+    return ["验收目标 " + record_text(line) for line in ordered]
+
+
+def _check_preview(ticket: dict, width: int) -> list[Line]:
+    if ticket.get("implementation") not in ("verified", "failed", "verifying"):
+        return []
+    latest = workflow.ticket_verifications(ticket)[-1]
+    label = "记录冲突" if latest.status == "记录冲突" else record_text(latest.checks)
+    tone = "error" if latest.status in ("失败", "记录冲突") else "check"
+    hint = [Span("  e 验证详情", "accent")]
+    return [_field("实际检查 " + label, width - _size(hint), tone) + hint,
+            _field(_goals(ticket, latest.checks)[0], width, "muted")]
+
+
 def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
              width: int, height: int) -> list[Line]:
     key = record_text(ticket["id"])
@@ -555,6 +576,7 @@ def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
             rows.append(times)
         else:
             rows.append(_field(ticket.get("scope") or "暂无完整耗时记录", width, "muted"))
+        rows.extend(_check_preview(ticket, width)[:1])
         return rows
     tone = "border"
     inner = width - 4
@@ -571,7 +593,10 @@ def _details(item: dict, ticket: dict, timing: metrics.TicketTiming | None,
         else:
             line.append(Span("—", "muted"))
         rows.append(line)
-    rows += [[], _pair(_field(dep, inner - 20, "muted"),
+    preview = _check_preview(ticket, inner)
+    if preview:
+        rows[1] = preview[1]
+    rows += [preview[0] if preview else [], _pair(_field(dep, inner - 20, "muted"),
                        [Span("累计耗时  " + (_clock(timing.total) if timing else "—"), "bold")], inner)]
     return _panel(width, height, tone, rows, _tag(truncate_text(key, 12), tone) + _tag(phase.text, tone),
                   _tag(commit, tone) if commit else [], [], [])
@@ -603,17 +628,19 @@ def _review_row(role: workflow.Role, width: int, selected: bool, focused: bool) 
 
 
 def _roles(roles: list[workflow.Role], index: int, page: int, width: int, height: int,
-           focused: bool, reviewing: bool) -> tuple[list[Line], Line]:
+           focused: bool, reviewing: bool, tickets: list[dict]) -> tuple[list[Line], Line]:
     if not roles:
         return [[Span("暂无工单角色", "muted")]], []
     index = min(index, len(roles) - 1)
     current = roles[index]
+    matches = [t for t in tickets if t["id"] == current.verification_ticket] if reviewing else []
+    ticket = matches[0] if len(matches) == 1 else None
     rows = []
     if reviewing and height >= 7:
         actor_width = min(24, width // 4)
         rows.append(_field("  审查记录", width - actor_width - 10, "check")
                     + _field("审查人", actor_width, "check") + [Span("结果", "check")])
-    slots = min(len(roles), max(1, (height - len(rows)) // 2))
+    slots = min(len(roles), max(1, (height - len(rows)) // (3 if ticket else 2)))
     for i in _window(len(roles), index, slots):
         role = roles[i]
         if reviewing:
@@ -624,13 +651,17 @@ def _roles(roles: list[workflow.Role], index: int, page: int, width: int, height
             rows.append(_field(f"{marker}{role.label}  {role.duty}", width, style))
     actor = "执行者 " + record_text(current.actor)
     result = "状态 " + record_text(current.status)
-    if reviewing and height - len(rows) >= 5:
+    if reviewing and height - len(rows) >= 6:
         rows.append([Span("─" * width, "border")])
     rows.append(_pair(_field(actor, width - display_width(result) - 1, "bold"),
                       [Span(result, "error" if current.status in ("失败", "记录冲突") else "accent")], width))
     details = "检查 " + record_text(current.checks)
     responsibility = current.label + "  " + current.duty
-    if reviewing:
+    if ticket:
+        subject = f"验证对象 {current.verification_ticket} {record_text(ticket.get('title'))}"
+        rows.append(_field(subject, width, "bold"))
+        details = "实际检查 " + record_text(current.checks)
+    elif reviewing:
         available = width - min(24, width // 4) - 13
         duty = current.duty if display_width(current.label) <= available else responsibility
         if height - len(rows) >= 2 and display_width("职责 " + duty) <= width:
@@ -641,11 +672,28 @@ def _roles(roles: list[workflow.Role], index: int, page: int, width: int, height
         details += "  职责 " + responsibility
     if display_width(actor + " " + result) > width:
         details += "  " + actor
-    checks = wrap_display(details, width, max_lines=512)
+    checks = [Span(line) for line in wrap_display(details, width, max_lines=512)]
+    if ticket:
+        previous = roles[index - 1] if index > 0 else None
+        if (previous and previous.verification_ticket == current.verification_ticket
+                and previous.status == "失败" and previous.checks and current.status != "记录冲突"):
+            prior = "上轮失败 " + record_text(previous.checks)
+            checks.extend(Span(line, "yellow") for line in wrap_display(prior, width, max_lines=3))
+        if display_width(subject) > width:
+            checks.extend(Span(line, "bold") for line in wrap_display(subject, width, max_lines=512))
+        for goal in _goals(ticket, current.checks):
+            # Keep a Chinese description beside its ID even without word spaces.
+            prefix, _, text = goal.partition(" ")
+            if re.match(r"AC-\d+ ", text):
+                ac, _, text = text.partition(" ")
+                prefix += " " + ac
+            lines = wrap_display(text, width - display_width(prefix) - 1, max_lines=512)
+            checks.append(Span(prefix + " " + lines[0], "check"))
+            checks.extend(Span("  " + line, "check") for line in lines[1:])
     room = max(1, height - len(rows))
     pages = (len(checks) + room - 1) // room
     start = page % pages * room
-    rows.extend([Span(line)] for line in checks[start:start + room])
+    rows.extend([line] for line in checks[start:start + room])
     tail = _tag(f"{index + 1} / {len(roles)}", "area_flow")
     if focused and pages > 1:
         tail += _tag(f"检查 {page % pages + 1}/{pages}", "area_flow", "Enter ")
@@ -772,7 +820,7 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
         rows += _verification(workspace, item, tickets, inner)
     elif tab == "overview" and selected_stage:
         body, tail = _roles(workflow.stage_roles(item, selected_stage), document_index, role_page,
-                            inner, height - 2 - len(rows), focus == "roles", selected_stage == "verify")
+                            inner, height - 2 - len(rows), focus == "roles", selected_stage == "verify", tickets)
         rows += body
     elif not tickets:
         rows.append([Span("暂无工单", "muted")])
@@ -788,7 +836,8 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
             actor = "实施 " + record_text(current.get("implemented_by"))
             reviewer = "验证 " + record_text(current.get("verified_by"))
             detail.append(_field(actor, inner // 2, "green") + _field(reviewer, inner // 2, "check"))
-        if tab == "tickets" and current.get("implementation_note"):
+        if (tab == "tickets" and current.get("implementation_note")
+                and current.get("implementation") not in ("verified", "failed", "verifying")):
             detail.append(_field(record_text(current["implementation_note"]), inner, "yellow"))
         slots = height - len(rows) - len(detail) - 3
         rows.extend(_table(item, tickets, times, inner, slots, index, focus == "tickets"))

@@ -29,15 +29,21 @@ import argparse
 import json
 import re
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
 from check_state import check as check_state_workspace, parse_state
 from delivery_evidence import read_delivery
 from planning_common import (
+    AC,
+    AC_CHECKBOX,
+    AC_DEFINITION,
     FEATURE,
     SENSITIVE_EVIDENCE,
     STAGES,
+    TICKET,
+    artifact_rel,
     check_all,
     check_brief,
     check_plan,
@@ -46,13 +52,16 @@ from planning_common import (
     check_tickets,
     check_verifications,
     digest,
+    duplicate_acceptance_sections,
     feature_rows,
+    has_heading,
     parse_verification,
     read,
     section,
     spec_feature,
     specs,
     ticket_blocked_by,
+    ticket_covers,
     ticket_id,
     ticket_parent,
     ticket_spec,
@@ -371,6 +380,57 @@ def _ticket_status(progress: dict) -> str:
     return "pending"
 
 
+def _criteria_by_id(text: str, feature: str) -> dict[str, str]:
+    """Index unambiguous definitions once per Spec, preserving the original wording."""
+    header = text.partition("\n## ")[0]
+    heading = SPEC_HEADING.match(header.partition("\n")[0])
+    if (
+        re.findall(r"^\*\*Feature:\*\*[ \t]*(\S+)", header, re.M) != [feature]
+        or (heading and heading[1] != feature)
+        or duplicate_acceptance_sections(text)
+    ):
+        return {}
+    definitions: dict[str, str] = {}
+    for line in section(text, "Acceptance Criteria").splitlines():
+        match = AC_DEFINITION.match(line.strip())
+        if not match:
+            continue
+        ac = match[2]
+        if ac in definitions:
+            return {}
+        description = re.split(r"[:：]", line, maxsplit=1)[1].strip()
+        definitions[ac] = f"{ac} {_safe_text(description)}"
+    return definitions
+
+
+def _acceptance_scope(text: str, ticket: str, declared: str, definitions: dict[str, str]) -> list[str]:
+    """Resolve planned scope only. Checkbox state never implies verification."""
+    header = text.partition("\n## ")[0]
+    targets = re.findall(r"^\*\*Spec:\*\*[ \t]*(.*)$", header, re.M)
+    if (
+        [artifact_rel(value) for value in targets] != [declared]
+        or header.count("**Parent Feature:**") != 1
+        or TICKET.findall(header.partition("\n")[0])[:1] != [ticket]
+        or duplicate_acceptance_sections(text)
+    ):
+        return []
+    if has_heading(text, "Requirements"):
+        # Older tickets declare the mapping separately from their prose checkboxes.
+        ids = ticket_covers(text)
+    else:
+        ids = set()
+        for line in section(text, "Acceptance Criteria").splitlines():
+            if not line.strip():
+                continue
+            match = AC_CHECKBOX.match(line.strip())
+            if not match or match[1] in ids or AC.findall(line) != [match[1]]:
+                return []
+            ids.add(match[1])
+    if not ids.issubset(definitions):
+        return []
+    return [description for ac, description in definitions.items() if ac in ids]
+
+
 def _spec_ready(workspace: Path, feature_id: str, spec_path: Path) -> bool:
     record = workspace / "metadata" / "verification" / "specs" / f"{feature_id}.md"
     if not record.is_file():
@@ -404,6 +464,7 @@ def _hierarchy(
     spec_paths: dict[str, Path] = {}
     spec_titles: dict[str, str] = {}
     spec_goals: dict[str, str] = {}
+    criteria: dict[str, dict[str, str]] = {}
     for path in specs(workspace):
         text = read(path)
         match = FEATURE.search(path.name)
@@ -413,7 +474,10 @@ def _hierarchy(
             feature_id = ""
         owners[path.relative_to(workspace).as_posix()] = feature_id
         if not feature_id or feature_id in spec_paths:
+            criteria.pop(feature_id, None)
             continue
+        if filename_id == feature_id and not (path.is_symlink() or path.parent.is_symlink()):
+            criteria[feature_id] = _criteria_by_id(text, feature_id)
         spec_paths[feature_id] = path
         spec_titles[feature_id] = _spec_title(text, feature_id)
         goal = section(text, "Goal").strip()
@@ -447,7 +511,9 @@ def _hierarchy(
                 ] = issue["number"]
 
     ticket_entries: list[dict] = []
-    for path in tickets(workspace):
+    ticket_paths = tickets(workspace)
+    id_counts = Counter(ticket_id(path) for path in ticket_paths)
+    for path in ticket_paths:
         ticket = ticket_id(path)
         if not ticket:
             continue
@@ -471,6 +537,13 @@ def _hierarchy(
             "acceptance": progress,
             "issue": published_map.get(("ticket", ticket)),
         }
+        if (
+            parent in criteria and declared and spec_paths[parent] == workspace / declared
+            and id_counts[ticket] == 1 and not (path.is_symlink() or path.parent.is_symlink())
+        ):
+            scope = _acceptance_scope(text, ticket, declared, criteria[parent])
+            if scope:
+                entry["acceptance_criteria"] = scope
         ticket_entries.append(entry)
         if parent in by_feature:
             by_feature[parent]["tickets"].append(ticket)

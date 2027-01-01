@@ -308,3 +308,14 @@ def test_project_context_from_local_briefs(cli: Runner, capsys) -> None:
             assert data["project_version"] == "v2"
         else:
             assert "project_version" not in data
+
+
+def test_status_rejects_malformed_acceptance_text(cli, tmp_path, monkeypatch, capsys):
+    build_workspace(cli.project)
+    assert cli.run("status", "--json") == 0
+    workspace = json.loads(capsys.readouterr().out)["workspaces"][0]
+    workspace["tickets"][0]["acceptance_criteria"] = [{"untrusted": "private-value"}]
+    monkeypatch.setenv("SEK_PLAN_IT_SCRIPTS", _script_with_workspace(tmp_path, workspace))
+    assert cli.run("status", "--json") == 3
+    error = capsys.readouterr().err
+    assert "malformed ticket" in error and "private-value" not in error

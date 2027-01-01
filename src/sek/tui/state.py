@@ -331,14 +331,15 @@ class Session:
             self.focus = "roles"
             self.selected_stage = self.selected_stage or workflow.delivery_stage(self.selected_workspace() or {})
 
-    def toggle_review(self) -> None:
+    def toggle_review(self, *, ticket: bool = False) -> None:
         closing = self.review_open
         self.switch_tab("overview")
         if not closing:
             self.review_open = True
             self.focus = "roles"
             item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
-            self.selected_stage, self.document_index = workflow.review_position(item)
+            target = self.selected_ticket_id if ticket else None
+            self.selected_stage, self.document_index = workflow.review_position(item, target)
 
     def cycle_tab(self, delta: int) -> None:
         tabs = tuple(metrics.DETAIL_TABS)

@@ -5,7 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from test_plan_it_checks import (
+    COMPACT_TICKET,
+    SPEC,
+    TICKET,
     build_workspace,
     verification_text,
     write,
@@ -83,6 +88,10 @@ def test_done_workspace_status(tmp_path: Path) -> None:
             "status": "pending",
             "blocked_by": [],
             "acceptance": {"checked": 0, "total": 2},
+            "acceptance_criteria": [
+                "AC-01 A valid email and password opens the workspace. - demonstrated by: the login screen",
+                "AC-02 A wrong password keeps the user signed out. - demonstrated by: the login screen",
+            ],
             "issue": None,
         }
     ]
@@ -98,6 +107,78 @@ def test_done_workspace_status(tmp_path: Path) -> None:
     assert stages["specs"]["artifacts"] == ["specs/F001-login.md"]
     assert stages["tickets"]["status"] == "approved"
     assert stages["final-check"]["status"] == "approved"
+
+
+def test_acceptance_scope_reads_only_the_declared_spec_and_keeps_plan_counts(tmp_path: Path) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "specs/F002-export.md", SPEC.replace("F001", "F002").replace(
+        "A wrong password keeps the user signed out.", "导出成功。"
+    ).replace("**AC-02**:", "`AC-02`："))
+    write(workspace / "tickets/T002-export.md", COMPACT_TICKET.replace(
+        "F001-login", "F002-export"
+    ).replace("F001", "F002").replace("T001", "T002").replace("- [ ] AC-01", ""))
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    first, second = item["tickets"]
+    assert "导出" not in str(first["acceptance_criteria"])
+    assert second["acceptance_criteria"] == ["AC-02 导出成功。 - demonstrated by: the login screen"]
+    assert second["acceptance"] == {"checked": 1, "total": 1}
+    assert "implementation" not in second
+
+
+@pytest.mark.parametrize("case", [
+    "wrong-parent", "wrong-feature", "wrong-title", "two-specs", "duplicate-ticket", "duplicate-reference",
+    "ambiguous-spec",
+    "duplicate-definition", "duplicate-section", "missing-reference", "linked-spec",
+])
+def test_ambiguous_criteria_are_not_exposed(tmp_path: Path, case: str) -> None:
+    workspace = build_workspace(tmp_path)
+    path = workspace / "specs/F001-login.md"
+    spec, ticket = SPEC, COMPACT_TICKET
+    if case == "wrong-parent":
+        ticket = ticket.replace("Feature:** F001", "Feature:** F002")
+    elif case == "wrong-feature":
+        spec = spec.replace("Feature:** F001", "Feature:** F002")
+    elif case == "wrong-title":
+        spec = spec.replace("Spec F001:", "Spec F002:")
+    elif case == "ambiguous-spec":
+        ticket = ticket.replace("login.md`", "login.md` `specs/F002-export.md`")
+    elif case == "two-specs":
+        write(workspace / "specs/F001-other.md", spec)
+    elif case == "duplicate-ticket":
+        write(workspace / "tickets/T001-other.md", ticket)
+    elif case == "duplicate-reference":
+        ticket += "- [ ] AC-01\n"
+    elif case == "duplicate-definition":
+        spec = spec.replace("## Testing Decisions", "- AC-01: Another definition.\n## Testing Decisions")
+    elif case == "duplicate-section":
+        spec += "\n## Acceptance Criteria\n- AC-01: Another definition.\n"
+    elif case == "missing-reference":
+        ticket = ticket.replace("AC-02", "AC-99")
+    elif case == "linked-spec":
+        destination = tmp_path / "outside.md"
+        path.rename(destination)
+        path.symlink_to(destination)
+    if case != "linked-spec":
+        write(path, spec)
+    write(workspace / "tickets/T001-login.md", ticket)
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    assert item["tickets"] and all("acceptance_criteria" not in t for t in item["tickets"])
+
+
+@pytest.mark.parametrize("template", [TICKET, COMPACT_TICKET.replace("AC-01", "AC-01 passes.")])
+def test_acceptance_scope_sanitizes_spec_text_and_ignores_inline_prose(
+    tmp_path: Path, template: str,
+) -> None:
+    workspace = build_workspace(tmp_path)
+    write(workspace / "specs/F001-login.md", SPEC.replace(
+        "A valid email", "token=private-value"
+    ).replace("A wrong password", "A wrong\x1bpassword"))
+    write(workspace / "tickets/T001-login.md", template.replace("passes.", "token=private-value"))
+    [item] = workspace_status.collect(workspace.parent)["workspaces"]
+    criteria = item["tickets"][0]["acceptance_criteria"]
+    assert criteria[0] == "AC-01 已隐藏"
+    assert criteria[1].startswith("AC-02 A wrong password")
+    assert "private-value" not in str(criteria)
 
 
 def test_fresh_workspace_is_pending_at_requirement(tmp_path: Path) -> None:
