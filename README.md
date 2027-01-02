@@ -120,6 +120,7 @@ and tickets.
 |---|---|
 | `sek` | Open the terminal planning tracker in an interactive terminal; otherwise print planning status text. |
 | `sek dashboard` | Alias that opens the terminal planning tracker in an interactive terminal. |
+| `sek doctor` | Check the local installation and project. Use `--json` in CI. |
 | `sek agents start --confirm` | Start one interactive Codex CLI in the current directory in a new private tmux server. |
 | `sek agents show RUN_ID` | Recheck a managed launch and print its current linkage evidence as JSON. |
 | `sek agents list [--json]` | Observe Codex CLI sessions across local projects on macOS. |
@@ -185,6 +186,22 @@ and dashboard summaries also show the following schema 1 fields.
 These fields are absent with older status scripts or unreadable state. Check
 `implementation.problems` for read errors.
 
+### Diagnose an installation
+
+Run `sek doctor` in the project directory to check the CLI release pin,
+cache, imported stacks, managed rules and `AGENTS.md` block, installed skills
+and planning workspaces. The command compares recorded commits and file
+hashes without fetching, installing or repairing anything. It uses the same
+planning script as `sek status`.
+
+`sek doctor --json` writes a single object with `exit_code` and an ordered
+`checks` array. Each check has the same `name`, `status` and `detail` as the
+text report. An empty planning directory (`empty`) is healthy. A dependent
+check marked `unknown` lacks enough evidence to judge. The first failure
+determines the exit code even when later checks also fail. Success returns
+0, general errors return 1, an unavailable cache returns 2 and conflicts
+such as modified files or mismatched commits return 3.
+
 ### Install
 
 The install script installs `uv` when missing, removes an older package named
@@ -236,6 +253,14 @@ Releases with the wheel and sdist. To install or pin a specific release, set
 SEK_VERSION=v0.2.0 sh /tmp/sek-install.sh
 ```
 
+The installer saves the release tag in `~/.sek/release`. In any new shell,
+`sek update` uses that tag in the selected rules repository. The tag must
+exist and its `pyproject.toml` must declare a `project.version` matching the
+installed CLI. A conflict leaves the existing cache and rules intact.
+Rerun the installer without `SEK_VERSION` to resume following the configured
+ref. An explicit `SEK_INSTALL_SPEC` takes precedence and also clears the pin
+after a successful install.
+
 Check the installed version with `sek version`. If an earlier install used the
 `sek` distribution name, the installer replaces it automatically. To do it by
 hand:
@@ -251,17 +276,28 @@ uv tool install --force "git+https://github.com/ZhangPeibin/sek"
 sek update
 ```
 
-`sek update` fetches `rules_repo` at `rules_ref` and records the commit in
+`sek update` fetches `rules_repo` at the pinned tag or `rules_ref` and records the commit in
 `~/.sek/metadata.json`. The rules land in `~/.sek/cache`. It creates
-`~/.sek/config.toml` on first use.
+`~/.sek/config.toml` on first use. Use Git's credential manager for private
+repositories. For remote URLs, SEK omits user information, query strings
+and fragments from its output, new cache metadata and project manifest.
+Existing caches and manifests are refreshed on the next successful update
+and rule installation. SEK leaves your configured repository URL unchanged.
 
 ### Import rules
 
 ```sh
+sek rules install --dry-run           # preview changes without writing
 sek rules install                     # detect the stack
 sek rules install --stack go,rust     # choose stacks explicitly
 sek rules install --team-only         # team rules only, no stack rules
 ```
+
+Use `--dry-run` with any stack selection to list files that would be added,
+updated or deleted, including legacy imports, the manifest and the managed
+block in `AGENTS.md`. It leaves the project and cache unchanged and reports
+the same conflicts (exit 3) and missing or stale release cache (exit 2) as
+installation.
 
 `--stack` and `--team-only` are mutually exclusive. Without either flag,
 detection looks for these markers:
@@ -376,6 +412,7 @@ rules_ref = "main"
 ```
 
 `SEK_RULES_REPO` and `SEK_RULES_REF` override those values for one run.
+A pinned release takes precedence over both `rules_ref` and `SEK_RULES_REF`.
 
 ### Exit codes
 

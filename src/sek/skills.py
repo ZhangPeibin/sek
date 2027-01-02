@@ -141,7 +141,7 @@ def _remove_path(path: Path) -> None:
 
 def install(agent_selection: str | None, copy: bool, force: bool = False) -> Result:
     place = config.paths()
-    metadata = cache.require_cache(place)
+    metadata = cache.require_install_cache(place)
     commit = metadata.get("commit")
     if not isinstance(commit, str) or not commit:
         raise SekError(2, "rules cache metadata has no commit. Run `sek update` again.")
@@ -355,6 +355,7 @@ def uninstall(force: bool = False) -> Removed:
 
 
 def reinstall(agent_selection: str | None, copy: bool, force: bool) -> tuple[Removed, Result]:
+    cache.require_install_cache(config.paths())
     removed = uninstall(force=force)
     result = install(agent_selection, copy, force=force)
     return removed, result

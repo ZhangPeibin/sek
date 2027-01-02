@@ -63,6 +63,17 @@ def test_install_plain_mode(cli: Runner, remote: Path, monkeypatch, key, value):
     assert err.getvalue() == ""
 
 
+def test_preview_never_claims_to_have_installed_rules(cli: Runner, remote: Path, monkeypatch):
+    out, err = terminal(monkeypatch)
+    cli.config(remote)
+    assert cli.run("update") == 0
+    assert cli.run("rules", "install", "--dry-run") == 0
+    assert "Previewing rules" in err.getvalue()
+    assert "Add .sek/manifest.json" in out.getvalue()
+    assert "Installed" not in err.getvalue()
+    assert not (cli.project / ".sek").exists()
+
+
 def test_failed_setup_keeps_partial_result_and_error(cli: Runner, remote: Path, monkeypatch):
     out, err = terminal(monkeypatch)
     cli.config(remote)

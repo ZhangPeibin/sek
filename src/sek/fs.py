@@ -40,8 +40,13 @@ def ensure_inside(root: Path, candidate: Path, label: str) -> Path:
 
 
 def redact_url(raw: str) -> str:
-    parts = urlsplit(raw)
-    if "@" not in parts.netloc:
+    try:
+        parts = urlsplit(raw)
+    except ValueError as exc:
+        raise SekError(1, "invalid rules source URL") from exc
+    if not parts.netloc:
         return raw
-    host = parts.netloc.rsplit("@", 1)[1]
-    return urlunsplit((parts.scheme, host, parts.path, parts.query, parts.fragment))
+    if "@" not in parts.netloc and not parts.query and not parts.fragment:
+        return raw
+    host = parts.netloc.rsplit("@", 1)[-1]
+    return urlunsplit((parts.scheme, host, parts.path, "", ""))

@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, cache, config, fs, importer, install_ui, publish, rules, skills, status, tui
+from . import __version__, cache, config, doctor, fs, importer, install_ui, publish, rules, skills, status, tui
 from .errors import SekError
 
 
@@ -67,10 +67,18 @@ def _rules_install(args: argparse.Namespace) -> int:
     stacks = _stacks(args.stack)
     if stacks and args.team_only:
         raise SekError(1, "--stack and --team-only are mutually exclusive")
-    with install_ui.working("Importing rules"):
-        result = importer.run(Path.cwd(), stacks, args.team_only)
-    _print_rules(result, args.team_only)
-    install_ui.ready(rules=len(result.rules))
+    activity = "Previewing rules" if args.dry_run else "Importing rules"
+    with install_ui.working(activity):
+        result = importer.run(Path.cwd(), stacks, args.team_only, dry_run=args.dry_run)
+    if args.dry_run:
+        print("Dry run:")
+        for action, path in result.changes:
+            print(f"{action} {path}")
+        if not result.changes:
+            print("No changes.")
+    else:
+        _print_rules(result, args.team_only)
+        install_ui.ready(rules=len(result.rules))
     return 0
 
 
@@ -160,6 +168,16 @@ def _publish_github(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("Dry run: no changes written.")
     return 0
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    report = doctor.collect(Path.cwd())
+    if args.json:
+        print(json.dumps(report.as_dict(), indent=2))
+    else:
+        for check in report.checks:
+            print(f"{check.name}: {check.status} {check.detail}".rstrip())
+    return report.exit_code
 
 
 def _status(args: argparse.Namespace) -> int:
@@ -345,6 +363,7 @@ def build() -> Parser:
     rules_install = rules_sub.add_parser("install", help="import rules into this project")
     rules_install.add_argument("--stack", help="comma-separated stacks to import")
     rules_install.add_argument("--team-only", action="store_true", help="import only team rules")
+    rules_install.add_argument("--dry-run", action="store_true", help="preview changes without writing")
     rules_install.set_defaults(handler=_rules_install)
     rules_list = rules_sub.add_parser("list", help="list cached rules")
     rules_list.add_argument("--stack", help="limit technology rules to a stack")
@@ -382,6 +401,10 @@ def build() -> Parser:
     github.add_argument("--workspace", help="planning workspace under .sek/planning/")
     github.add_argument("--dry-run", action="store_true", help="print the plan without writing")
     github.set_defaults(handler=_publish_github)
+
+    doctor_cmd = commands.add_parser("doctor", help="diagnose the local installation and project")
+    doctor_cmd.add_argument("--json", action="store_true", help="print JSON")
+    doctor_cmd.set_defaults(handler=_doctor)
 
     status_cmd = commands.add_parser(
         "status", help="show planning workspace status for this project"

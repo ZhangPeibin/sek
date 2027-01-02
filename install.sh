@@ -36,8 +36,14 @@ if show_art; then
 fi
 
 spec="${SEK_INSTALL_SPEC:-git+https://github.com/ZhangPeibin/sek}"
+release=""
 if [ -z "${SEK_INSTALL_SPEC:-}" ] && [ -n "${SEK_VERSION:-}" ]; then
-    spec="${spec}@${SEK_VERSION}"
+    release="$SEK_VERSION"
+    if ! printf '%s\n' "$release" | LC_ALL=C awk 'NR != 1 || !/^v[0-9]+[.][0-9]+[.][0-9]+$/ { exit 1 }'; then
+        echo "error: SEK_VERSION must be vX.Y.Z" >&2
+        exit 1
+    fi
+    spec="${spec}@${release}"
 fi
 
 if ! command -v uv >/dev/null 2>&1; then
@@ -69,6 +75,16 @@ if [ "$art" = yes ]; then
     printf '  \033[96m(=o.o=)\033[0m  Installing SEK with uv\n' >&2
 fi
 uv tool install --upgrade --force --python 3.12 "$spec"
+
+pin="$HOME/.sek/release"
+if [ -n "$release" ]; then
+    mkdir -p "$HOME/.sek"
+    staged="$(mktemp "$pin.XXXXXX")"
+    printf '%s\n' "$release" > "$staged"
+    mv -f "$staged" "$pin"
+else
+    rm -f "$pin"
+fi
 
 echo
 if [ "$art" = yes ]; then

@@ -6,6 +6,7 @@ Runs on every pull request and fails on a cheap, objective defect:
 - no single H1, or an H1 that is not the first line
 - a missing Purpose, Scope, or Rules/Checklist section (rules only)
 - a relative link, or a `references/` or `assets/` path, that does not exist
+- missing or invalid team and Python rule declarations in AGENTS.md
 - the mandatory file not linked from the root README
 - a stage reference in `workflow.yaml` that does not exist, or a stage file
   that no stage references, when the skill has a `workflow.yaml`
@@ -26,6 +27,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RULE_DIRS = [ROOT / "rules" / "team", ROOT / "rules" / "tech"]
 MANDATORY = "rules/team/ai-engineering-rules.md"
+# Keep a minimum even if a change deletes both a rule and its declaration.
+REQUIRED_AGENT_RULES = {
+    MANDATORY,
+    "rules/team/code-style.md",
+    "rules/team/git.md",
+    "rules/team/security.md",
+    "rules/team/testing.md",
+    "rules/tech/python/architecture.md",
+    "rules/tech/python/error-handling.md",
+    "rules/tech/python/testing.md",
+}
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.md$")
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
@@ -105,7 +117,14 @@ def check_file(path: Path) -> list[str]:
     if not NAME_RE.match(path.name):
         problems.append(f"{relative}: file name is not lowercase kebab-case")
 
-    text = path.read_text(encoding="utf-8")
+    if any((ROOT / part).is_symlink() for part in (*relative.parents, relative)):
+        return [f"{relative}: rule path contains a symlink"]
+    try:
+        if not path.is_file():
+            return [f"{relative}: expected a regular rule file"]
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{relative}: cannot read rule: {exc}"]
     visible = strip_fences(text)
     problems.extend(check_headings(path, visible))
 
@@ -117,6 +136,39 @@ def check_file(path: Path) -> list[str]:
         problems.append(f"{relative}: missing '## Rules' or '## Checklist' section")
 
     problems.extend(check_links(path, visible))
+    return problems
+
+
+def check_agent_rules(files: list[Path]) -> list[str]:
+    agents = ROOT / "AGENTS.md"
+    try:
+        text = agents.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"AGENTS.md: cannot read rule declarations: {exc}"]
+
+    sections = {"### Team Rules": "rules/team", "### Technology Rules": "rules/tech/python"}
+    expected = {
+        path.relative_to(ROOT).as_posix()
+        for path in files
+        if path.parent.relative_to(ROOT).as_posix() in sections.values()
+    }
+    declared: set[str] = set()
+    problems = [
+        f"AGENTS.md: required rule file missing: {rule}"
+        for rule in sorted(REQUIRED_AGENT_RULES - expected)
+    ]
+    directory = None
+    for number, line in strip_fences(text):
+        if line.startswith("#"):
+            directory = sections.get(line.strip())
+        elif directory and line.strip():
+            match = re.fullmatch(r"- `([^`]+)`", line.strip())
+            if not match or match[1] not in expected or not match[1].startswith(directory + "/"):
+                problems.append(f"AGENTS.md:{number}: invalid or missing rule in {directory}: {line}")
+            else:
+                declared.add(match[1])
+    for rule in sorted(expected - declared):
+        problems.append(f"AGENTS.md: missing declaration for {rule}")
     return problems
 
 
@@ -276,6 +328,7 @@ def main() -> int:
         problems.extend(check_file(path))
     for skill in skills:
         problems.extend(check_skill(skill))
+    problems.extend(check_agent_rules(files))
     problems.extend(check_readme())
     problems.extend(check_skill_coverage())
 
