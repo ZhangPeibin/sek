@@ -611,6 +611,9 @@ duration in the selected workspace.
   it selects a current failure or conflict, then an active check, then integration
   in order of priority. **↑/↓** browse attempts, **Enter** pages long checks,
   and **c** or **Esc** returns to the overview.
+- Press **p** to inspect the workspace's GitHub pull request alongside local
+  delivery evidence. Use **↑/↓** to browse checks, **r** to refresh and
+  **p** or **Esc** to return. Failed checks appear first.
 - Use **↑** and **↓** or **j** and **k** to choose a workspace. **Tab**
   switches between workspaces and tickets.
 - In the panel view, **s** switches between duration and ID order while
@@ -620,6 +623,32 @@ duration in the selected workspace.
   Filtering leaves project totals and recent activity unchanged.
 - Use **PgDn** for the full workflow, **PgUp** to page back and **Esc**
   to return to the overview. **?** opens help and **q** quits.
+
+#### GitHub pull requests
+
+The panel view looks for a single distinct `PR #123` reference in the selected
+workspace's integration checks and next step. It uses the local GitHub.com
+`origin` remote. For a missing or ambiguous reference, type `:pr 123` and
+press **Enter** to select a PR for that workspace for this session. Use
+`:pr auto` to restore detection.
+
+While the overview or PR panel is visible, SEK queries GitHub in the
+background and caches results in memory for five minutes. It uses
+`gh api` when installed, or anonymous HTTPS for public repositories when
+`gh` is absent. Set `SEK_GITHUB_OFFLINE=1` to disable these requests.
+The compact view, plain text and `sek status --json` stay local.
+
+The PR panel counts tickets handed off for verification or verified as
+developed. Independent verification requires a passing ticket with distinct
+implementer and verifier names recorded in the latest attempt. For older
+status scripts, only explicit `agent / model` pairs count. Model names
+alone cannot establish independence. GitHub CI counts checks and commit
+statuses on the displayed PR head. A PR description with the heading
+`## Security-sensitive change — human review required` flags a separate
+human review requirement. A GitHub approval never satisfies that requirement
+in SEK. This view cannot approve a report, record a review or merge a PR.
+
+#### Agent operations
 
 Use the command palette to request an operation. The confirmation shows the
 project and the exact target. Press uppercase **Y** to authorize or **Esc**

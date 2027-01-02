@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import metrics, workflow
 from .cells import Span, clip_spans, display_width, sanitize, stage_glyph, truncate_text, wrap_display
+from .pulls import PullView
 
 Line = list[Span]
 
@@ -282,8 +283,9 @@ def _top(data: dict, items: list[dict], samples: list[metrics.TicketTiming],
     room = left - _size(heading) - display_width(stamp) - 10
     if name and name.lower() != "sek" and room >= 6:
         heading.append(Span(truncate_text(name, room) + " ", "accent"))
+    actions = _tag("审查", tone, "c ") + _tag("PR", tone, "p ")
     stats = _panel(left, height, tone, _summary(items, left - 4, height - 2, now),
-                   heading, _tag(stamp, tone), _tag("审查", tone, "c "), _tag("定位阻塞", tone, "Home "))
+                   heading, _tag(stamp, tone), actions, _tag("定位阻塞", tone, "Home "))
 
     goal = record_text(data.get("project_goal"))
     version = record_text(data.get("project_version"))
@@ -789,10 +791,160 @@ def _verification(workspace: dict, item: dict, tickets: list[dict], width: int) 
     return rows
 
 
+_PR_STATES = {"open": "开放", "draft": "草稿", "closed": "已关闭", "merged": "已合并"}
+_PR_REVIEWS = {
+    "none": ("暂无结论", "muted"), "pending": ("等待审查", "yellow"),
+    "changes_requested": ("要求修改", "error"), "approved": ("已有批准", "green"),
+}
+_CHECK_STATES = {
+    "failed": ("! 失败", "error"), "pending": ("◐ 进行中", "yellow"),
+    "skipped": ("○ 跳过", "muted"), "passed": ("✓ 通过", "green"),
+}
+
+
+def _ci_summary(checks: tuple[tuple[str, str], ...]) -> Span:
+    if not checks:
+        return Span("CI 无记录", "muted")
+    counts = Counter(state for _, state in checks)
+    ratio = f"{counts['passed']}/{len(checks)}"
+    for state in ("failed", "pending", "skipped"):
+        if counts[state]:
+            label, tone = _CHECK_STATES[state]
+            return Span(f"CI {ratio} {label}", tone)
+    return Span(f"CI {ratio} ✓", "green")
+
+
+def _pull_summary(view: PullView, width: int) -> Line:
+    row = [Span(f"PR #{view.number}  " if view.number else "GitHub  ", "bold")]
+    pull = view.pull
+    if pull is None:
+        row.append(Span(view.message, "yellow"))
+    else:
+        row += [Span(_PR_STATES[pull.state] + "  ", "check"), _ci_summary(pull.checks)]
+        review, tone = _PR_REVIEWS[pull.review]
+        if width >= 66:
+            row.append(Span("  " + pull.sha[:7], "muted"))
+        available = width - _size(row) - 9
+        if pull.security_required and pull.review != "changes_requested":
+            review = "需人工安全审查" if available >= 14 else "需安全审查"
+            tone = "yellow"
+        if available >= display_width(review):
+            row.append(Span("  " + review, tone))
+    return _pair(row, [Span(" p 详情", "accent")], width)
+
+
+def _identity(actor: object) -> str:
+    name = record_text(actor).partition(" / ")[0].strip().casefold()
+    return "" if name in ("未记录", "已隐藏", "unknown", "—") else name
+
+
+def _independent_pass(ticket: dict) -> bool:
+    latest = workflow.ticket_verifications(ticket)[-1]
+    if latest.status != "通过":
+        return False
+    attempt = (ticket.get("verification_attempts") or [{}])[-1]
+    if "implementer" in attempt or "verifier" in attempt:
+        builder, verifier = attempt.get("implementer"), attempt.get("verifier")
+    else:
+        # Legacy labels without a separator may be a model name alone.
+        builder, verifier = ticket.get("implemented_by") or "", latest.actor
+        if " / " not in builder or " / " not in verifier:
+            return False
+    names = {_identity(builder), _identity(verifier)}
+    return len(names) == 2 and "" not in names
+
+
+def _local_delivery(item: dict, width: int) -> list[Line]:
+    progress = metrics.implementation_progress(item)
+    if not progress:
+        return [[Span("本地实施尚无记录", "muted")]]
+    implementation = item["implementation"]
+    tickets = metrics.workspace_tickets(item)
+    total = progress[1]
+    built = independent = 0
+    for ticket in tickets:
+        phase = metrics.ticket_phase(ticket, item)
+        built += phase in ("verifying", "verified")
+        independent += phase == "verified" and _independent_pass(ticket)
+    rows = [_progress("开发完成", built, total, width, "green"),
+            _progress("独立验证", independent, total, width, "check")]
+    result, tone = {
+        "passed": ("✓ 通过", "green"), "failed": ("! 失败", "red"), "pending": ("◐ 待验收", "yellow"),
+    }.get(implementation.get("integration"), ("未记录", "muted"))
+    if implementation.get("report") in ("conflict", "unavailable"):
+        result, tone = _REPORT_LABELS[implementation["report"]], "red"
+    elif implementation.get("integration") == "passed":
+        # Quote only an explicit full-suite result from the local report.
+        checks = sanitize(implementation.get("integration_checks"))
+        match = re.search(r"(?:^|  )通过 ((?:[a-f0-9]{7,40} )?全量 \d+ 项通过)", checks)
+        if match:
+            result = "✓ " + match[1]
+    confirmation = _CONFIRM_LABELS.get(implementation.get("confirmation"), "确认未记录")
+    rows.append(_pair([Span("集成验收  "), Span(result, tone)], [Span(confirmation, "muted")], width))
+    return rows
+
+
+def _pull_panel(item: dict, view: PullView | None, index: int, width: int, height: int) -> list[Line]:
+    tone = "area_flow"
+    inner = width - 4
+    number = f" #{view.number}" if view and view.number else ""
+    title = _tag("GitHub PR" + number, tone)
+    extra = _tag(truncate_text(item["slug"], inner - _size(title) - 4), tone)
+    footer = _tag("概览", tone, "Esc ") + _tag("刷新", tone, "r ")
+    roomy = height >= 21
+    rows = [[Span("本地交付", "bold")], []] if roomy else []
+    rows += _local_delivery(item, inner)
+    if roomy:
+        rows.append([])
+    rows.append([Span("─" * inner, "border")])
+    tail = []
+    if not view or not view.pull:
+        rows.append([Span(view.message if view else "当前工作区未关联 PR", "yellow")])
+        rows.append([Span("输入 :pr 编号 选择当前仓库的 PR", "muted")])
+    else:
+        pull = view.pull
+        review, style = _PR_REVIEWS[pull.review]
+        merged = pull.state == "merged"
+        stamp = view.requested_at.strftime("%H:%M UTC") if view.requested_at else ""
+        if roomy:
+            rows.append([])
+        rows += [
+            _pair([Span(truncate_text(view.repository, inner - 20), "bold")],
+                  [Span(_PR_STATES[pull.state] + " · " + pull.sha[:7], "check")], inner),
+            [Span("合并状态  "), Span("✓ 已合并" if merged else "○ 尚未合并", "green" if merged else "muted")],
+            [Span("PR 审查   "), Span(review, style)],
+        ]
+        if pull.security_required:
+            rows.append([Span("安全审查  "), Span("需人工审查 · 请核实审查记录", "yellow")])
+        if roomy:
+            rows.append([])
+        rows.append(_pair([Span("GitHub ", "bold"), _ci_summary(pull.checks)],
+                          [Span("查询 " + stamp, "muted")] if stamp else [], inner))
+        if pull.checks:
+            order = tuple(_CHECK_STATES)
+            checks = sorted(pull.checks, key=lambda entry: order.index(entry[1]))
+            index = min(index, len(checks) - 1)
+            slots = height - 2 - len(rows) - 3
+            for i in _window(len(checks), index, slots):
+                name, state = checks[i]
+                label, style = _CHECK_STATES[state]
+                marker = "▸ " if i == index else "  "
+                rows.append(_pair([Span(marker + truncate_text(name, inner - 12),
+                                        "bold" if i == index else "plain")], [Span(label, style)], inner))
+            footer += _tag("检查", tone, "↑↓ ")
+            tail = _tag(f"{index + 1} / {len(pull.checks)}", tone)
+    rows.append([])
+    for line in wrap_display("本地下一步 " + record_text(next_action(item)), inner):
+        rows.append([Span(line)])
+    return _panel(width, height, tone, rows, title, extra, footer, tail)
+
+
 def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTiming],
                   width: int, height: int, selected: str | None, focus: str,
                   by_time: bool, tab: str, document_index: int, rail: list[Line],
-                  selected_stage: str | None, role_page: int) -> list[Line]:
+                  selected_stage: str | None, role_page: int, pull_view: PullView | None) -> list[Line]:
+    if tab == "pull-request":
+        return _pull_panel(workspace, pull_view, document_index, width, height)
     tone = "area_flow"
     inner = width - 4
     tickets = metrics.monitor_tickets(item, by_time, times)
@@ -802,6 +954,8 @@ def _detail_panel(workspace: dict, item: dict, times: dict[str, metrics.TicketTi
     if tab == "overview":
         summary = _overview(item, tickets, inner)
         rows += summary[1:] if selected_stage == "verify" and focus == "roles" else summary
+        if pull_view and not feature and not selected_stage:
+            rows.append(_pull_summary(pull_view, inner))
     warnings = []
     if item.get("ownership_conflict"):
         warnings.append("部分归属不可用")
@@ -880,7 +1034,7 @@ def enabled(data: dict | None, width: int, height: int, error: str | None) -> bo
 def screen(data: dict, selected_slug: str | None, *, width: int, height: int, now: object,
            focus: str, selected_ticket: str | None, sort_by_time: bool, detail_tab: str,
            events: list[dict], document_index: int, scoped: dict,
-           selected_stage: str | None, role_page: int = 0) -> list[Line]:
+           selected_stage: str | None, role_page: int = 0, pull_view: PullView | None = None) -> list[Line]:
     items = metrics.sidebar_workspaces(data, now)
     all_items = metrics.sidebar_workspaces({"workspaces": data.get("all_workspaces", items)}, now)
     active = next((i for i, w in enumerate(items) if w.get("slug") == selected_slug), 0)
@@ -902,7 +1056,7 @@ def screen(data: dict, selected_slug: str | None, *, width: int, height: int, no
         activity = "功能动态"
     sidebar += _activity(events, left, bottom - workspace_rows, activity)
     table = _detail_panel(current, scoped, timings, width - left, bottom, selected_ticket,
-                          focus, sort_by_time, detail_tab, document_index, rail, selected_stage, role_page)
+                          focus, sort_by_time, detail_tab, document_index, rail, selected_stage, role_page, pull_view)
     return _top(data, all_items, samples, width, top, now) + [
         a + b for a, b in zip(sidebar, table, strict=True)
     ]
