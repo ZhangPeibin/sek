@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -10,6 +11,7 @@ from typing import Callable
 from .. import config, status
 from ..errors import SekError
 from . import controls, metrics, theme, workflow
+from .pulls import PullView
 
 LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +51,7 @@ KEY_ACTIONS = {
     "pgdn": "page-down",
     "g": "toggle-flow",
     "s": "sort",
+    "p": "pull-request",
     "r": "refresh",
     "q": "quit",
     "ctrl-c": "quit",
@@ -139,6 +142,9 @@ class Session:
         self.document_index = 0
         self.role_page = 0
         self.review_open = False
+        self.pull_overrides: dict[str, int] = {}
+        self.pull_view: PullView | None = None
+        self.refresh_pull = False
         self.detail_tab = "overview"
         self.active_area = DEFAULT_AREA
         self.previous_area: str | None = None
@@ -343,7 +349,8 @@ class Session:
 
     def cycle_tab(self, delta: int) -> None:
         tabs = tuple(metrics.DETAIL_TABS)
-        self.switch_tab(tabs[(tabs.index(self.detail_tab) + delta) % len(tabs)])
+        index = tabs.index(self.detail_tab) if self.detail_tab in tabs else 0
+        self.switch_tab(tabs[(index + delta) % len(tabs)])
 
     def toggle_focus(self) -> None:
         if self.active_area != "dashboard":
@@ -455,6 +462,10 @@ class Session:
             self.document_index = max(0, min(self.document_index + delta, len(rows) - 1))
         elif self.active_area == "dashboard" and self.detail_tab == "verification":
             return
+        elif self.active_area == "dashboard" and self.detail_tab == "pull-request":
+            pull = self.pull_view.pull if self.pull_view else None
+            count = len(pull.checks) if pull else 0
+            self.document_index = max(0, min(self.document_index + delta, count - 1))
         elif self.active_area == "dashboard" and self.focus == "roles":
             item = metrics.scoped_workspace(self.selected_workspace() or {}, self.feature_id)
             roles = workflow.stage_roles(item, self.selected_stage or workflow.delivery_stage(item))
@@ -654,10 +665,22 @@ class Session:
             self.notice = ""
             return True
         if command == "refresh" and len(parts) == 1:
+            self.refresh_pull = True
             refreshed = self.refresh()
             if refreshed:
                 self.notice = ""
             return refreshed
+        if command == "pr" and self.active_area == "dashboard" and self.selected_slug:
+            if len(parts) == 2 and parts[1] == "auto":
+                self.pull_overrides.pop(self.selected_slug, None)
+            elif len(parts) == 2 and re.fullmatch(r"[1-9][0-9]{0,8}", parts[1]):
+                self.pull_overrides[self.selected_slug] = int(parts[1])
+            else:
+                self.notice = "用法  :pr 编号  /  :pr auto"
+                return False
+            self.switch_tab("pull-request")
+            self.notice = ""
+            return True
         if command == "theme" and len(parts) == 1:
             self.open_theme_selector()
             return True

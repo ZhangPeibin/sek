@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import controls, monitor, render, theme
+from .pulls import PullMonitor
 from .state import Session
 
 LOGGER = logging.getLogger(__name__)
@@ -217,6 +218,8 @@ def _map_key(key: int) -> str | None:
         return "evidence"
     if key == ord("c"):
         return "review"
+    if key == ord("p"):
+        return "pull-request"
     if key == ord("b"):
         return "follow-agent"
     if key in (ord("g"), ord("G")):
@@ -345,6 +348,7 @@ def _loop(screen, session: Session) -> int:
         pass
     screen.keypad(True)
     index = SessionIndex(Path.home())
+    pulls = PullMonitor(session.project)
     pool = ThreadPoolExecutor(max_workers=1)
     control_pool = ThreadPoolExecutor(max_workers=1)
     stop = Event()
@@ -426,11 +430,23 @@ def _loop(screen, session: Session) -> int:
             pane_width = right_width if left_width else inner_width
             dashboard = session.active_area == "dashboard"
             full_dashboard = dashboard and monitor.enabled(data, width, height, session.error)
+            session.pull_view = None
+            if full_dashboard and not session.scroll and session.selected_slug and (
+                session.detail_tab == "pull-request" or (
+                    session.detail_tab == "overview" and not session.feature_id and not session.selected_stage
+                )
+            ):
+                session.pull_view = pulls.view(
+                    session.selected_workspace() or {}, session.pull_overrides.get(session.selected_slug),
+                    now, refresh=session.refresh_pull,
+                )
+                session.refresh_pull = False
             if dashboard:
                 if not full_dashboard:
                     if session.feature_id or session.focus == "roles":
                         session.reset_ticket()
-                    session.detail_tab = "overview"
+                    if session.detail_tab != "overview":
+                        session.switch_tab("overview")
                 pane_width = inner_width
                 main_rows = (inner_height - 2 if full_dashboard
                              else render.dashboard_pane_height(len(data["workspaces"]), inner_height))
@@ -479,6 +495,7 @@ def _loop(screen, session: Session) -> int:
                 role_page=session.role_page,
                 detail_tab=session.detail_tab,
                 document_index=session.document_index,
+                pull_view=session.pull_view,
             )
             modal: list[list[render.Span]] | None = None
             confirm_visible = False
@@ -529,7 +546,8 @@ def _loop(screen, session: Session) -> int:
                 screen.refresh()
             delay = session.poll_delay(now)
             if session.active_area in ("agents", "flow", "dashboard"):
-                delay = min(delay if delay is not None else 1, 0.2 if pending else 1)
+                scanning = pending or (session.pull_view and pulls.pending)
+                delay = min(delay if delay is not None else 1, 0.2 if scanning else 1)
             if session.active_area == "timeline":
                 delay = min(delay if delay is not None else 1, 0.2 if task_query else 1)
             if operation is not None:
@@ -561,7 +579,7 @@ def _loop(screen, session: Session) -> int:
             if action == "refresh" and session.active_area == "agents":
                 next_scan = 0.0
             elif action == "refresh":
-                session.refresh()
+                session.run_command("refresh")
             elif action == "follow-agent" and session.active_area in ("agents", "flow", "dashboard"):
                 session.follow_agent(links)
             elif action == "toggle-flow":
@@ -594,6 +612,8 @@ def _loop(screen, session: Session) -> int:
                 session.cycle_feature()
             elif action == "roles" and full_dashboard:
                 session.toggle_roles()
+            elif action == "pull-request" and full_dashboard:
+                session.switch_tab("overview" if session.detail_tab == "pull-request" else "pull-request")
             elif action in ("review", "evidence") and full_dashboard:
                 session.toggle_review(ticket=action == "evidence")
             elif action == "sort" and full_dashboard:

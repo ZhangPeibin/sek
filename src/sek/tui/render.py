@@ -2607,6 +2607,7 @@ HELP_SECTIONS = (
             ("←/→ or h/l", "browse workflow stages"),
             ("v", "select stage roles with ↑/↓, Enter pages checks"),
             ("c / Esc", "jump to review details / return to overview"),
+            ("p / :pr NUMBER", "GitHub PR and checks / select a PR for this session"),
             ("e", "inspect selected ticket checks and acceptance goals"),
             ("[ / ]", "switch detail tabs within the selected scope"),
             ("s", "sort by recorded duration or ticket ID"),
@@ -4101,6 +4102,7 @@ def render_screen(
     show_docs: bool = False,
     detail_tab: str = "overview",
     document_index: int = 0,
+    pull_view: monitor.PullView | None = None,
 ) -> list[list[Span]]:
     width = max(1, int(width))
     height = max(1, int(height))
@@ -4130,7 +4132,7 @@ def render_screen(
             detail_tab="documents" if show_docs else detail_tab,
             events=_timeline_events({"workspaces": [scoped]}, moment, handoffs_only=True),
             document_index=document_index, scoped=scoped, selected_stage=selected_stage,
-            role_page=role_page,
+            role_page=role_page, pull_view=pull_view,
         )
         if notice or prompt or filter_text:
             lines[-1] = clip_spans(footer, width)
