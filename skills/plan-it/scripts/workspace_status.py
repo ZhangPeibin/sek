@@ -721,6 +721,7 @@ def _ticket_reviews(events: object, tickets: list[dict]) -> None:
     if not isinstance(events, list):
         return
     owners = {ticket["id"]: ticket for ticket in tickets}
+    implementers = {}
     active = {}
     outcomes = {"verification_retry": "failed", "verification_failure": "failed",
                 "verification_pass": "passed"}
@@ -732,18 +733,23 @@ def _ticket_reviews(events: object, tickets: list[dict]) -> None:
         if not ticket or event.get("feature", ticket.get("feature")) != ticket.get("feature"):
             continue
         kind = event.get("type")
+        raw_agent = event.get("agent")
+        agent = _safe_text(raw_agent.strip()) if isinstance(raw_agent, str) else ""
         if kind in ("ticket_start", "ticket_pending_reset", "ticket_block"):
             active.pop(key, None)
+            implementers[key] = agent if kind == "ticket_start" else ""
             continue
         actor = " / ".join(_safe_text(event[field].strip()) for field in ("agent", "model")
                            if isinstance(event.get(field), str) and event[field].strip())
         if kind == "verification_start":
-            active[key] = actor
+            active[key] = actor, agent
         elif isinstance(kind, str) and kind in outcomes:
-            started = active.pop(key, "")
+            started, started_by = active.pop(key, ("", ""))
             note = event.get("note")
             ticket.setdefault("verification_attempts", []).append({
                 "status": outcomes[kind], "actor": actor or started,
+                # A display label may contain only a model. Keep identities separate.
+                "implementer": implementers.get(key, ""), "verifier": agent or started_by,
                 "note": _safe_text(note) if isinstance(note, str) else "",
             })
 

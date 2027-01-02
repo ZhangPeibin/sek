@@ -1,5 +1,6 @@
 """Exercise the PR panel through the interactive status command with no network."""
 
+import json
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
@@ -7,8 +8,10 @@ from datetime import timedelta
 import pytest
 
 from conftest import git
+from sek import status
 from sek.pull_request import PullRequest, PullRequestError
 from sek.tui import pulls, render
+from test_plan_it_checks import build_workspace
 from test_tui_dashboard import NOW, payload, ticket, workspace
 from test_tui_monitor import status_frames
 
@@ -155,6 +158,50 @@ def test_change_of_origin_never_reuses_another_repositorys_checks(cli, github):
     assert github == [("org/app", 42), ("org/other", 7), ("org/other", 42)]
 
 
+@pytest.mark.parametrize("worktree", [False, True])
+def test_origin_change_invalidates_same_number_without_manual_refresh(cli, github, worktree):
+    project = cli.project
+    if worktree:
+        project = cli.project.parent / "linked"
+        git(["-c", "user.name=Test", "-c", "user.email=test@example.com",
+             "commit", "--allow-empty", "-m", "initial"], cli.project)
+        git(["worktree", "add", "--detach", str(project)], cli.project)
+    monitor = pulls.PullMonitor(project)
+    monitor.view(linked(), None, NOW, refresh=False)
+    assert monitor.view(linked(), None, NOW, refresh=False).repository == "org/app"
+    git(["remote", "set-url", "origin", "https://github.com/org/other.git"], cli.project)
+    assert not monitor.view(linked(), None, NOW, refresh=False).pull
+    assert monitor.view(linked(), None, NOW, refresh=False).repository == "org/other"
+    assert github == [("org/app", 42), ("org/other", 42)]
+
+
+def test_origin_change_while_fetching_discards_the_old_response(cli, github, monkeypatch):
+    def fetch(repository, number):
+        github.append((repository, number))
+        if repository == "org/app":
+            git(["remote", "set-url", "origin", "https://github.com/org/other.git"], cli.project)
+        return PR
+
+    monkeypatch.setattr(pulls, "fetch_pull_request", fetch)
+    monitor = pulls.PullMonitor(cli.project)
+    monitor.view(linked(), None, NOW, refresh=False)
+    assert not monitor.view(linked(), None, NOW, refresh=False).pull
+    assert monitor.view(linked(), None, NOW, refresh=False).repository == "org/other"
+    assert github == [("org/app", 42), ("org/other", 42)]
+
+
+def test_missing_git_config_hides_cached_success_without_contacting_github(cli, github):
+    monitor = pulls.PullMonitor(cli.project)
+    monitor.view(linked(), None, NOW, refresh=False)
+    assert monitor.view(linked(), None, NOW, refresh=False).pull == PR
+    config = cli.project / ".git" / "config"
+    config.rename(config.with_suffix(".saved"))
+    assert not monitor.view(linked(), None, NOW, refresh=False).pull
+    unavailable = monitor.view(linked(), None, NOW, refresh=False)
+    assert not unavailable.pull and "origin" in unavailable.message
+    assert github == [("org/app", 42)]
+
+
 def test_refresh_during_slow_request_discards_superseded_result(cli, monkeypatch, github):
     queued = []
     monkeypatch.setattr(pulls.Thread, "start", lambda thread: queued.append(thread.run))
@@ -190,7 +237,40 @@ def test_session_override_can_be_cleared_without_changing_report(cli, monkeypatc
     assert github == [("org/app", 42), ("org/app", 17)]
 
 
-@pytest.mark.parametrize("actor", ["已隐藏", "未记录", "a / different", "token=hidden-value", ""])
+@pytest.mark.parametrize("builder,reviewer,verdict,expected", [
+    ({"model": "one"}, {"model": "two"}, {"model": "two"}, 0),
+    ({"agent": "Ada"}, {"agent": "ada", "model": "two"}, {"model": "two"}, 0),
+    ({"agent": "Ada"}, {"agent": "Lin"}, {}, 1),
+    ({"agent": "Ada"}, {}, {"agent": "Lin"}, 1),
+    ({"agent": "Ada"}, {"agent": "Lin"}, {"agent": "Ada"}, 0),
+    ({"agent": "Ada"}, {"agent": "token=hidden-value"}, {}, 0),
+])
+def test_pr_progress_uses_agents_from_the_latest_attempt(
+    cli, monkeypatch, builder, reviewer, verdict, expected,
+):
+    workspace_path = build_workspace(cli.project)
+    events = [
+        {"type": "ticket_start", "agent": "Old"},
+        {"type": "verification_start", "agent": "Other"},
+        {"type": "verification_retry"},
+        {"type": "ticket_start", **builder},
+        {"type": "verification_start", **reviewer},
+        {"type": "verification_pass", **verdict},
+    ]
+    implementation = {
+        "schema": 1, "status": "in-progress",
+        "tickets": {"T001": {"status": "verified", "attempts": 1,
+                             "implemented_by": builder.get("agent", "one")}},
+        "events": [dict(entry, ticket="T001") for entry in events],
+    }
+    (workspace_path / "metadata/implementation.json").write_text(json.dumps(implementation))
+    data = status.collect(cli.project)
+    panel = status_frames(cli, monkeypatch, data, "p")[-1]
+    assert f"独立验证 {expected}/1" in panel
+    assert "hidden-value" not in json.dumps(data)
+
+
+@pytest.mark.parametrize("actor", ["已隐藏", "未记录", "a / different", "token=hidden-value", "model-only", ""])
 def test_independent_verification_requires_two_distinct_recorded_actors(cli, monkeypatch, github, actor):
     item = linked()
     item["tickets"][0]["verified_by"] = actor

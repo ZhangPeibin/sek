@@ -838,6 +838,22 @@ def _identity(actor: object) -> str:
     return "" if name in ("未记录", "已隐藏", "unknown", "—") else name
 
 
+def _independent_pass(ticket: dict) -> bool:
+    latest = workflow.ticket_verifications(ticket)[-1]
+    if latest.status != "通过":
+        return False
+    attempt = (ticket.get("verification_attempts") or [{}])[-1]
+    if "implementer" in attempt or "verifier" in attempt:
+        builder, verifier = attempt.get("implementer"), attempt.get("verifier")
+    else:
+        # Legacy labels without a separator may be a model name alone.
+        builder, verifier = ticket.get("implemented_by") or "", latest.actor
+        if " / " not in builder or " / " not in verifier:
+            return False
+    names = {_identity(builder), _identity(verifier)}
+    return len(names) == 2 and "" not in names
+
+
 def _local_delivery(item: dict, width: int) -> list[Line]:
     progress = metrics.implementation_progress(item)
     if not progress:
@@ -849,11 +865,7 @@ def _local_delivery(item: dict, width: int) -> list[Line]:
     for ticket in tickets:
         phase = metrics.ticket_phase(ticket, item)
         built += phase in ("verifying", "verified")
-        if phase == "verified":
-            latest = workflow.ticket_verifications(ticket)[-1]
-            builder = _identity(ticket.get("implemented_by"))
-            verifier = _identity(latest.actor)
-            independent += bool(latest.status == "通过" and builder and verifier and builder != verifier)
+        independent += phase == "verified" and _independent_pass(ticket)
     rows = [_progress("开发完成", built, total, width, "green"),
             _progress("独立验证", independent, total, width, "check")]
     result, tone = {

@@ -603,7 +603,9 @@ The compact view, plain text and `sek status --json` stay local.
 
 The PR panel counts tickets handed off for verification or verified as
 developed. Independent verification requires a passing ticket with distinct
-recorded implementer and verifier names. GitHub CI counts checks and commit
+implementer and verifier names recorded in the latest attempt. For older
+status scripts, only explicit `agent / model` pairs count. Model names
+alone cannot establish independence. GitHub CI counts checks and commit
 statuses on the displayed PR head. A PR description with the heading
 `## Security-sensitive change — human review required` flags a separate
 human review requirement. A GitHub approval never satisfies that requirement
